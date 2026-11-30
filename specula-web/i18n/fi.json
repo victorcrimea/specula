@@ -270,5 +270,6 @@
   "Waiting for the other players": "Odotetaan muita pelaajia",
   "%(loaded)s / %(players)s players loaded; the game starts in %(seconds)s s at the latest": "%(loaded)s / %(players)s pelaajaa ladattu; peli alkaa viimeistään %(seconds)s s kuluttua",
   "Waiting for the players to load": "Odotetaan pelaajien latautumista",
-  "%(name)s (%(percent)s loaded)": "%(name)s (%(percent)s ladattu)"
+  "%(name)s (%(percent)s loaded)": "%(name)s (%(percent)s ladattu)",
+  "Still loading: %(names)s": "Lataa vielä: %(names)s"
 }

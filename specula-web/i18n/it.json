@@ -270,5 +270,6 @@
   "Waiting for the other players": "In attesa degli altri giocatori",
   "%(loaded)s / %(players)s players loaded; the game starts in %(seconds)s s at the latest": "%(loaded)s / %(players)s giocatori pronti; la partita inizia al più tardi tra %(seconds)s s",
   "Waiting for the players to load": "In attesa del caricamento dei giocatori",
-  "%(name)s (%(percent)s loaded)": "%(name)s (%(percent)s caricato)"
+  "%(name)s (%(percent)s loaded)": "%(name)s (%(percent)s caricato)",
+  "Still loading: %(names)s": "Ancora in caricamento: %(names)s"
 }

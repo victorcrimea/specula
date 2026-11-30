@@ -270,5 +270,6 @@
   "Waiting for the other players": "Čakanie na ostatných hráčov",
   "%(loaded)s / %(players)s players loaded; the game starts in %(seconds)s s at the latest": "Načítaní hráči: %(loaded)s / %(players)s; hra začne najneskôr o %(seconds)s s",
   "Waiting for the players to load": "Čakanie na načítanie hráčov",
-  "%(name)s (%(percent)s loaded)": "%(name)s (načítané %(percent)s)"
+  "%(name)s (%(percent)s loaded)": "%(name)s (načítané %(percent)s)",
+  "Still loading: %(names)s": "Ešte sa načítava: %(names)s"
 }

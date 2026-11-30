@@ -270,5 +270,6 @@
   "Waiting for the other players": "다른 플레이어를 기다리는 중",
   "%(loaded)s / %(players)s players loaded; the game starts in %(seconds)s s at the latest": "%(loaded)s / %(players)s명 불러오기 완료; 늦어도 %(seconds)s초 후 게임이 시작됩니다",
   "Waiting for the players to load": "플레이어들의 불러오기를 기다리는 중",
-  "%(name)s (%(percent)s loaded)": "%(name)s (%(percent)s 불러옴)"
+  "%(name)s (%(percent)s loaded)": "%(name)s (%(percent)s 불러옴)",
+  "Still loading: %(names)s": "아직 로딩 중: %(names)s"
 }

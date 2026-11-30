@@ -270,5 +270,6 @@
   "Waiting for the other players": "Diğer oyuncular bekleniyor",
   "%(loaded)s / %(players)s players loaded; the game starts in %(seconds)s s at the latest": "%(loaded)s / %(players)s oyuncu yükledi; oyun en geç %(seconds)s sn içinde başlar",
   "Waiting for the players to load": "Oyuncuların yüklemesi bekleniyor",
-  "%(name)s (%(percent)s loaded)": "%(name)s (%(percent)s yüklendi)"
+  "%(name)s (%(percent)s loaded)": "%(name)s (%(percent)s yüklendi)",
+  "Still loading: %(names)s": "Hâlâ yükleniyor: %(names)s"
 }

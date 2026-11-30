@@ -1346,9 +1346,13 @@ impl App {
         if seat {
             poll_start_hold(&self.start_hold);
         }
-        let (asking, hold) = {
+        let (asking, told, hold) = {
             let poll = self.start_hold.borrow();
-            (seat && !poll.answered, poll.hold)
+            (
+                seat && !poll.answered,
+                seat && (poll.in_flight || poll.answered),
+                poll.hold.clone(),
+            )
         };
         let signals = boot::Signals {
             interface: self.interface_pending == 0,
@@ -1359,6 +1363,7 @@ impl App {
             seat: seated(),
             nothing_to_load: self.nothing_to_load || self.stream_start.at.is_some(),
             asking,
+            told,
             hold: hold.filter(|_| seat),
         };
         boot.frame(now, &signals);
@@ -3531,8 +3536,45 @@ async fn run(
     if let Some(url) = selection_url {
         wasm_bindgen_futures::spawn_local(load_selection_atlas(Rc::clone(&app), url));
     }
+    boot_while_hidden(&app);
     animate(app, bench);
     Ok(())
+}
+
+/// A hidden tab gets no animation frames, so its loading screen would
+/// never tell the server it is in and every seat would wait out the start
+/// hold; a timer, which a hidden tab still runs about once a second,
+/// carries it on until it is done.
+fn boot_while_hidden(app: &Rc<RefCell<App>>) {
+    let Some(window) = web_sys::window() else {
+        return;
+    };
+    let app = Rc::clone(app);
+    let id: Rc<Cell<Option<i32>>> = Rc::new(Cell::new(None));
+    let own_id = Rc::clone(&id);
+    let tick = Closure::<dyn FnMut()>::new(move || {
+        let Ok(mut app) = app.try_borrow_mut() else {
+            return;
+        };
+        if app.boot.as_ref().is_none_or(Boot::finished) {
+            if let (Some(window), Some(id)) = (web_sys::window(), own_id.take()) {
+                window.clear_interval_with_handle(id);
+            }
+            return;
+        }
+        let hidden = web_sys::window()
+            .and_then(|window| window.document())
+            .is_some_and(|document| document.hidden());
+        if hidden {
+            app.boot_frame(page_now());
+        }
+    });
+    if let Ok(handle) = window
+        .set_interval_with_callback_and_timeout_and_arguments_0(tick.as_ref().unchecked_ref(), 250)
+    {
+        id.set(Some(handle));
+    }
+    tick.forget();
 }
 
 /// Tells the server the seat's view is in, and asks again while the start
@@ -3561,9 +3603,21 @@ fn poll_start_hold(poll: &Rc<RefCell<StartHoldPoll>>) {
                 .ok()
                 .and_then(|value| value.as_bool())
                 .unwrap_or(false);
+            let waiting = js_sys::Reflect::get(&json, &"waiting".into())
+                .ok()
+                .filter(js_sys::Array::is_array)
+                .map(|names| {
+                    js_sys::Array::from(&names)
+                        .iter()
+                        .filter_map(|name| name.as_string())
+                        .filter(|name| !name.is_empty())
+                        .collect()
+                })
+                .unwrap_or_default();
             holding.then(|| boot::Hold {
                 loaded: number("loaded").unwrap_or(0.0) as u32,
                 players: number("players").unwrap_or(0.0) as u32,
+                waiting,
                 ends_at: page_now() + number("ms_left").unwrap_or(0.0),
             })
         });

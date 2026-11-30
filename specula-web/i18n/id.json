@@ -270,5 +270,6 @@
   "Waiting for the other players": "Menunggu pemain lain",
   "%(loaded)s / %(players)s players loaded; the game starts in %(seconds)s s at the latest": "%(loaded)s / %(players)s pemain selesai memuat; permainan dimulai paling lambat dalam %(seconds)s dtk",
   "Waiting for the players to load": "Menunggu para pemain selesai memuat",
-  "%(name)s (%(percent)s loaded)": "%(name)s (%(percent)s dimuat)"
+  "%(name)s (%(percent)s loaded)": "%(name)s (%(percent)s dimuat)",
+  "Still loading: %(names)s": "Masih memuat: %(names)s"
 }

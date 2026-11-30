@@ -65,15 +65,20 @@ pub struct Signals {
     /// A seat's page has told the server its view is in and waits for the
     /// answer, which says whether the start is held.
     pub asking: bool,
+    /// A seat's page has sent its first `play/loaded`, or the page plays
+    /// no seat.
+    pub told: bool,
     /// A seat whose match holds its start until its players have loaded.
     pub hold: Option<Hold>,
 }
 
 /// The start hold as the server tells it.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub struct Hold {
     pub loaded: u32,
     pub players: u32,
+    /// The names of the players whose pages have not loaded yet.
+    pub waiting: Vec<String>,
     /// When it ends at the latest, on the page clock.
     pub ends_at: f64,
 }
@@ -165,7 +170,9 @@ impl Boot {
             };
         }
         if self.stage == Stage::Models {
-            if downloads.busy {
+            // Only the coarse files: the detail tiers of every texture in
+            // view can take long, and the models show without them.
+            if downloads.coarse_busy {
                 self.idle_since = None;
             } else if self.idle_since.is_none() {
                 self.idle_since = Some(now);
@@ -174,8 +181,11 @@ impl Boot {
                 self.stage = Stage::Waiting;
             }
         }
-        if self.stage == Stage::Waiting && !signals.asking {
-            match signals.hold {
+        // `signals` were read before this frame reached Waiting, so the
+        // page has not told the server yet; finishing now would never tell
+        // it, and every seat would wait out the start hold.
+        if self.stage == Stage::Waiting && signals.told && !signals.asking {
+            match &signals.hold {
                 Some(hold) if hold.loaded < hold.players && now < hold.ends_at => {}
                 _ => {
                     self.finish();
@@ -214,10 +224,10 @@ impl Boot {
         } else {
             String::new()
         };
-        let wait = match (self.stage, signals.hold) {
+        let wait = match (self.stage, &signals.hold) {
             (Stage::Waiting, Some(hold)) => {
                 let seconds = ((hold.ends_at - now).max(0.0) / 1000.0).ceil();
-                Some(lang::format(
+                let count = lang::format(
                     &lang::translate(
                         "%(loaded)s / %(players)s players loaded; the game starts in %(seconds)s s at the latest",
                     ),
@@ -226,7 +236,16 @@ impl Boot {
                         ("players", &hold.players.to_string()),
                         ("seconds", &seconds.to_string()),
                     ],
-                ))
+                );
+                Some(if hold.waiting.is_empty() {
+                    count
+                } else {
+                    let names = lang::format(
+                        &lang::translate("Still loading: %(names)s"),
+                        &[("names", &hold.waiting.join(", "))],
+                    );
+                    format!("{count}\n{names}")
+                })
             }
             _ => None,
         };

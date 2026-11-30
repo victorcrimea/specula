@@ -270,5 +270,6 @@
   "Waiting for the other players": "Väntar på de andra spelarna",
   "%(loaded)s / %(players)s players loaded; the game starts in %(seconds)s s at the latest": "%(loaded)s / %(players)s spelare inlästa; spelet börjar senast om %(seconds)s s",
   "Waiting for the players to load": "Väntar på att spelarna ska läsa in",
-  "%(name)s (%(percent)s loaded)": "%(name)s (%(percent)s inläst)"
+  "%(name)s (%(percent)s loaded)": "%(name)s (%(percent)s inläst)",
+  "Still loading: %(names)s": "Laddar fortfarande: %(names)s"
 }

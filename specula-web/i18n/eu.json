@@ -270,5 +270,6 @@
   "Waiting for the other players": "Beste jokalarien zain",
   "%(loaded)s / %(players)s players loaded; the game starts in %(seconds)s s at the latest": "%(loaded)s / %(players)s jokalari kargatuta; partida gehienez %(seconds)s s barru hasiko da",
   "Waiting for the players to load": "Jokalariak kargatu arte zain",
-  "%(name)s (%(percent)s loaded)": "%(name)s (%(percent)s kargatuta)"
+  "%(name)s (%(percent)s loaded)": "%(name)s (%(percent)s kargatuta)",
+  "Still loading: %(names)s": "Oraindik kargatzen: %(names)s"
 }

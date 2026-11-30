@@ -270,5 +270,6 @@
   "Waiting for the other players": "loading screen of a player's game page, last step: this player's page is ready, the match waits for the other players' pages to load",
   "%(loaded)s / %(players)s players loaded; the game starts in %(seconds)s s at the latest": "loading screen of a player's game page, under \"Waiting for the other players\"; loaded and players are numbers of players, seconds a number of seconds (s is its unit); the match starts when all have loaded or at the latest after that time",
   "Waiting for the players to load": "pause overlay of the game page while the match waits, at its start, for the players' pages to finish loading; replaces \"Paused by ...\"",
-  "%(name)s (%(percent)s loaded)": "match setup page, a player's name in the slot list while their browser downloads the files of their civilization's starting units and buildings; percent is a percentage with its % sign, e.g. 40%"
+  "%(name)s (%(percent)s loaded)": "match setup page, a player's name in the slot list while their browser downloads the files of their civilization's starting units and buildings; percent is a percentage with its % sign, e.g. 40%",
+  "Still loading: %(names)s": "loading screen of a player's game page, the line under the players-loaded count while the match waits; names is a comma-separated list of the players whose pages have not finished loading yet"
 }

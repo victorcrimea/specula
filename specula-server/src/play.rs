@@ -111,7 +111,7 @@ const LIMIT_RESIGN_SEEN: Duration = Duration::from_secs(1);
 /// The resign the engine takes as the seat's own (`Commands.js` `resign`).
 const RESIGN_JSON: &str = r#"{"type":"resign"}"#;
 /// How long the start hold waits at most for the players' pages.
-const START_HOLD: Duration = Duration::from_secs(30);
+const START_HOLD: Duration = Duration::from_secs(60);
 /// The pauser the start hold holds the engine with: Gaia, which never
 /// pauses on its own, so no seat's budget pays for it and the viewers'
 /// stream carries it as any pause.
@@ -717,6 +717,10 @@ impl Play {
     /// run out. Only once the engine plays turns, as a pause.
     fn tick_start_hold(&self) {
         let humans = self.humans.lock().unwrap().clone();
+        // Held across the decision and the write: a release decided by a
+        // seat's post must not reach the engine before the pause another
+        // thread decided first, which would leave it paused.
+        let _order = self.pause_order.lock().unwrap();
         let now = Instant::now();
         let change = {
             let mut hold = self.start_hold.lock().unwrap();
@@ -748,14 +752,13 @@ impl Play {
             "game {generation}: start hold {}",
             if on { "on" } else { "off" }
         );
-        let _order = self.pause_order.lock().unwrap();
         let record = [UPLINK_PAUSE, 2, 0, 0, 0, START_HOLD_PAUSER, u8::from(on)];
         self.write_uplink(&record);
     }
 
     /// The seat's page has its first view loaded; answers the start hold
     /// as JSON: `holding`, and while it holds the seats `loaded` of
-    /// `players` and `ms_left` at most.
+    /// `players`, the names of those `waiting` and `ms_left` at most.
     pub fn loaded(&self, visitor: &str) -> Result<String, &'static str> {
         let seat = self.running_seat(visitor)?;
         if let Some(hold) = self.start_hold.lock().unwrap().as_mut() {
@@ -765,23 +768,36 @@ impl Play {
             self.tick_start_hold();
         }
         let humans = self.humans.lock().unwrap().clone();
-        let hold = self.start_hold.lock().unwrap();
-        let json = match hold.as_ref().filter(|hold| !hold.released) {
-            Some(hold) => {
+        let state = self
+            .start_hold
+            .lock()
+            .unwrap()
+            .as_ref()
+            .filter(|hold| !hold.released)
+            .map(|hold| {
                 let left = hold.deadline.map_or(START_HOLD, |deadline| {
                     deadline.saturating_duration_since(Instant::now())
                 });
-                let loaded = humans
+                let waiting: Vec<u8> = humans
                     .iter()
-                    .filter(|player| hold.loaded.contains(player))
-                    .count();
-                serde_json::json!({
-                    "holding": true,
-                    "loaded": loaded,
-                    "players": humans.len(),
-                    "ms_left": u64::try_from(left.as_millis()).unwrap_or(u64::MAX),
-                })
-            }
+                    .copied()
+                    .filter(|player| !hold.loaded.contains(player))
+                    .collect();
+                (left, waiting)
+            });
+        // Named after the leaf lock is dropped, as `player_name` locks the
+        // seats.
+        let json = match state {
+            Some((left, waiting)) => serde_json::json!({
+                "holding": true,
+                "loaded": humans.len() - waiting.len(),
+                "players": humans.len(),
+                "ms_left": u64::try_from(left.as_millis()).unwrap_or(u64::MAX),
+                "waiting": waiting
+                    .into_iter()
+                    .map(|player| self.player_name(player))
+                    .collect::<Vec<String>>(),
+            }),
             None => serde_json::json!({ "holding": false }),
         };
         Ok(json.to_string())

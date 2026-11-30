@@ -270,5 +270,6 @@
   "Waiting for the other players": "Đang chờ những người chơi khác",
   "%(loaded)s / %(players)s players loaded; the game starts in %(seconds)s s at the latest": "%(loaded)s / %(players)s người chơi đã tải xong; trận đấu bắt đầu muộn nhất sau %(seconds)s giây",
   "Waiting for the players to load": "Đang chờ người chơi tải xong",
-  "%(name)s (%(percent)s loaded)": "%(name)s (đã tải %(percent)s)"
+  "%(name)s (%(percent)s loaded)": "%(name)s (đã tải %(percent)s)",
+  "Still loading: %(names)s": "Vẫn đang tải: %(names)s"
 }

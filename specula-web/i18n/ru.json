@@ -270,5 +270,6 @@
   "Waiting for the other players": "Ожидание других игроков",
   "%(loaded)s / %(players)s players loaded; the game starts in %(seconds)s s at the latest": "Загрузились игроки: %(loaded)s / %(players)s; игра начнётся не позже чем через %(seconds)s с",
   "Waiting for the players to load": "Ожидание загрузки игроков",
-  "%(name)s (%(percent)s loaded)": "%(name)s (загружено %(percent)s)"
+  "%(name)s (%(percent)s loaded)": "%(name)s (загружено %(percent)s)",
+  "Still loading: %(names)s": "Ещё загружаются: %(names)s"
 }

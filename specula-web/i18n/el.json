@@ -270,5 +270,6 @@
   "Waiting for the other players": "Αναμονή για τους άλλους παίκτες",
   "%(loaded)s / %(players)s players loaded; the game starts in %(seconds)s s at the latest": "Φόρτωσαν %(loaded)s / %(players)s παίκτες· το παιχνίδι ξεκινά το αργότερο σε %(seconds)s δ",
   "Waiting for the players to load": "Αναμονή για τη φόρτωση των παικτών",
-  "%(name)s (%(percent)s loaded)": "%(name)s (φορτώθηκε %(percent)s)"
+  "%(name)s (%(percent)s loaded)": "%(name)s (φορτώθηκε %(percent)s)",
+  "Still loading: %(names)s": "Φορτώνουν ακόμα: %(names)s"
 }

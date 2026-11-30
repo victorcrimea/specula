@@ -69,6 +69,9 @@ pub struct Stats {
 pub struct Downloads {
     /// Anything asked for and not yet in, the index included, cached or not.
     pub busy: bool,
+    /// As `busy`, leaving out the detail files: what a view needs to show
+    /// every model at all.
+    pub coarse_busy: bool,
     /// Requests on the network now, after a Cache API miss.
     pub in_flight: usize,
     /// File bytes that came over the network since the page loaded.
@@ -208,6 +211,9 @@ impl Store {
     pub fn downloads(&self) -> Downloads {
         Downloads {
             busy: (self.index.is_none() && !self.index_failed) || self.queued_bytes != 0,
+            coarse_busy: (self.index.is_none() && !self.index_failed)
+                || !self.queue.is_empty()
+                || self.in_flight > self.detail_in_flight,
             in_flight: self.network_in_flight,
             bytes: self.network_bytes,
             queued: self.queued_bytes,

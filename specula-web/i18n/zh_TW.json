@@ -270,5 +270,6 @@
   "Waiting for the other players": "正在等待其他玩家",
   "%(loaded)s / %(players)s players loaded; the game starts in %(seconds)s s at the latest": "%(loaded)s / %(players)s 名玩家已載入；遊戲最遲將在 %(seconds)s 秒後開始",
   "Waiting for the players to load": "正在等待玩家載入",
-  "%(name)s (%(percent)s loaded)": "%(name)s（已載入 %(percent)s）"
+  "%(name)s (%(percent)s loaded)": "%(name)s（已載入 %(percent)s）",
+  "Still loading: %(names)s": "仍在載入：%(names)s"
 }
