@@ -111,6 +111,14 @@ impl Stored {
             meta: None,
         }
     }
+
+    /// A match with no record, or one stored before the start's record
+    /// named the players, counts as bot-only.
+    fn has_human(&self) -> bool {
+        self.meta
+            .as_ref()
+            .is_some_and(|meta| !meta.demo && meta.players.iter().any(|player| !player.ai))
+    }
 }
 
 /// What the lobby shows of a stored match (M40); written at the start and
@@ -827,15 +835,18 @@ impl History {
 
     /// Deletes the oldest matches until `incoming` more bytes leave the
     /// store under 90% of the limit, so that deletions come in batches
-    /// rather than on every write.
+    /// rather than on every write. Matches a human played in go last: a
+    /// bot-only match can be rerun at will, a human's game cannot.
     fn evict(&mut self, incoming: u64, writing: u64, protect: &[u64]) {
         let target = self.limit / 10 * 9;
-        let oldest: Vec<u64> = self
+        let mut oldest: Vec<u64> = self
             .matches
             .keys()
             .copied()
             .filter(|id| *id != writing && !protect.contains(id) && !self.live.contains(id))
             .collect();
+        // Stable, so each group stays oldest first.
+        oldest.sort_by_key(|id| self.matches.get(id).is_some_and(Stored::has_human));
         for match_id in oldest {
             if self.total + incoming <= target {
                 return;

@@ -3581,16 +3581,14 @@ impl Hub {
     }
 
     /// Writes the history's lobby record of the encoded match.
-    fn store_meta(&self, state: &State, with_players: bool) {
+    fn store_meta(&self, state: &State, ended: bool) {
         let Some(history) = &self.history else {
             return;
         };
         let source = state.meta_source.clone().unwrap_or_default();
-        let players = if with_players {
-            meta_players(state)
-        } else {
-            Vec::new()
-        };
+        // The first turn's players record precedes the turn, so a match
+        // cut short still names them for the history's eviction.
+        let players = meta_players(state);
         // Player states are the feed's: 1 defeated, 2 won.
         let decided = state.final_seen
             || state
@@ -3617,10 +3615,10 @@ impl Hub {
             ai_known: true,
             demo: source.demo,
             // Only the end writes it, so a match cut short stays undecided.
-            decided: with_players.then_some(decided),
-            winners: if with_players { winners } else { Vec::new() },
+            decided: ended.then_some(decided),
+            winners: if ended { winners } else { Vec::new() },
             // At the start no turn has run, and `first_turn` is not set yet.
-            duration_secs: if with_players {
+            duration_secs: if ended {
                 (f64::from(state.turn.saturating_sub(state.first_turn)) * 0.2) as u32
             } else {
                 0
