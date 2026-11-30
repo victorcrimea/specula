@@ -2,26 +2,37 @@
 //! oldest matches. One directory per match, named by its UUID
 //! (`/g/<uuid>`):
 //!
-//! - `id`: the stream's match id as 16 hex digits.
-//! - `seg/<n>`, `detail/<n>`: the closed segments, as served.
-//! - `terrain-<id>` and `terrain-<id>.br`: the terrain resource and its
-//!   brotli copy, by terrain id as 16 hex digits.
-//! - `data/<hash>`: the kind 18 and 19 JSON, by hash as 16 hex digits.
+//! - `id`: the stream's match id as 16 hex digits. Plain.
+//! - `meta.json`: the lobby's record (`Meta`), and `"packed": true` once
+//!   `compress.rs` is done with the match. Plain.
+//! - `seg/<n>`, `detail/<n>`: the closed segments, as served: varint n, a
+//!   brotli keyframe of n bytes, then the brotli frame of its deltas.
+//!   Brotli 5 flushed per turn while live, brotli 11 once packed.
+//! - `terrain-<id>.br`: the terrain resource, brotli 11, by terrain id as
+//!   16 hex digits; while live also `terrain-<id>`, the plain file.
+//! - `data/<hash>`: the kind 18 and 19 JSON, by hash as 16 hex digits,
+//!   plain while live; once packed all in `data.pack.br` (`compress.rs`).
 //! - `summary/<turn>.br`: every statistics capture shown to `/`, the brotli
 //!   of its envelope, by turn as 8 hex digits. A later capture does not
-//!   hold an earlier one's "now" sample, so each is kept.
-//! - `replay/commands.txt`, `replay/metadata.json`: a hosted match's replay
-//!   as the engine wrote it, which vanilla 0 A.D. plays.
-//! - `timeline.jsonl` and, once the match has ended, `timeline.jsonl.br`: the
-//!   public chat, flares and observer notifications by turn (M43), served.
+//!   hold an earlier one's "now" sample, so each is kept. Once packed, all
+//!   in `summary.pack.br`, decoded (`compress.rs`).
+//! - `replay.zip`: a hosted match's replay as the engine wrote it, which
+//!   vanilla 0 A.D. plays, zipped once when the engine hands it over.
+//!   Older matches have `replay/commands.txt` and `replay/metadata.json`
+//!   until packed.
+//! - `timeline.jsonl`: the public chat, flares and observer notifications
+//!   by turn (M43), served; `timeline.jsonl.br` once packed.
 //! - `chat-log.jsonl`: every chat line of every channel, for the operator to
-//!   read on disk; never served.
+//!   read on disk (`brotli -d` once packed to `chat-log.jsonl.br`); never
+//!   served. A line appended to a packed match goes to a new plain file,
+//!   which the match's next pack merges in.
 //!
 //! Each file but the two `.jsonl` ones is written under a `.tmp` name and
 //! renamed, so a crash leaves no half file. The `.jsonl` files are appended
-//! to a line at a time, so a reader skips a last line with no `\n`. Match ids are nanosecond timestamps, so the smallest is the
-//! oldest. A directory named by 16 hex digits is from before UUIDs and is
-//! given a new UUID at open.
+//! to a line at a time, so a reader skips a last line with no `\n`. Match
+//! ids are nanosecond timestamps, so the smallest is the oldest. A
+//! directory named by 16 hex digits is from before UUIDs and is given a new
+//! UUID at open. Sizes are counted in whole 4 KiB blocks (`allocated`).
 
 use std::collections::BTreeMap;
 use std::collections::HashMap;
@@ -32,17 +43,24 @@ use std::io::BufRead;
 use std::io::ErrorKind;
 use std::path::Path;
 use std::path::PathBuf;
+use std::sync::Arc;
 
+use crate::compress::Queue;
 use crate::registry::MatchId;
 
 const TMP_SUFFIX: &str = ".tmp";
-const TERRAIN_PREFIX: &str = "terrain-";
-const BROTLI_SUFFIX: &str = ".br";
-const SEGMENTS_DIR: &str = "seg";
-const DETAIL_DIR: &str = "detail";
-const DATA_DIR: &str = "data";
-const SUMMARY_DIR: &str = "summary";
-const REPLAY_DIR: &str = "replay";
+pub const TERRAIN_PREFIX: &str = "terrain-";
+pub const BROTLI_SUFFIX: &str = ".br";
+pub const SEGMENTS_DIR: &str = "seg";
+pub const DETAIL_DIR: &str = "detail";
+pub const DATA_DIR: &str = "data";
+pub const DATA_PACK_FILE: &str = "data.pack.br";
+pub const SUMMARY_DIR: &str = "summary";
+pub const SUMMARY_PACK_FILE: &str = "summary.pack.br";
+pub const REPLAY_DIR: &str = "replay";
+const REPLAY_ZIP: &str = "replay.zip";
+/// The allocation unit sizes are rounded to before a write.
+const BLOCK: u64 = 4096;
 /// Vanilla lists a replay folder only with this file in it.
 pub const REPLAY_COMMANDS: &str = "commands.txt";
 pub const REPLAY_METADATA: &str = "metadata.json";
@@ -65,6 +83,13 @@ struct Stored {
     /// The turns of the stored captures, sorted.
     summaries: Vec<u32>,
     replay: bool,
+    replay_zip: bool,
+    /// `data/` is in `DATA_PACK_FILE`.
+    data_packed: bool,
+    /// `summary/` is in `SUMMARY_PACK_FILE`.
+    summaries_packed: bool,
+    /// `compress.rs` has been through the whole match.
+    packed: bool,
     /// Read once, so the lobby's polls do not touch the disk per match.
     meta: Option<Meta>,
 }
@@ -79,6 +104,10 @@ impl Stored {
             data: Vec::new(),
             summaries: Vec::new(),
             replay: false,
+            replay_zip: false,
+            data_packed: false,
+            summaries_packed: false,
+            packed: false,
             meta: None,
         }
     }
@@ -114,8 +143,9 @@ pub struct MetaPlayer {
 }
 
 impl Meta {
-    fn to_bytes(&self) -> Vec<u8> {
+    fn to_bytes(&self, packed: bool) -> Vec<u8> {
         serde_json::json!({
+            "packed": packed,
             "map": self.map_name,
             "host": self.host,
             "players": self.players.iter()
@@ -203,6 +233,29 @@ impl StoredInfo {
     }
 }
 
+/// Where a data file is read from.
+pub enum DataSource {
+    File(PathBuf),
+    /// The pack holding it, `compress::pack_entry`.
+    Pack(PathBuf),
+}
+
+/// Where a statistics capture is read from.
+pub enum SummarySource {
+    /// The brotli envelope as served.
+    File(PathBuf),
+    /// The pack holding it by turn, `compress::summary_entry`.
+    Pack(PathBuf, u32),
+}
+
+/// A stored vanilla replay.
+pub enum StoredReplay {
+    Zip(PathBuf),
+    /// Stored before the zip was, by name, `REPLAY_COMMANDS` first; zipped
+    /// per download until `compress.rs` zips it for good.
+    Files(Vec<(&'static str, PathBuf)>),
+}
+
 pub struct History {
     dir: PathBuf,
     limit: u64,
@@ -217,6 +270,8 @@ pub struct History {
     /// Matches still being written, by any hub: one hub's write must not
     /// evict another's running match.
     live: HashSet<u64>,
+    /// The recompression workers' queue, if they run.
+    queue: Option<Arc<Queue>>,
 }
 
 impl History {
@@ -231,6 +286,7 @@ impl History {
             terrains: HashMap::new(),
             data: HashMap::new(),
             live: HashSet::new(),
+            queue: None,
         };
         // Listed before any migration renames a directory: a directory
         // renamed while it is read may be listed again under its new name.
@@ -268,8 +324,13 @@ impl History {
                 continue;
             };
             let mut stored = scan_match(&dir, uuid)?;
-            stored.meta = fs::read(dir.join(META_FILE))
-                .ok()
+            let meta = fs::read(dir.join(META_FILE)).ok();
+            stored.packed = meta
+                .as_ref()
+                .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(bytes).ok())
+                .and_then(|value| value.get("packed")?.as_bool())
+                .unwrap_or(false);
+            stored.meta = meta
                 .and_then(|bytes| Meta::from_bytes(&bytes))
                 .map(|mut meta| {
                     guess_ai(&dir, &mut meta);
@@ -283,9 +344,138 @@ impl History {
     pub fn set_live(&mut self, match_id: u64, live: bool) {
         if live {
             self.live.insert(match_id);
-        } else {
-            self.live.remove(&match_id);
+        } else if self.live.remove(&match_id)
+            && let Some(queue) = &self.queue
+        {
+            queue.push_front(match_id);
         }
+    }
+
+    pub fn set_queue(&mut self, queue: Arc<Queue>) {
+        self.queue = Some(queue);
+    }
+
+    /// The finished matches `compress.rs` has not been through, newest
+    /// first. One with no `meta.json` is from before M40 and is left as it
+    /// is, since the packed mark lives there.
+    pub fn finished_unpacked(&self) -> Vec<u64> {
+        self.matches
+            .iter()
+            .rev()
+            .filter(|(id, stored)| {
+                !self.live.contains(id) && !stored.packed && stored.meta.is_some()
+            })
+            .map(|(id, _)| *id)
+            .collect()
+    }
+
+    /// The match's directory and whether it is packed already; None once
+    /// deleted or while live.
+    pub fn pack_job(&self, match_id: u64) -> Option<(PathBuf, bool)> {
+        if self.live.contains(&match_id) {
+            return None;
+        }
+        let stored = self.matches.get(&match_id)?;
+        Some((self.dir.join(stored.uuid.to_string()), stored.packed))
+    }
+
+    pub fn match_bytes(&self, match_id: u64) -> Option<u64> {
+        self.matches.get(&match_id).map(|stored| stored.bytes)
+    }
+
+    /// Rewrites a file of a stored match; false if the match is gone, so
+    /// that a write cannot bring its directory back.
+    pub fn replace(&mut self, match_id: u64, path: &Path, bytes: &[u8]) -> io::Result<bool> {
+        if !self.matches.contains_key(&match_id) {
+            return Ok(false);
+        }
+        self.write(match_id, path, bytes, &[])?;
+        Ok(true)
+    }
+
+    /// Writes the data pack, then drops `data/`; a reader sent to `data/`
+    /// just before finds the pack on its retry.
+    pub fn replace_data(
+        &mut self,
+        match_id: u64,
+        pack: &[u8],
+        hashes: Vec<u64>,
+    ) -> io::Result<bool> {
+        let Some(dir) = self.match_dir(match_id) else {
+            return Ok(false);
+        };
+        self.write(match_id, &dir.join(DATA_PACK_FILE), pack, &[])?;
+        if let Some(stored) = self.matches.get_mut(&match_id) {
+            stored.data_packed = true;
+            for hash in hashes {
+                if !stored.data.contains(&hash) {
+                    stored.data.push(hash);
+                    self.data.entry(hash).or_default().push(match_id);
+                }
+            }
+        }
+        self.remove_path(match_id, &dir.join(DATA_DIR))?;
+        Ok(true)
+    }
+
+    /// Writes the summary pack, then drops `summary/`.
+    pub fn replace_summaries(
+        &mut self,
+        match_id: u64,
+        pack: &[u8],
+        turns: Vec<u32>,
+    ) -> io::Result<bool> {
+        let Some(dir) = self.match_dir(match_id) else {
+            return Ok(false);
+        };
+        self.write(match_id, &dir.join(SUMMARY_PACK_FILE), pack, &[])?;
+        if let Some(stored) = self.matches.get_mut(&match_id) {
+            stored.summaries_packed = true;
+            stored.summaries = turns;
+            stored.summaries.sort_unstable();
+        }
+        self.remove_path(match_id, &dir.join(SUMMARY_DIR))?;
+        Ok(true)
+    }
+
+    pub fn replace_replay_zip(&mut self, match_id: u64, zip: &[u8]) -> io::Result<bool> {
+        if !self.matches.contains_key(&match_id) {
+            return Ok(false);
+        }
+        self.write_replay_zip(match_id, zip, &[])?;
+        Ok(true)
+    }
+
+    /// Deletes a file or directory of a stored match, and its size from
+    /// the count.
+    pub fn remove_path(&mut self, match_id: u64, path: &Path) -> io::Result<()> {
+        let size = disk_size(path);
+        let removed = match fs::symlink_metadata(path) {
+            Ok(metadata) if metadata.is_dir() => fs::remove_dir_all(path),
+            Ok(_) => fs::remove_file(path),
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
+            Err(error) => Err(error),
+        };
+        // What was deleted before an error no longer counts either.
+        let freed = size.saturating_sub(disk_size(path));
+        if let Some(stored) = self.matches.get_mut(&match_id) {
+            stored.bytes = stored.bytes.saturating_sub(freed);
+        }
+        self.total = self.total.saturating_sub(freed);
+        removed
+    }
+
+    /// Marks the match packed in its `meta.json`, the last step of a pack.
+    pub fn set_packed(&mut self, match_id: u64) -> io::Result<()> {
+        let Some(stored) = self.matches.get_mut(&match_id) else {
+            return Ok(());
+        };
+        stored.packed = true;
+        let Some(meta) = stored.meta.clone() else {
+            return Ok(());
+        };
+        let path = self.dir.join(stored.uuid.to_string()).join(META_FILE);
+        self.write(match_id, &path, &meta.to_bytes(true), &[])
     }
 
     /// For the startup log.
@@ -311,7 +501,7 @@ impl History {
         self.matches.insert(match_id, stored);
     }
 
-    fn match_dir(&self, match_id: u64) -> Option<PathBuf> {
+    pub fn match_dir(&self, match_id: u64) -> Option<PathBuf> {
         self.matches
             .get(&match_id)
             .map(|stored| self.dir.join(stored.uuid.to_string()))
@@ -343,7 +533,8 @@ impl History {
             return Ok(());
         };
         let path = self.dir.join(stored.uuid.to_string()).join(META_FILE);
-        self.write(match_id, &path, &meta.to_bytes(), protect)?;
+        let packed = stored.packed;
+        self.write(match_id, &path, &meta.to_bytes(packed), protect)?;
         if let Some(stored) = self.matches.get_mut(&match_id) {
             stored.meta = Some(meta.clone());
         }
@@ -455,10 +646,11 @@ impl History {
         protect: &[u64],
     ) -> io::Result<()> {
         let path = self.match_dir(match_id).ok_or_else(not_stored)?.join(file);
-        let incoming = line.len() as u64 + 1;
+        let incoming = BLOCK;
         if self.total + incoming > self.limit {
             self.evict(incoming, match_id, protect);
         }
+        let before = disk_size(&path);
         // One write, so a concurrent reader sees a whole line or none.
         let mut bytes = Vec::with_capacity(line.len() + 1);
         bytes.extend_from_slice(line.as_bytes());
@@ -468,39 +660,33 @@ impl History {
             .append(true)
             .open(&path)?;
         io::Write::write_all(&mut handle, &bytes)?;
+        let grown = disk_size(&path).saturating_sub(before);
         if let Some(stored) = self.matches.get_mut(&match_id) {
-            stored.bytes += incoming;
+            stored.bytes += grown;
+            // A line after the pack goes to a new plain file.
+            if stored.packed
+                && let Some(queue) = &self.queue
+            {
+                queue.push_back(match_id);
+            }
         }
-        self.total += incoming;
+        self.total += grown;
         Ok(())
     }
 
-    /// The timeline file, and its brotli copy once that exists.
-    pub fn timeline_paths(&self, match_id: u64) -> Option<(PathBuf, Option<PathBuf>)> {
+    /// The plain timeline file and its brotli copy, whichever exist; None
+    /// with neither.
+    pub fn timeline_paths(&self, match_id: u64) -> Option<(Option<PathBuf>, Option<PathBuf>)> {
         let plain = self.match_dir(match_id)?.join(TIMELINE_FILE);
-        if !plain.is_file() {
-            return None;
-        }
         let mut brotli = plain.as_os_str().to_owned();
         brotli.push(BROTLI_SUFFIX);
         let brotli = PathBuf::from(brotli);
         let brotli = brotli.is_file().then_some(brotli);
+        let plain = plain.is_file().then_some(plain);
+        if plain.is_none() && brotli.is_none() {
+            return None;
+        }
         Some((plain, brotli))
-    }
-
-    /// The finished timeline's brotli copy, made once the match has ended.
-    pub fn write_timeline_brotli(
-        &mut self,
-        match_id: u64,
-        bytes: &[u8],
-        protect: &[u64],
-    ) -> io::Result<()> {
-        // The match may have been deleted while the copy was made.
-        let Some(dir) = self.match_dir(match_id) else {
-            return Ok(());
-        };
-        let path = dir.join(format!("{TIMELINE_FILE}{BROTLI_SUFFIX}"));
-        self.write(match_id, &path, bytes, protect)
     }
 
     pub fn write_data(
@@ -551,47 +737,47 @@ impl History {
         Ok(())
     }
 
-    /// One file of the engine's replay, `REPLAY_COMMANDS` or
-    /// `REPLAY_METADATA`.
-    pub fn write_replay(
+    /// The engine's replay, zipped as it is downloaded.
+    pub fn write_replay_zip(
         &mut self,
         match_id: u64,
-        name: &str,
-        bytes: &[u8],
+        zip: &[u8],
         protect: &[u64],
     ) -> io::Result<()> {
         let path = self
             .match_dir(match_id)
             .ok_or_else(not_stored)?
-            .join(REPLAY_DIR)
-            .join(name);
-        self.write(match_id, &path, bytes, protect)?;
-        if name == REPLAY_COMMANDS
-            && let Some(stored) = self.matches.get_mut(&match_id)
-        {
+            .join(REPLAY_ZIP);
+        self.write(match_id, &path, zip, protect)?;
+        if let Some(stored) = self.matches.get_mut(&match_id) {
             stored.replay = true;
+            stored.replay_zip = true;
         }
         Ok(())
     }
 
-    /// The replay's files by name, `REPLAY_COMMANDS` first; None without
-    /// one.
-    pub fn replay_files(&self, match_id: u64) -> Option<Vec<(&'static str, PathBuf)>> {
-        if !self.matches.get(&match_id)?.replay {
+    /// None without a replay.
+    pub fn replay(&self, match_id: u64) -> Option<StoredReplay> {
+        let stored = self.matches.get(&match_id)?;
+        if !stored.replay {
             return None;
         }
-        let dir = self.match_dir(match_id)?.join(REPLAY_DIR);
+        let dir = self.match_dir(match_id)?;
+        if stored.replay_zip {
+            return Some(StoredReplay::Zip(dir.join(REPLAY_ZIP)));
+        }
+        let dir = dir.join(REPLAY_DIR);
         let mut files = vec![(REPLAY_COMMANDS, dir.join(REPLAY_COMMANDS))];
         let metadata = dir.join(REPLAY_METADATA);
         // The engine writes it only when asked before its stop.
         if metadata.is_file() {
             files.push((REPLAY_METADATA, metadata));
         }
-        Some(files)
+        Some(StoredReplay::Files(files))
     }
 
     /// The file of the capture at or before `turn`; the last one for `None`.
-    pub fn summary_at(&self, match_id: u64, turn: Option<u32>) -> Option<PathBuf> {
+    pub fn summary_at(&self, match_id: u64, turn: Option<u32>) -> Option<SummarySource> {
         let stored = self.matches.get(&match_id)?;
         let turn = match turn {
             Some(turn) => *stored
@@ -601,11 +787,14 @@ impl History {
                 .find(|known| **known <= turn)?,
             None => *stored.summaries.last()?,
         };
-        Some(
-            self.match_dir(match_id)?
-                .join(SUMMARY_DIR)
+        let dir = self.match_dir(match_id)?;
+        if stored.summaries_packed {
+            return Some(SummarySource::Pack(dir.join(SUMMARY_PACK_FILE), turn));
+        }
+        Some(SummarySource::File(
+            dir.join(SUMMARY_DIR)
                 .join(format!("{turn:08x}{BROTLI_SUFFIX}")),
-        )
+        ))
     }
 
     fn write(
@@ -615,23 +804,24 @@ impl History {
         bytes: &[u8],
         protect: &[u64],
     ) -> io::Result<()> {
-        let incoming = bytes.len() as u64;
-        if self.total + incoming > self.limit {
-            self.evict(incoming, match_id, protect);
+        // A rewrite replaces the file, so its old size no longer counts.
+        let replaced = disk_size(path);
+        let incoming = (bytes.len() as u64).div_ceil(BLOCK) * BLOCK;
+        if (self.total + incoming).saturating_sub(replaced) > self.limit {
+            self.evict(incoming.saturating_sub(replaced), match_id, protect);
         }
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
         }
         let mut tmp = path.as_os_str().to_owned();
         tmp.push(TMP_SUFFIX);
-        // A rewrite replaces the file, so its old size no longer counts.
-        let replaced = fs::metadata(path).map_or(0, |metadata| metadata.len());
         fs::write(&tmp, bytes)?;
         fs::rename(&tmp, path)?;
+        let written = disk_size(path);
         if let Some(stored) = self.matches.get_mut(&match_id) {
-            stored.bytes = stored.bytes + incoming - replaced;
+            stored.bytes = (stored.bytes + written).saturating_sub(replaced);
         }
-        self.total = self.total + incoming - replaced;
+        self.total = (self.total + written).saturating_sub(replaced);
         Ok(())
     }
 
@@ -694,7 +884,9 @@ impl History {
         Some(self.match_dir(match_id)?.join(dir).join(index.to_string()))
     }
 
-    /// The raw file and the brotli copy's path, which may not exist yet.
+    /// The raw file's path and the brotli copy's; either may not exist: the
+    /// copy is made seconds after the raw file, which is dropped once the
+    /// match is packed.
     pub fn terrain_paths(&self, id: u64) -> Option<(PathBuf, PathBuf)> {
         let match_id = *self.terrains.get(&id)?.last()?;
         let raw = self
@@ -705,14 +897,45 @@ impl History {
         Some((raw, brotli.into()))
     }
 
-    pub fn data_path(&self, hash: u64) -> Option<PathBuf> {
+    pub fn data_source(&self, hash: u64) -> Option<DataSource> {
         let match_id = *self.data.get(&hash)?.last()?;
-        Some(
-            self.match_dir(match_id)?
-                .join(DATA_DIR)
-                .join(format!("{hash:016x}")),
-        )
+        let dir = self.match_dir(match_id)?;
+        if self.matches.get(&match_id)?.data_packed {
+            return Some(DataSource::Pack(dir.join(DATA_PACK_FILE)));
+        }
+        Some(DataSource::File(
+            dir.join(DATA_DIR).join(format!("{hash:016x}")),
+        ))
     }
+}
+
+/// A file's size rounded up to whole blocks, a directory as one block.
+/// Not `st_blocks`: ZFS reports a file just written as nearly empty until
+/// its transaction group syncs, seconds later, and compresses what it
+/// stores, so the count would neither match at write time nor at removal.
+fn allocated(metadata: &fs::Metadata) -> u64 {
+    if metadata.is_dir() {
+        BLOCK
+    } else {
+        metadata.len().div_ceil(BLOCK) * BLOCK
+    }
+}
+
+/// `allocated` of a file, or of a directory and everything in it; 0 if
+/// missing.
+fn disk_size(path: &Path) -> u64 {
+    let Ok(metadata) = fs::symlink_metadata(path) else {
+        return 0;
+    };
+    let mut size = allocated(&metadata);
+    if metadata.is_dir()
+        && let Ok(entries) = fs::read_dir(path)
+    {
+        for entry in entries.flatten() {
+            size += disk_size(&entry.path());
+        }
+    }
+    size
 }
 
 fn unindex(index: &mut HashMap<u64, Vec<u64>>, ids: &[u64], match_id: u64) {
@@ -767,6 +990,8 @@ fn scan_match(dir: &Path, uuid: MatchId) -> io::Result<Stored> {
         let name = name.to_string_lossy();
         let path = entry.path();
         if entry.file_type()?.is_dir() {
+            // As `disk_size` counts it when the directory is removed.
+            stored.bytes += allocated(&entry.metadata()?);
             for file in fs::read_dir(&path)? {
                 let file = file?;
                 let file_name = file.file_name();
@@ -775,7 +1000,7 @@ fn scan_match(dir: &Path, uuid: MatchId) -> io::Result<Stored> {
                     let _ = fs::remove_file(file.path());
                     continue;
                 }
-                stored.bytes += file.metadata()?.len();
+                stored.bytes += allocated(&file.metadata()?);
                 match &*name {
                     SEGMENTS_DIR => {
                         if let Ok(index) = file_name.parse::<usize>() {
@@ -800,9 +1025,45 @@ fn scan_match(dir: &Path, uuid: MatchId) -> io::Result<Stored> {
             let _ = fs::remove_file(&path);
             continue;
         }
-        stored.bytes += entry.metadata()?.len();
-        if let Some(id) = name.strip_prefix(TERRAIN_PREFIX).and_then(parse_hex) {
+        stored.bytes += allocated(&entry.metadata()?);
+        let terrain = name
+            .strip_prefix(TERRAIN_PREFIX)
+            .map(|id| id.strip_suffix(BROTLI_SUFFIX).unwrap_or(id));
+        if let Some(id) = terrain.and_then(parse_hex)
+            && !stored.terrains.contains(&id)
+        {
             stored.terrains.push(id);
+        }
+        if name == DATA_PACK_FILE {
+            match crate::compress::pack_keys(&path) {
+                Ok(hashes) => {
+                    stored.data_packed = true;
+                    for hash in hashes {
+                        if !stored.data.contains(&hash) {
+                            stored.data.push(hash);
+                        }
+                    }
+                }
+                Err(error) => eprintln!("history: cannot read {}: {error}", path.display()),
+            }
+        }
+        if name == SUMMARY_PACK_FILE {
+            match crate::compress::pack_keys(&path) {
+                Ok(turns) => {
+                    stored.summaries_packed = true;
+                    for turn in turns {
+                        let turn = turn as u32;
+                        if !stored.summaries.contains(&turn) {
+                            stored.summaries.push(turn);
+                        }
+                    }
+                }
+                Err(error) => eprintln!("history: cannot read {}: {error}", path.display()),
+            }
+        }
+        if name == REPLAY_ZIP {
+            stored.replay = true;
+            stored.replay_zip = true;
         }
     }
     stored.summaries.sort_unstable();

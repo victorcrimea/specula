@@ -60,6 +60,7 @@ use crate::catalog::Catalog;
 use crate::chat::Chat;
 use crate::config::Config;
 use crate::history::History;
+use crate::history::StoredReplay;
 use crate::nickname::Nickname;
 use crate::observer;
 use crate::play::Play;
@@ -379,23 +380,19 @@ impl Source {
         }
     }
 
-    /// The stored vanilla replay's files by name, and when the match
-    /// started in Unix ms; None for one without, or with the history off.
-    pub fn replay_files(&self) -> Option<(Vec<(&'static str, PathBuf)>, u64)> {
+    /// The stored vanilla replay, and when the match started in Unix ms;
+    /// None for one without, or with the history off.
+    pub fn replay(&self) -> Option<(StoredReplay, u64)> {
         let match_id = self.match_id?;
-        let files = self
-            .history
-            .as_ref()?
-            .lock()
-            .unwrap()
-            .replay_files(match_id)?;
+        let replay = self.history.as_ref()?.lock().unwrap().replay(match_id)?;
         // Match ids are nanoseconds since the epoch.
-        Some((files, match_id / 1_000_000))
+        Some((replay, match_id / 1_000_000))
     }
 
-    /// The stored timeline (M43) and its brotli copy, which exists once the
-    /// match has ended.
-    pub fn timeline_paths(&self) -> Option<(PathBuf, Option<PathBuf>)> {
+    /// The stored timeline (M43) as plain lines and as its brotli copy,
+    /// whichever exist: plain while it is appended to, brotli once the
+    /// match is packed.
+    pub fn timeline_paths(&self) -> Option<(Option<PathBuf>, Option<PathBuf>)> {
         let id = self.timeline_match()?;
         self.history.as_ref()?.lock().unwrap().timeline_paths(id)
     }

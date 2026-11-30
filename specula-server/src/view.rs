@@ -395,6 +395,7 @@ use rocket::tokio::sync::broadcast;
 use specula_assets::wire::WIRE_VERSION;
 
 use crate::actors::Actors;
+use crate::compress;
 use crate::detail::DetailEncoder;
 use crate::feed::Details;
 use crate::feed::Economy;
@@ -413,13 +414,16 @@ use crate::feed::Territory;
 use crate::feed::TimeNote;
 use crate::flare;
 use crate::history::CHAT_LOG_FILE;
+use crate::history::DataSource;
 use crate::history::History;
 use crate::history::Meta;
 use crate::history::MetaPlayer;
+use crate::history::SummarySource;
 use crate::history::TIMELINE_FILE;
 use crate::limit;
 use crate::pause;
 use crate::registry::MatchId;
+use crate::replay_zip;
 use crate::summary_envelope;
 use crate::terrain::Ground;
 use crate::web;
@@ -2303,17 +2307,35 @@ pub(crate) fn stored_segment(
 }
 
 pub(crate) fn stored_data(history: &Mutex<History>, hash: u64) -> Option<Arc<[u8]>> {
-    let path = history.lock().unwrap().data_path(hash)?;
-    Some(std::fs::read(path).ok()?.into())
+    // A second look: the match may have been packed between the lookup and
+    // the read, which removes `data/`.
+    for _ in 0..2 {
+        let source = history.lock().unwrap().data_source(hash)?;
+        let found = match source {
+            DataSource::File(path) => std::fs::read(path).ok().map(Into::into),
+            DataSource::Pack(path) => compress::pack_entry(&path, hash),
+        };
+        if found.is_some() {
+            return found;
+        }
+    }
+    None
 }
 
 pub(crate) fn stored_terrain(history: &Mutex<History>, id: u64) -> Option<TerrainFile> {
     let (raw, brotli) = history.lock().unwrap().terrain_paths(id)?;
+    let brotli = std::fs::read(brotli).ok();
+    // A packed match keeps only the brotli copy; a client without brotli
+    // is sent it decoded.
+    let raw = match std::fs::read(raw) {
+        Ok(raw) => raw,
+        Err(_) => compress::decompress(brotli.as_deref()?).ok()?,
+    };
     let file = TerrainFile {
-        raw: std::fs::read(raw).ok()?.into(),
+        raw: raw.into(),
         brotli: Arc::new(OnceLock::new()),
     };
-    if let Ok(bytes) = std::fs::read(brotli) {
+    if let Some(bytes) = brotli {
         let _ = file.brotli.set(bytes.into());
     }
     Some(file)
@@ -2324,8 +2346,12 @@ pub(crate) fn stored_summary(
     match_id: u64,
     turn: Option<u32>,
 ) -> Option<SummaryBody> {
-    let path = history.lock().unwrap().summary_at(match_id, turn)?;
-    let bytes: Arc<[u8]> = std::fs::read(path).ok()?.into();
+    // Bound first: the lock must not be held while a pack is decoded.
+    let source = history.lock().unwrap().summary_at(match_id, turn)?;
+    let bytes: Arc<[u8]> = match source {
+        SummarySource::File(path) => std::fs::read(path).ok()?.into(),
+        SummarySource::Pack(path, turn) => compress::summary_entry(&path, turn)?,
+    };
     Some(SummaryBody {
         bytes,
         brotli: true,
@@ -3253,42 +3279,29 @@ impl Hub {
     /// The engine's replay of a hosted hub's match, kept in the history
     /// once its run dir is pruned. A match with no turn has no history yet,
     /// and nothing to replay.
+    /// Zipped here, once, as every download is sent; the zip is the only
+    /// copy stored. The deflate takes a moment, which the hub's lock must
+    /// not wait for.
     pub fn store_replay(&self, files: &[(&str, Vec<u8>)]) {
-        let state = self.state.lock().unwrap();
-        let Some(&(_, match_id)) = state.uuids.last() else {
+        if self.history.is_none() {
             return;
-        };
-        for (name, bytes) in files {
-            self.store(&state, |history, protect| {
-                history.write_replay(match_id, name, bytes, protect)
-            });
         }
-    }
-
-    /// The finished timeline's brotli copy, which a replay is served. Nothing
-    /// is appended once the match has ended, so it is final. It takes a
-    /// moment, which the hub's lock must not wait for.
-    fn compress_timeline(&self, match_id: u64) {
-        let Some(history) = &self.history else {
+        let Some(&(uuid, match_id)) = self.state.lock().unwrap().uuids.last() else {
             return;
         };
-        let history = Arc::clone(history);
-        std::thread::spawn(move || {
-            let Some((plain, _)) = history.lock().unwrap().timeline_paths(match_id) else {
+        // Match ids are nanoseconds since the epoch.
+        let started_ms = match_id / 1_000_000;
+        let folder = replay_zip::folder_name(started_ms, &uuid.to_string());
+        let zip = match replay_zip::build(&folder, files, started_ms / 1000) {
+            Ok(zip) => zip,
+            Err(error) => {
+                eprintln!("cannot zip the replay of {folder}: {error}");
                 return;
-            };
-            let Ok(bytes) = std::fs::read(plain) else {
-                return;
-            };
-            let brotli = web::compress(&bytes);
-            if let Err(error) =
-                history
-                    .lock()
-                    .unwrap()
-                    .write_timeline_brotli(match_id, &brotli, &[])
-            {
-                eprintln!("cannot store the brotli timeline of match {match_id:016x}: {error}");
             }
+        };
+        let state = self.state.lock().unwrap();
+        self.store(&state, |history, protect| {
+            history.write_replay_zip(match_id, &zip, protect)
         });
     }
 
@@ -3433,7 +3446,6 @@ impl Hub {
         }
         state.ended = true;
         self.store_meta(state, true);
-        self.compress_timeline(state.match_id);
         println!("match {:016x} ended at turn {}", state.match_id, state.turn);
         match release {
             Some(release) => self.queue(state, release),

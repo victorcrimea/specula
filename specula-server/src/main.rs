@@ -2,6 +2,7 @@ mod actors;
 mod catalog;
 mod chat;
 mod classify;
+mod compress;
 mod config;
 mod delta;
 mod detail;
@@ -76,6 +77,7 @@ use crate::config::Config;
 use crate::delta::DeltaMeter;
 use crate::feed::Record;
 use crate::history::History;
+use crate::history::StoredReplay;
 use crate::lease::Lease;
 use crate::play::Play;
 use crate::registry::MatchId;
@@ -94,13 +96,17 @@ const DEFAULT_DELAY_SECS: u64 = 120;
 const DEFAULT_HISTORY_DIR: &str = "history";
 /// About 70 one-hour 1v1s or 20 large 4v4s.
 const DEFAULT_HISTORY_LIMIT: u64 = 1 << 30;
+/// Brotli 11 takes minutes per long match; two keep up with the slots
+/// without starving the engines.
+const DEFAULT_COMPRESS_WORKERS: usize = 2;
 /// Relative to the working directory, as `WEB_ROOT`.
 const DEFAULT_USAGE_DIR: &str = "usage";
 const USAGE: &str = "usage: specula-server [SOCKET] [--observe HOST:PORT | [--slots N] \
                      [--port-base PORT]] [--max-observers N] [--admin-key KEY] \
                      [--delay SECONDS] [--history DIR] [--history-limit SIZE] [--usage DIR] \
                      [--engine-dir DIR] [--stats-key KEY] [--wall-limit MINUTES] \
-                     [--game-limit MINUTES] [--allow-ai-only] [--demo]";
+                     [--game-limit MINUTES] [--allow-ai-only] [--demo] \
+                     [--compress-workers N]";
 /// Relative to the working directory, so the server runs from the repo root.
 pub const WEB_ROOT: &str = "specula-web";
 
@@ -115,6 +121,7 @@ async fn main() {
         history_limit,
         usage_dir,
         stats_key,
+        compress_workers,
     } = match parse_args() {
         Ok(args) => args,
         Err(error) => {
@@ -133,7 +140,9 @@ async fn main() {
         match History::open(history_dir.clone(), history_limit) {
             Ok(history) => {
                 println!("{}", history.summary());
-                Some(Arc::new(Mutex::new(history)))
+                let history = Arc::new(Mutex::new(history));
+                compress::start(compress_workers, &history);
+                Some(history)
             }
             Err(error) => {
                 eprintln!(
@@ -547,9 +556,21 @@ async fn match_replay(id: MatchId, registry: &State<Arc<Registry>>) -> Option<Re
     if !source.replay_only() {
         return None;
     }
-    let (files, started_ms) = source.replay_files()?;
+    let (replay, started_ms) = source.replay()?;
     let folder = replay_zip::folder_name(started_ms, &id.to_string());
     let disposition = format!("attachment; filename=\"{folder}.zip\"");
+    let files = match replay {
+        StoredReplay::Zip(path) => {
+            let bytes = rocket::tokio::fs::read(path).await.ok()?;
+            return Some(ReplayZip(
+                bytes,
+                Header::new("Content-Disposition", disposition),
+                Header::new("Cache-Control", "no-store"),
+            ));
+        }
+        // From before the zip was stored, until the recompression reaches it.
+        StoredReplay::Files(files) => files,
+    };
     let bytes = rocket::tokio::task::spawn_blocking(move || {
         let mut read = Vec::with_capacity(files.len());
         for (name, path) in files {
@@ -606,12 +627,23 @@ async fn match_timeline(
     let ndjson = ContentType::new("application", "x-ndjson");
     if source.replay_only() && source.names_fixed_match() && since.is_none() {
         let (plain, packed) = source.timeline_paths()?;
-        let use_brotli = packed.is_some() && brotli.accepts();
-        let path = match packed {
-            Some(packed) if use_brotli => packed,
-            _ => plain,
+        let use_brotli = packed.is_some() && (brotli.accepts() || plain.is_none());
+        let path = match (packed, plain) {
+            (Some(packed), _) if use_brotli => packed,
+            (_, Some(plain)) => plain,
+            _ => return None,
         };
-        let bytes = rocket::tokio::fs::read(path).await.ok()?;
+        let mut bytes = rocket::tokio::fs::read(path).await.ok()?;
+        // Only the brotli copy is left and the client cannot take it.
+        let use_brotli = if use_brotli && !brotli.accepts() {
+            bytes = rocket::tokio::task::spawn_blocking(move || compress::decompress(&bytes))
+                .await
+                .ok()?
+                .ok()?;
+            false
+        } else {
+            use_brotli
+        };
         return Some(Timeline::Final(web::Encoded::new(
             bytes,
             ndjson,
@@ -631,9 +663,12 @@ async fn match_timeline(
         Some(lines) => lines,
         // Only a match the hub has let go of is read from its file.
         None => {
-            let (plain, _) = source.timeline_paths()?;
+            let (plain, packed) = source.timeline_paths()?;
             rocket::tokio::task::spawn_blocking(move || {
-                let bytes = std::fs::read(plain).ok()?;
+                let bytes = match plain {
+                    Some(plain) => std::fs::read(plain).ok()?,
+                    None => compress::decompress(&std::fs::read(packed?).ok()?).ok()?,
+                };
                 let mut out = Vec::new();
                 for line in bytes.split_inclusive(|byte| *byte == b'\n') {
                     if line.last() != Some(&b'\n') {
@@ -1812,12 +1847,15 @@ struct Args {
     history_limit: u64,
     usage_dir: PathBuf,
     stats_key: Option<String>,
+    /// Threads recompressing finished matches; 0: none.
+    compress_workers: usize,
 }
 
 /// `[SOCKET] [--observe HOST:PORT | [--slots N] [--port-base PORT]]
 /// [--max-observers N] [--admin-key KEY] [--delay SECONDS] [--history DIR]
 /// [--history-limit SIZE] [--usage DIR] [--engine-dir DIR] [--stats-key KEY]
-/// [--wall-limit MINUTES] [--game-limit MINUTES]`, in any order.
+/// [--wall-limit MINUTES] [--game-limit MINUTES] [--compress-workers N]`, in
+/// any order.
 fn parse_args() -> Result<Args, String> {
     let mut socket = None;
     let mut observe = None;
@@ -1835,6 +1873,7 @@ fn parse_args() -> Result<Args, String> {
     let mut game_limit = config::DEFAULT_LIMIT_MINUTES;
     let mut ai_only = false;
     let mut demo = false;
+    let mut compress_workers = DEFAULT_COMPRESS_WORKERS;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         if arg == "--delay" {
@@ -1866,6 +1905,11 @@ fn parse_args() -> Result<Args, String> {
             history_limit = history::parse_size(&size).ok_or_else(|| {
                 format!("--history-limit {size}: expected bytes or a size such as 500M or 1G")
             })?;
+        } else if arg == "--compress-workers" {
+            let n = args.next().ok_or("--compress-workers needs N")?;
+            compress_workers = n
+                .parse()
+                .map_err(|_| format!("--compress-workers {n}: expected a number of threads"))?;
         } else if arg == "--engine-dir" {
             engine_dir = args.next().ok_or("--engine-dir needs DIR")?.into();
         } else if arg == "--usage" {
@@ -1949,6 +1993,7 @@ fn parse_args() -> Result<Args, String> {
         history_limit,
         usage_dir,
         stats_key,
+        compress_workers,
     })
 }
 
