@@ -40,6 +40,9 @@ struct Member {
     player: Option<u8>,
     present: bool,
     ready: Ready,
+    /// How much of its starting entities' files the member's setup page
+    /// has fetched, in percent; None until it says.
+    warm: Option<u8>,
     /// Open setup sockets of this cookie.
     sockets: u32,
     /// When the last setup socket closed; a refresh reconnects within
@@ -98,6 +101,7 @@ pub struct MemberView {
     pub present: bool,
     pub connected: bool,
     pub ready: Ready,
+    pub warm: Option<u8>,
 }
 
 /// Where a host transfer looks for the next host.
@@ -549,6 +553,14 @@ impl Seats {
 
     /// `CNetServerWorker::ClearAllPlayerReady`: Ready goes back to Not
     /// ready, Stay Ready stays.
+    /// The member's setup page's warm-up, in percent.
+    pub fn set_warm(&self, cookie: &str, percent: u8) -> Result<(), &'static str> {
+        let table = &mut *self.inner.lock().unwrap();
+        let index = table.index_of(cookie).ok_or("not in this match")?;
+        table.members[index].warm = Some(percent.min(100));
+        Ok(())
+    }
+
     pub fn reset_ready(&self) {
         let table = &mut *self.inner.lock().unwrap();
         for member in &mut table.members {
@@ -577,6 +589,7 @@ impl Seats {
                 present: member.present,
                 connected: member.sockets > 0,
                 ready: member.ready,
+                warm: member.warm,
             })
             .collect();
         (views, table.host)
@@ -627,6 +640,7 @@ impl Table {
             player: None,
             present,
             ready: Ready::No,
+            warm: None,
             sockets: 0,
             away_since: None,
             last_player: None,

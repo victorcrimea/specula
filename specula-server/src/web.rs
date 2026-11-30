@@ -11,7 +11,8 @@
 //! changes. A server that does not fill them in still serves working pages.
 //!
 //! `/` also names `ASSETS_SIZE`, which becomes how much the current bake
-//! can store in a viewer's browser, worked out once per bake. The pages
+//! can store in a viewer's browser, worked out once per bake, and
+//! `WASM_SIZE`, the wasm's uncompressed size, for its download's bar. The pages
 //! name `icons.bin?v=ICONS` and `selection.bin?v=SELECTION`, which become
 //! a hash of each atlas, so a cache in front of the server cannot keep an
 //! atlas a rebuilt client does not read. `/` names
@@ -66,6 +67,7 @@ const WASM: &str = "specula_web_bg.wasm";
 const GLUE_PLACEHOLDER: &str = "specula_web.js?v=GLUE";
 const WASM_PLACEHOLDER: &str = "specula_web_bg.wasm?v=WASM";
 const ASSETS_SIZE_PLACEHOLDER: &str = "ASSETS_SIZE";
+const WASM_SIZE_PLACEHOLDER: &str = "WASM_SIZE";
 /// specula-assets' `Kind::Portrait` file names, WebP images.
 const PORTRAIT_PREFIX: &str = "portrait-";
 const ICONS: &str = "icons.bin";
@@ -235,6 +237,11 @@ impl Pkg {
         self.get(name)
             .await
             .map_or_else(String::new, |build| build.hash.clone())
+    }
+
+    /// The file's uncompressed size, 0 when it is missing.
+    async fn size(&self, name: &str) -> u64 {
+        self.get(name).await.map_or(0, |build| build.stamp.1)
     }
 }
 
@@ -438,6 +445,10 @@ pub async fn render(
     let mut html = html
         .replace(GLUE_PLACEHOLDER, &format!("{GLUE}?v={glue}"))
         .replace(WASM_PLACEHOLDER, &format!("{WASM}?v={wasm}"));
+    if html.contains(WASM_SIZE_PLACEHOLDER) {
+        let size = pkg.size(WASM).await;
+        html = html.replace(WASM_SIZE_PLACEHOLDER, &size.to_string());
+    }
     if html.contains(ASSETS_SIZE_PLACEHOLDER) {
         // Without a bake the 3D page has nothing to store, but the text
         // must still read.

@@ -3,6 +3,7 @@ mod audio;
 mod barter;
 mod bench;
 mod blend;
+mod boot;
 mod chat;
 mod chat_window;
 mod command_row;
@@ -101,6 +102,7 @@ use crate::audio::Settings;
 use crate::bench::Bench;
 use crate::bench::BenchInfo;
 use crate::bench::CameraPose;
+use crate::boot::Boot;
 use crate::chat_window::ChatWindow;
 use crate::detail::Control;
 use crate::detail::Details;
@@ -147,6 +149,7 @@ use crate::worker::POST_DETAIL;
 use crate::worker::POST_DISPLACED;
 use crate::worker::POST_FLARE;
 use crate::worker::POST_HIDDEN;
+use crate::worker::POST_LOADING;
 use crate::worker::POST_OBSERVERS_ADMITTED;
 use crate::worker::POST_OBSERVERS_FULL;
 use crate::worker::POST_SCENE;
@@ -589,6 +592,17 @@ struct App {
     renderer: Box<dyn View>,
     minimap: Option<Minimap>,
     loading: Option<LoadingBar>,
+    /// The loading screen, until the first view is in.
+    boot: Option<Boot>,
+    /// The minimap icons and selection atlas not yet arrived or failed.
+    interface_pending: u8,
+    /// The match shows nothing to load for: hidden from observers, or no
+    /// room for another observer.
+    nothing_to_load: bool,
+    /// A seat's report of its first view and the start hold's answers.
+    start_hold: Rc<RefCell<StartHoldPoll>>,
+    /// The worker's last `worker::LOADING_*`, 0 before it runs.
+    worker_loading: u8,
     scene: Scene,
     /// How far the last drawn frame moved the dots towards the current turn.
     progress: f32,
@@ -1267,6 +1281,19 @@ impl TimeNotifications {
     }
 }
 
+/// How often a seat waiting under the start hold asks again.
+const START_HOLD_POLL_MS: f64 = 1000.0;
+
+/// A seat's `play/loaded` posts: the first says its view is in, the next
+/// ones only ask how the start hold stands.
+#[derive(Default)]
+struct StartHoldPoll {
+    in_flight: bool,
+    answered: bool,
+    hold: Option<boot::Hold>,
+    next_at: f64,
+}
+
 /// The countdown shown while the server holds back the match's first
 /// turns, so that a viewer joining then does not face an empty view.
 struct StreamStart {
@@ -1299,6 +1326,44 @@ impl StreamStart {
 }
 
 impl App {
+    fn boot_frame(&mut self, now: f64) {
+        let Some(boot) = &mut self.boot else {
+            return;
+        };
+        if boot.finished() {
+            return;
+        }
+        let index = self.renderer.asset_store().is_none_or(|store| {
+            let store = store.borrow();
+            store.index_name().is_some() || store.index_failed()
+        });
+        let view = self.terrain_id != 0
+            && self
+                .terrain_image
+                .as_ref()
+                .is_some_and(|(id, _)| *id == self.terrain_id);
+        let seat = seated() && boot.view_loaded();
+        if seat {
+            poll_start_hold(&self.start_hold);
+        }
+        let (asking, hold) = {
+            let poll = self.start_hold.borrow();
+            (seat && !poll.answered, poll.hold)
+        };
+        let signals = boot::Signals {
+            interface: self.interface_pending == 0,
+            index,
+            view,
+            worker_loading: self.worker_loading,
+            downloads: self.renderer.downloads(),
+            seat: seated(),
+            nothing_to_load: self.nothing_to_load || self.stream_start.at.is_some(),
+            asking,
+            hold: hold.filter(|_| seat),
+        };
+        boot.frame(now, &signals);
+    }
+
     /// `now` is the requestAnimationFrame timestamp in milliseconds.
     fn frame(&mut self, now: f64) {
         let start = page_now();
@@ -1371,7 +1436,10 @@ impl App {
         if let Some([x, z]) = self.minimap.as_ref().and_then(Minimap::take_target) {
             self.renderer.move_to(x, z);
         }
-        if let Some(loading) = &mut self.loading {
+        self.boot_frame(now);
+        if let Some(loading) = &mut self.loading
+            && self.boot.as_ref().is_none_or(Boot::finished)
+        {
             loading.show(self.renderer.downloads(), now);
         }
         self.renderer.set_stream_bytes(self.stream_bytes);
@@ -2769,6 +2837,12 @@ pub fn observer_main(
         .await
         {
             usage::fail(&error);
+            if let Some(mut boot) = web_sys::window()
+                .and_then(|window| window.document())
+                .and_then(|document| Boot::new(&document))
+            {
+                boot.fail(&error);
+            }
             web_sys::console::error_1(&error.into());
         }
     });
@@ -2839,6 +2913,11 @@ async fn run(
     let (width, height, ratio) = canvas_size(&canvas, 2048);
     canvas.set_width(width);
     canvas.set_height(height);
+    // Before the renderer, whose start can take seconds.
+    let boot = match page {
+        Page::Map => None,
+        Page::Observer => window.document().and_then(|document| Boot::new(&document)),
+    };
     let renderer: Box<dyn View> = match page {
         Page::Map => Box::new(Renderer::new(canvas.clone(), ratio).await?),
         Page::Observer => Box::new(Field::new(canvas.clone()).await?),
@@ -3057,8 +3136,19 @@ async fn run(
     if let Some(value) = query_param(&search, "t") {
         worker_url.push_str(&format!("&t={}", js_sys::encode_uri_component(&value)));
     }
+    // The page's script compiled the wasm; handed over, it is neither
+    // fetched nor compiled again.
+    let module = js_sys::Reflect::get(&window, &"speculaWasmModule".into())
+        .ok()
+        .filter(|module| module.is_instance_of::<js_sys::WebAssembly::Module>());
+    if module.is_some() {
+        worker_url.push_str("&module=1");
+    }
     let worker = Worker::new_with_options(&worker_url, &options)
         .map_err(|_| "cannot start the stream worker")?;
+    if let Some(module) = module {
+        let _ = worker.post_message(&module);
+    }
 
     let app = Rc::new(RefCell::new(App {
         page,
@@ -3066,6 +3156,11 @@ async fn run(
         renderer,
         minimap,
         loading,
+        boot,
+        interface_pending: 1 + u8::from(selection_url.is_some()),
+        nothing_to_load: false,
+        start_hold: Rc::default(),
+        worker_loading: 0,
         scene: Scene::for_page(),
         progress: 1.0,
         turn_start: 0.0,
@@ -3438,6 +3533,45 @@ async fn run(
     }
     animate(app, bench);
     Ok(())
+}
+
+/// Tells the server the seat's view is in, and asks again while the start
+/// hold lasts; a failed post counts as no hold, so the page is not stuck.
+fn poll_start_hold(poll: &Rc<RefCell<StartHoldPoll>>) {
+    {
+        let mut state = poll.borrow_mut();
+        let now = page_now();
+        if state.in_flight || (state.answered && state.hold.is_none()) || now < state.next_at {
+            return;
+        }
+        state.in_flight = true;
+        state.next_at = now + START_HOLD_POLL_MS;
+    }
+    let poll = Rc::clone(poll);
+    wasm_bindgen_futures::spawn_local(async move {
+        let answer = game_menu::post("loaded").await;
+        let hold = answer.ok().and_then(|body| {
+            let json = js_sys::JSON::parse(&body).ok()?;
+            let number = |name: &str| {
+                js_sys::Reflect::get(&json, &name.into())
+                    .ok()
+                    .and_then(|value| value.as_f64())
+            };
+            let holding = js_sys::Reflect::get(&json, &"holding".into())
+                .ok()
+                .and_then(|value| value.as_bool())
+                .unwrap_or(false);
+            holding.then(|| boot::Hold {
+                loaded: number("loaded").unwrap_or(0.0) as u32,
+                players: number("players").unwrap_or(0.0) as u32,
+                ends_at: page_now() + number("ms_left").unwrap_or(0.0),
+            })
+        });
+        let mut state = poll.borrow_mut();
+        state.in_flight = false;
+        state.answered = true;
+        state.hold = hold;
+    });
 }
 
 /// Shows or hides one of the page's fixed notices.
@@ -5287,6 +5421,24 @@ fn wire_textures(app: &Rc<RefCell<App>>, select: HtmlSelectElement) {
     });
 }
 
+/// The texture quality and material maps the settings menu keeps, for a
+/// page without a renderer to ask: every tier unless one was chosen.
+fn saved_texture_settings() -> (usize, bool) {
+    let storage = web_sys::window().and_then(|window| window.local_storage().ok().flatten());
+    let read = |key: &str| {
+        storage
+            .as_ref()
+            .and_then(|storage| storage.get_item(key).ok().flatten())
+    };
+    let tiers = read(TEXTURE_SETTINGS_KEY)
+        .and_then(|text| text.parse::<usize>().ok())
+        .filter(|tiers| *tiers >= 1)
+        .unwrap_or(TEXTURE_TIER_SIDES.len())
+        .min(TEXTURE_TIER_SIDES.len());
+    let maps = read(MAP_SETTINGS_KEY).is_some_and(|text| text == "1");
+    (tiers, maps)
+}
+
 /// The material maps list, kept across visits; off unless chosen, as
 /// the maps cost frame time and download.
 fn wire_maps(app: &Rc<RefCell<App>>, select: HtmlSelectElement) {
@@ -6213,8 +6365,14 @@ fn connect(app: &Rc<RefCell<App>>) {
             }
             Some((&POST_DETAIL, message)) => receive_detail(&receiver, message),
             Some((&POST_DISPLACED, _)) => receiver.borrow_mut().stream_displaced = true,
-            Some((&POST_HIDDEN, _)) => observers_hidden(&receiver),
-            Some((&POST_OBSERVERS_FULL, _)) => set_notice("observers-full", true),
+            Some((&POST_HIDDEN, _)) => {
+                receiver.borrow_mut().nothing_to_load = true;
+                observers_hidden(&receiver);
+            }
+            Some((&POST_OBSERVERS_FULL, _)) => {
+                receiver.borrow_mut().nothing_to_load = true;
+                set_notice("observers-full", true);
+            }
             Some((&POST_OBSERVERS_ADMITTED, _)) => set_notice("observers-full", false),
             Some((&POST_FLARE, rest)) => match stream::read_observer_flare(rest) {
                 Ok((x, z, name)) => receiver.borrow_mut().accept_flare(0, name, x, z),
@@ -6230,6 +6388,11 @@ fn connect(app: &Rc<RefCell<App>>) {
                         .map_or(0.0, |performance| performance.now());
                     let at = now + f64::from(u32::from_le_bytes(*wait_ms));
                     receiver.borrow_mut().stream_start.at = Some(at);
+                }
+            }
+            Some((&POST_LOADING, rest)) => {
+                if let Some(&step) = rest.first() {
+                    receiver.borrow_mut().worker_loading = step;
                 }
             }
             Some((&POST_TERRAIN, rest)) => {
@@ -6705,6 +6868,8 @@ async fn load_icons(app: Rc<RefCell<App>>, url: String) {
         // Not fatal: every entity still has its dot.
         Err(error) => web_sys::console::error_1(&format!("icons: {error}").into()),
     }
+    let mut app = app.borrow_mut();
+    app.interface_pending = app.interface_pending.saturating_sub(1);
 }
 
 async fn load_selection_atlas(app: Rc<RefCell<App>>, url: String) {
@@ -6713,6 +6878,8 @@ async fn load_selection_atlas(app: Rc<RefCell<App>>, url: String) {
         // Not fatal: the selection works, only unseen.
         Err(error) => web_sys::console::error_1(&format!("selection.bin: {error}").into()),
     }
+    let mut app = app.borrow_mut();
+    app.interface_pending = app.interface_pending.saturating_sub(1);
 }
 
 /// Bytes a finished fetch of `url`, a path on this origin, moved over the

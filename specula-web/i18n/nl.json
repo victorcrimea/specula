@@ -255,5 +255,20 @@
   "Decline": "Weigeren",
   "Source code (GPLv3)": "Broncode (GPLv3)",
   "Art and sounds: copyright Wildfire Games, from 0 A.D., converted for the web, licensed under CC BY-SA 3.0.": "Graphics en geluiden: copyright Wildfire Games, uit 0 A.D., omgezet voor het web, onder licentie CC BY-SA 3.0.",
-  "Font licences": "Lettertypelicenties"
+  "Font licences": "Lettertypelicenties",
+  "Downloading the game engine": "Game-engine downloaden",
+  "%(done)s / %(total)s MB": "%(done)s / %(total)s MB",
+  "The first visit downloads the game's files. Later visits load them from your browser's storage.": "Bij het eerste bezoek worden de spelbestanden gedownload. Latere bezoeken laden ze uit de opslag van je browser.",
+  "Loading failed: %(error)s": "Laden mislukt: %(error)s",
+  "Starting the graphics": "Graphics starten",
+  "Loading the interface": "Interface laden",
+  "Loading the list of game files": "Lijst met spelbestanden laden",
+  "Starting the match stream": "Wedstrijdstream starten",
+  "Receiving the match": "Wedstrijd ontvangen",
+  "Loading the map": "Kaart laden",
+  "Loading the models and textures": "Modellen en texturen laden",
+  "Waiting for the other players": "Wachten op de andere spelers",
+  "%(loaded)s / %(players)s players loaded; the game starts in %(seconds)s s at the latest": "%(loaded)s / %(players)s spelers geladen; het spel begint uiterlijk over %(seconds)s s",
+  "Waiting for the players to load": "Wachten tot de spelers geladen zijn",
+  "%(name)s (%(percent)s loaded)": "%(name)s (%(percent)s geladen)"
 }

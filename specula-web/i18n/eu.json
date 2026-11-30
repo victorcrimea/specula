@@ -255,5 +255,20 @@
   "Decline": "Ukatu",
   "Source code (GPLv3)": "Iturburu-kodea (GPLv3)",
   "Art and sounds: copyright Wildfire Games, from 0 A.D., converted for the web, licensed under CC BY-SA 3.0.": "Grafikoak eta soinuak: copyright Wildfire Games, 0 A.D.-tik, weberako bihurtuak, CC BY-SA 3.0 lizentziapean.",
-  "Font licences": "Letra-tipoen lizentziak"
+  "Font licences": "Letra-tipoen lizentziak",
+  "Downloading the game engine": "Jokoaren motorra deskargatzen",
+  "%(done)s / %(total)s MB": "%(done)s / %(total)s MB",
+  "The first visit downloads the game's files. Later visits load them from your browser's storage.": "Lehen bisitan jokoaren fitxategiak deskargatzen dira. Hurrengoetan nabigatzailearen biltegitik kargatzen dira.",
+  "Loading failed: %(error)s": "Kargak huts egin du: %(error)s",
+  "Starting the graphics": "Grafikoak abiarazten",
+  "Loading the interface": "Interfazea kargatzen",
+  "Loading the list of game files": "Jokoaren fitxategien zerrenda kargatzen",
+  "Starting the match stream": "Partidaren jarioa abiarazten",
+  "Receiving the match": "Partida jasotzen",
+  "Loading the map": "Mapa kargatzen",
+  "Loading the models and textures": "Ereduak eta testurak kargatzen",
+  "Waiting for the other players": "Beste jokalarien zain",
+  "%(loaded)s / %(players)s players loaded; the game starts in %(seconds)s s at the latest": "%(loaded)s / %(players)s jokalari kargatuta; partida gehienez %(seconds)s s barru hasiko da",
+  "Waiting for the players to load": "Jokalariak kargatu arte zain",
+  "%(name)s (%(percent)s loaded)": "%(name)s (%(percent)s kargatuta)"
 }

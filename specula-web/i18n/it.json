@@ -255,5 +255,20 @@
   "Decline": "Rifiuta",
   "Source code (GPLv3)": "Codice sorgente (GPLv3)",
   "Art and sounds: copyright Wildfire Games, from 0 A.D., converted for the web, licensed under CC BY-SA 3.0.": "Grafica e suoni: copyright Wildfire Games, da 0 A.D., convertiti per il web, con licenza CC BY-SA 3.0.",
-  "Font licences": "Licenze dei caratteri"
+  "Font licences": "Licenze dei caratteri",
+  "Downloading the game engine": "Download del motore di gioco",
+  "%(done)s / %(total)s MB": "%(done)s / %(total)s MB",
+  "The first visit downloads the game's files. Later visits load them from your browser's storage.": "La prima visita scarica i file del gioco. Le visite successive li caricano dalla memoria del browser.",
+  "Loading failed: %(error)s": "Caricamento non riuscito: %(error)s",
+  "Starting the graphics": "Avvio della grafica",
+  "Loading the interface": "Caricamento dell'interfaccia",
+  "Loading the list of game files": "Caricamento dell'elenco dei file di gioco",
+  "Starting the match stream": "Avvio del flusso della partita",
+  "Receiving the match": "Ricezione della partita",
+  "Loading the map": "Caricamento della mappa",
+  "Loading the models and textures": "Caricamento di modelli e texture",
+  "Waiting for the other players": "In attesa degli altri giocatori",
+  "%(loaded)s / %(players)s players loaded; the game starts in %(seconds)s s at the latest": "%(loaded)s / %(players)s giocatori pronti; la partita inizia al più tardi tra %(seconds)s s",
+  "Waiting for the players to load": "In attesa del caricamento dei giocatori",
+  "%(name)s (%(percent)s loaded)": "%(name)s (%(percent)s caricato)"
 }

@@ -255,5 +255,20 @@
   "Decline": "Tolak",
   "Source code (GPLv3)": "Kode sumber (GPLv3)",
   "Art and sounds: copyright Wildfire Games, from 0 A.D., converted for the web, licensed under CC BY-SA 3.0.": "Seni dan suara: hak cipta Wildfire Games, dari 0 A.D., dikonversi untuk web, dilisensikan di bawah CC BY-SA 3.0.",
-  "Font licences": "Lisensi fon"
+  "Font licences": "Lisensi fon",
+  "Downloading the game engine": "Mengunduh mesin permainan",
+  "%(done)s / %(total)s MB": "%(done)s / %(total)s MB",
+  "The first visit downloads the game's files. Later visits load them from your browser's storage.": "Kunjungan pertama mengunduh berkas permainan. Kunjungan berikutnya memuatnya dari penyimpanan peramban Anda.",
+  "Loading failed: %(error)s": "Gagal memuat: %(error)s",
+  "Starting the graphics": "Memulai grafis",
+  "Loading the interface": "Memuat antarmuka",
+  "Loading the list of game files": "Memuat daftar berkas permainan",
+  "Starting the match stream": "Memulai siaran pertandingan",
+  "Receiving the match": "Menerima pertandingan",
+  "Loading the map": "Memuat peta",
+  "Loading the models and textures": "Memuat model dan tekstur",
+  "Waiting for the other players": "Menunggu pemain lain",
+  "%(loaded)s / %(players)s players loaded; the game starts in %(seconds)s s at the latest": "%(loaded)s / %(players)s pemain selesai memuat; permainan dimulai paling lambat dalam %(seconds)s dtk",
+  "Waiting for the players to load": "Menunggu para pemain selesai memuat",
+  "%(name)s (%(percent)s loaded)": "%(name)s (%(percent)s dimuat)"
 }

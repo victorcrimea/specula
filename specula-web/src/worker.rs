@@ -29,7 +29,8 @@
 //! or u8 `POST_STARTS`, u32 ms until the server shows the match's first
 //! turn, while it holds them all back; or u8 `POST_FLARE`, f32 x, f32 z, varint
 //! length and the UTF-8 chat nickname of the sender (length 0 for none), an
-//! observer's flare, at once.
+//! observer's flare, at once; or u8 `POST_LOADING`, u8 `LOADING_*`, how far
+//! the worker is towards the first view.
 //!
 //! A page opened with `?t=<seconds>` (a copied link) names a moment of the
 //! clock of the match the hub shows, and the page passes it on in the
@@ -91,6 +92,13 @@ pub const POST_HIDDEN: u8 = 8;
 pub const POST_OBSERVERS_FULL: u8 = 9;
 /// The stream is open again after `POST_OBSERVERS_FULL`.
 pub const POST_OBSERVERS_ADMITTED: u8 = 10;
+/// How far the worker is towards the first view, for the loading screen:
+/// u8 `LOADING_STREAM` or `LOADING_TERRAIN`.
+pub const POST_LOADING: u8 = 11;
+/// Running, waiting for the stream's first data.
+pub const LOADING_STREAM: u8 = 1;
+/// Fetching the terrain the stream's keyframe names.
+pub const LOADING_TERRAIN: u8 = 2;
 /// How long a refused observer waits before asking again, fixed since the
 /// refusal is a queue and not a fault.
 const FULL_RETRY_MS: f64 = 15_000.0;
@@ -485,6 +493,7 @@ impl Playback {
     }
 
     fn request_terrain(&mut self, id: u64, revision: u32) {
+        self.post(&[POST_LOADING, LOADING_TERRAIN]);
         // A seat's own, as revealed so far.
         let url = if revision > 0 {
             format!("{}/terrain/{id:016x}", self.prefix)
@@ -1850,6 +1859,7 @@ fn start() -> Result<(), String> {
             initial_seek: None,
         })
     });
+    playback.borrow().post(&[POST_LOADING, LOADING_STREAM]);
     open(&Rc::downgrade(&playback))?;
 
     let on_command = Closure::<dyn FnMut(MessageEvent)>::new(move |event: MessageEvent| {

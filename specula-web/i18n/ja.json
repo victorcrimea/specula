@@ -255,5 +255,20 @@
   "Decline": "拒否",
   "Source code (GPLv3)": "ソースコード (GPLv3)",
   "Art and sounds: copyright Wildfire Games, from 0 A.D., converted for the web, licensed under CC BY-SA 3.0.": "グラフィックとサウンド: copyright Wildfire Games、0 A.D. より、ウェブ用に変換、CC BY-SA 3.0 ライセンス。",
-  "Font licences": "フォントのライセンス"
+  "Font licences": "フォントのライセンス",
+  "Downloading the game engine": "ゲームエンジンをダウンロード中",
+  "%(done)s / %(total)s MB": "%(done)s / %(total)s MB",
+  "The first visit downloads the game's files. Later visits load them from your browser's storage.": "初回の訪問ではゲームのファイルをダウンロードします。次回からはブラウザーの保存領域から読み込みます。",
+  "Loading failed: %(error)s": "読み込みに失敗しました: %(error)s",
+  "Starting the graphics": "グラフィックスを起動中",
+  "Loading the interface": "インターフェースを読み込み中",
+  "Loading the list of game files": "ゲームファイルの一覧を読み込み中",
+  "Starting the match stream": "試合の配信を開始中",
+  "Receiving the match": "試合のデータを受信中",
+  "Loading the map": "マップを読み込み中",
+  "Loading the models and textures": "モデルとテクスチャを読み込み中",
+  "Waiting for the other players": "ほかのプレイヤーを待っています",
+  "%(loaded)s / %(players)s players loaded; the game starts in %(seconds)s s at the latest": "%(loaded)s / %(players)s 人が読み込み完了。遅くとも %(seconds)s 秒後にゲームが始まります",
+  "Waiting for the players to load": "プレイヤーの読み込みを待っています",
+  "%(name)s (%(percent)s loaded)": "%(name)s (%(percent)s 読み込み済み)"
 }

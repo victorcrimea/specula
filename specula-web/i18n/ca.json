@@ -255,5 +255,20 @@
   "Decline": "Rebutja",
   "Source code (GPLv3)": "Codi font (GPLv3)",
   "Art and sounds: copyright Wildfire Games, from 0 A.D., converted for the web, licensed under CC BY-SA 3.0.": "Art i sons: copyright Wildfire Games, de 0 A.D., convertits per al web, sota la llicència CC BY-SA 3.0.",
-  "Font licences": "Llicències de les fonts"
+  "Font licences": "Llicències de les fonts",
+  "Downloading the game engine": "S'està baixant el motor del joc",
+  "%(done)s / %(total)s MB": "%(done)s / %(total)s MB",
+  "The first visit downloads the game's files. Later visits load them from your browser's storage.": "La primera visita baixa els fitxers del joc. Les visites següents els carreguen de l'emmagatzematge del navegador.",
+  "Loading failed: %(error)s": "No s'ha pogut carregar: %(error)s",
+  "Starting the graphics": "S'estan iniciant els gràfics",
+  "Loading the interface": "S'està carregant la interfície",
+  "Loading the list of game files": "S'està carregant la llista de fitxers del joc",
+  "Starting the match stream": "S'està iniciant la transmissió de la partida",
+  "Receiving the match": "S'està rebent la partida",
+  "Loading the map": "S'està carregant el mapa",
+  "Loading the models and textures": "S'estan carregant els models i les textures",
+  "Waiting for the other players": "S'està esperant els altres jugadors",
+  "%(loaded)s / %(players)s players loaded; the game starts in %(seconds)s s at the latest": "%(loaded)s / %(players)s jugadors carregats; la partida comença com a molt tard d'aquí a %(seconds)s s",
+  "Waiting for the players to load": "S'està esperant que carreguin els jugadors",
+  "%(name)s (%(percent)s loaded)": "%(name)s (%(percent)s carregat)"
 }

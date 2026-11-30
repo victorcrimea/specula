@@ -255,5 +255,20 @@
   "Decline": "Απόρριψη",
   "Source code (GPLv3)": "Πηγαίος κώδικας (GPLv3)",
   "Art and sounds: copyright Wildfire Games, from 0 A.D., converted for the web, licensed under CC BY-SA 3.0.": "Γραφικά και ήχοι: πνευματικά δικαιώματα Wildfire Games, από το 0 A.D., μετατραπέντα για τον ιστό, με άδεια CC BY-SA 3.0.",
-  "Font licences": "Άδειες γραμματοσειρών"
+  "Font licences": "Άδειες γραμματοσειρών",
+  "Downloading the game engine": "Λήψη της μηχανής του παιχνιδιού",
+  "%(done)s / %(total)s MB": "%(done)s / %(total)s MB",
+  "The first visit downloads the game's files. Later visits load them from your browser's storage.": "Η πρώτη επίσκεψη κατεβάζει τα αρχεία του παιχνιδιού. Οι επόμενες τα φορτώνουν από τον χώρο αποθήκευσης του προγράμματος περιήγησης.",
+  "Loading failed: %(error)s": "Η φόρτωση απέτυχε: %(error)s",
+  "Starting the graphics": "Εκκίνηση των γραφικών",
+  "Loading the interface": "Φόρτωση της διεπαφής",
+  "Loading the list of game files": "Φόρτωση της λίστας αρχείων του παιχνιδιού",
+  "Starting the match stream": "Εκκίνηση της ροής του αγώνα",
+  "Receiving the match": "Λήψη του αγώνα",
+  "Loading the map": "Φόρτωση του χάρτη",
+  "Loading the models and textures": "Φόρτωση μοντέλων και υφών",
+  "Waiting for the other players": "Αναμονή για τους άλλους παίκτες",
+  "%(loaded)s / %(players)s players loaded; the game starts in %(seconds)s s at the latest": "Φόρτωσαν %(loaded)s / %(players)s παίκτες· το παιχνίδι ξεκινά το αργότερο σε %(seconds)s δ",
+  "Waiting for the players to load": "Αναμονή για τη φόρτωση των παικτών",
+  "%(name)s (%(percent)s loaded)": "%(name)s (φορτώθηκε %(percent)s)"
 }

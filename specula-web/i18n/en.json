@@ -255,5 +255,20 @@
   "Decline": "button of the cookie notice: refuse usage statistics",
   "Source code (GPLv3)": "link in the lobby page footer to Specula's source code repository; keep GPLv3 as is, it is the licence name",
   "Art and sounds: copyright Wildfire Games, from 0 A.D., converted for the web, licensed under CC BY-SA 3.0.": "lobby page footer, the attribution the CC BY-SA 3.0 licence of 0 A.D.'s art and sounds requires; keep Wildfire Games, 0 A.D. and CC BY-SA 3.0 as they are (names); \"converted for the web\" means the files were adapted (re-encoded) for the browser. Followed by links to wildfiregames.com and the licence",
-  "Font licences": "link in the game page's settings panel, next to the art credits, to the licence texts of the fonts the page uses"
+  "Font licences": "link in the game page's settings panel, next to the art credits, to the licence texts of the fonts the page uses",
+  "Downloading the game engine": "loading screen of the game page, first step: the game's program (WebAssembly) is being downloaded",
+  "%(done)s / %(total)s MB": "loading screen of the game page, progress under the bar; the two values are numbers of megabytes",
+  "The first visit downloads the game's files. Later visits load them from your browser's storage.": "loading screen of the game page, shown on a first visit only, under the progress bar",
+  "Loading failed: %(error)s": "loading screen of the game page when the game could not start; the value is a technical error message, usually in English",
+  "Starting the graphics": "loading screen of the game page, step: the 3D renderer is being set up",
+  "Loading the interface": "loading screen of the game page, step: the interface's images and texts are being downloaded",
+  "Loading the list of game files": "loading screen of the game page, step: the list of the game's model, texture and sound files is being downloaded",
+  "Starting the match stream": "loading screen of the game page, step: the background part of the page that follows the match (a web worker) is starting",
+  "Receiving the match": "loading screen of the game page, step: waiting for the match's first data from the server (its current state and latest turns)",
+  "Loading the map": "loading screen of the game page, step: the map's terrain is being downloaded and prepared",
+  "Loading the models and textures": "loading screen of the game page, step: the 3D models and textures of what is on screen are being downloaded",
+  "Waiting for the other players": "loading screen of a player's game page, last step: this player's page is ready, the match waits for the other players' pages to load",
+  "%(loaded)s / %(players)s players loaded; the game starts in %(seconds)s s at the latest": "loading screen of a player's game page, under \"Waiting for the other players\"; loaded and players are numbers of players, seconds a number of seconds (s is its unit); the match starts when all have loaded or at the latest after that time",
+  "Waiting for the players to load": "pause overlay of the game page while the match waits, at its start, for the players' pages to finish loading; replaces \"Paused by ...\"",
+  "%(name)s (%(percent)s loaded)": "match setup page, a player's name in the slot list while their browser downloads the files of their civilization's starting units and buildings; percent is a percentage with its % sign, e.g. 40%"
 }

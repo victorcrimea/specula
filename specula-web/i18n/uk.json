@@ -255,5 +255,20 @@
   "Decline": "Відхилити",
   "Source code (GPLv3)": "Вихідний код (GPLv3)",
   "Art and sounds: copyright Wildfire Games, from 0 A.D., converted for the web, licensed under CC BY-SA 3.0.": "Графіка та звуки: copyright Wildfire Games, з 0 A.D., перетворені для вебу, за ліцензією CC BY-SA 3.0.",
-  "Font licences": "Ліцензії шрифтів"
+  "Font licences": "Ліцензії шрифтів",
+  "Downloading the game engine": "Завантаження ігрового рушія",
+  "%(done)s / %(total)s MB": "%(done)s / %(total)s МБ",
+  "The first visit downloads the game's files. Later visits load them from your browser's storage.": "Під час першого відвідування завантажуються файли гри. Наступного разу вони завантажаться зі сховища вашого браузера.",
+  "Loading failed: %(error)s": "Помилка завантаження: %(error)s",
+  "Starting the graphics": "Запуск графіки",
+  "Loading the interface": "Завантаження інтерфейсу",
+  "Loading the list of game files": "Завантаження списку файлів гри",
+  "Starting the match stream": "Запуск потоку матчу",
+  "Receiving the match": "Отримання даних матчу",
+  "Loading the map": "Завантаження мапи",
+  "Loading the models and textures": "Завантаження моделей і текстур",
+  "Waiting for the other players": "Очікування інших гравців",
+  "%(loaded)s / %(players)s players loaded; the game starts in %(seconds)s s at the latest": "Завантажилися гравці: %(loaded)s / %(players)s; гра почнеться не пізніше ніж за %(seconds)s с",
+  "Waiting for the players to load": "Очікування завантаження гравців",
+  "%(name)s (%(percent)s loaded)": "%(name)s (завантажено %(percent)s)"
 }

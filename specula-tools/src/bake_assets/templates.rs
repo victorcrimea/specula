@@ -31,6 +31,8 @@ pub struct CivRefs {
     pub actors: BTreeSet<String>,
     /// Paths under audio/.
     pub sound_groups: BTreeSet<String>,
+    /// The actors of the civ's `StartEntities`, what a match starts with.
+    pub start_actors: BTreeSet<String>,
 }
 
 #[derive(Clone, Default)]
@@ -216,6 +218,7 @@ pub struct Templates {
 pub fn load(mod_dir: &Path) -> Templates {
     let mut errors = Vec::new();
     let mut civs: BTreeMap<String, CivRefs> = BTreeMap::new();
+    let mut start_templates: BTreeMap<String, Vec<String>> = BTreeMap::new();
     match fs::read_dir(mod_dir.join(CIV_DIR)) {
         Ok(entries) => {
             for entry in entries.flatten() {
@@ -226,6 +229,12 @@ pub fn load(mod_dir: &Path) -> Templates {
                     && let Some(stem) = path.file_stem().and_then(|stem| stem.to_str())
                 {
                     civs.insert(stem.to_string(), CivRefs::default());
+                    match start_entities(&path) {
+                        Ok(templates) => {
+                            start_templates.insert(stem.to_string(), templates);
+                        }
+                        Err(error) => errors.push(format!("{}: {error}", path.display())),
+                    }
                 }
             }
         }
@@ -235,6 +244,21 @@ pub fn load(mod_dir: &Path) -> Templates {
         root: mod_dir.join(TEMPLATE_ROOT),
         files: HashMap::new(),
     };
+    for (civ, templates) in &start_templates {
+        let Some(refs) = civs.get_mut(civ) else {
+            continue;
+        };
+        for name in templates {
+            match loader.resolve(name) {
+                Ok(template) => {
+                    let mut start = CivRefs::default();
+                    add_refs(&template, &mut start);
+                    refs.start_actors.extend(start.actors);
+                }
+                Err(error) => errors.push(format!("{civ} start entity: {error}")),
+            }
+        }
+    }
     let mut names = Vec::new();
     list_templates(&loader.root.clone(), "", &mut names);
     names.sort();
@@ -300,6 +324,21 @@ pub fn load(mod_dir: &Path) -> Templates {
         icons,
         errors,
     }
+}
+
+/// The templates of a civ file's `StartEntities`; none for a civ without
+/// them (Gaia).
+fn start_entities(path: &Path) -> Result<Vec<String>, String> {
+    let text = fs::read_to_string(path).map_err(|error| error.to_string())?;
+    let json: serde_json::Value = serde_json::from_str(&text).map_err(|error| error.to_string())?;
+    Ok(json
+        .get("StartEntities")
+        .and_then(serde_json::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|entity| entity.get("Template")?.as_str())
+        .map(str::to_string)
+        .collect())
 }
 
 /// The template's actors with `{civ}` and `{phenotype}` filled as

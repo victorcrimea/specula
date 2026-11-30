@@ -255,5 +255,20 @@
   "Decline": "Elutasítom",
   "Source code (GPLv3)": "Forráskód (GPLv3)",
   "Art and sounds: copyright Wildfire Games, from 0 A.D., converted for the web, licensed under CC BY-SA 3.0.": "Grafika és hangok: copyright Wildfire Games, a 0 A.D.-ből, webre átalakítva, CC BY-SA 3.0 licenc alatt.",
-  "Font licences": "Betűtípus-licencek"
+  "Font licences": "Betűtípus-licencek",
+  "Downloading the game engine": "A játékmotor letöltése",
+  "%(done)s / %(total)s MB": "%(done)s / %(total)s MB",
+  "The first visit downloads the game's files. Later visits load them from your browser's storage.": "Az első látogatáskor letöltődnek a játék fájljai. A későbbi látogatások a böngésző tárhelyéről töltik be őket.",
+  "Loading failed: %(error)s": "A betöltés sikertelen: %(error)s",
+  "Starting the graphics": "A grafika indítása",
+  "Loading the interface": "A felület betöltése",
+  "Loading the list of game files": "A játékfájlok listájának betöltése",
+  "Starting the match stream": "A mérkőzés közvetítésének indítása",
+  "Receiving the match": "A mérkőzés fogadása",
+  "Loading the map": "A térkép betöltése",
+  "Loading the models and textures": "Modellek és textúrák betöltése",
+  "Waiting for the other players": "Várakozás a többi játékosra",
+  "%(loaded)s / %(players)s players loaded; the game starts in %(seconds)s s at the latest": "%(loaded)s / %(players)s játékos betöltött; a játék legkésőbb %(seconds)s mp múlva indul",
+  "Waiting for the players to load": "Várakozás a játékosok betöltésére",
+  "%(name)s (%(percent)s loaded)": "%(name)s (%(percent)s betöltve)"
 }

@@ -556,9 +556,15 @@ fn add_civs(mod_dir: &Path, index: &mut Index) {
             .into_iter()
             .partition(|group| groups.contains(group.as_str()));
         missing.extend(lost.into_iter().map(|group| format!("sound group {group}")));
+        let (kept_start, lost): (Vec<String>, Vec<String>) = refs
+            .start_actors
+            .into_iter()
+            .partition(|actor| actors.contains(actor.as_str()));
+        missing.extend(lost.into_iter().map(|actor| format!("start actor {actor}")));
         println!(
-            "  {civ}: {} actors, {} sound groups",
+            "  {civ}: {} actors ({} at the start), {} sound groups",
             kept_actors.len(),
+            kept_start.len(),
             kept_groups.len()
         );
         baked.push((
@@ -566,6 +572,7 @@ fn add_civs(mod_dir: &Path, index: &mut Index) {
             CivAssets {
                 actors: kept_actors,
                 sound_groups: kept_groups,
+                start_actors: kept_start,
             },
         ));
     }

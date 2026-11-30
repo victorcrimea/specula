@@ -255,5 +255,20 @@
   "Decline": "Từ chối",
   "Source code (GPLv3)": "Mã nguồn (GPLv3)",
   "Art and sounds: copyright Wildfire Games, from 0 A.D., converted for the web, licensed under CC BY-SA 3.0.": "Đồ họa và âm thanh: bản quyền Wildfire Games, từ 0 A.D., được chuyển đổi cho web, theo giấy phép CC BY-SA 3.0.",
-  "Font licences": "Giấy phép phông chữ"
+  "Font licences": "Giấy phép phông chữ",
+  "Downloading the game engine": "Đang tải công cụ trò chơi",
+  "%(done)s / %(total)s MB": "%(done)s / %(total)s MB",
+  "The first visit downloads the game's files. Later visits load them from your browser's storage.": "Lần truy cập đầu tiên sẽ tải các tệp của trò chơi. Những lần sau sẽ tải chúng từ bộ nhớ của trình duyệt.",
+  "Loading failed: %(error)s": "Tải thất bại: %(error)s",
+  "Starting the graphics": "Đang khởi động đồ họa",
+  "Loading the interface": "Đang tải giao diện",
+  "Loading the list of game files": "Đang tải danh sách tệp trò chơi",
+  "Starting the match stream": "Đang khởi động luồng trận đấu",
+  "Receiving the match": "Đang nhận dữ liệu trận đấu",
+  "Loading the map": "Đang tải bản đồ",
+  "Loading the models and textures": "Đang tải mô hình và kết cấu",
+  "Waiting for the other players": "Đang chờ những người chơi khác",
+  "%(loaded)s / %(players)s players loaded; the game starts in %(seconds)s s at the latest": "%(loaded)s / %(players)s người chơi đã tải xong; trận đấu bắt đầu muộn nhất sau %(seconds)s giây",
+  "Waiting for the players to load": "Đang chờ người chơi tải xong",
+  "%(name)s (%(percent)s loaded)": "%(name)s (đã tải %(percent)s)"
 }

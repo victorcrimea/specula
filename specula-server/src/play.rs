@@ -110,6 +110,12 @@ const LIMIT_RESIGN_WAIT: Duration = Duration::from_secs(10);
 const LIMIT_RESIGN_SEEN: Duration = Duration::from_secs(1);
 /// The resign the engine takes as the seat's own (`Commands.js` `resign`).
 const RESIGN_JSON: &str = r#"{"type":"resign"}"#;
+/// How long the start hold waits at most for the players' pages.
+const START_HOLD: Duration = Duration::from_secs(30);
+/// The pauser the start hold holds the engine with: Gaia, which never
+/// pauses on its own, so no seat's budget pays for it and the viewers'
+/// stream carries it as any pause.
+const START_HOLD_PAUSER: u8 = 0;
 
 /// What the player's page reads: whether a game is running and is the
 /// visitor's, whether its seat is defeated and whether the visitor's last
@@ -220,6 +226,20 @@ pub struct Play {
     /// Set when the engine reports its replay's metadata written: a leaf
     /// lock, which the thread stopping the engine waits on.
     metadata_saved: Arc<(Mutex<bool>, Condvar)>,
+    /// None for a game without human seats: a leaf lock.
+    start_hold: Mutex<Option<StartHold>>,
+}
+
+/// The game's first turns wait until every human seat's page has its first
+/// view loaded, at most `START_HOLD`, so that no player starts the match
+/// with a screen still filling in.
+#[derive(Default)]
+struct StartHold {
+    /// The seats whose page said it has loaded.
+    loaded: BTreeSet<u8>,
+    /// When the hold ends at the latest, set when it pauses the engine.
+    deadline: Option<Instant>,
+    released: bool,
 }
 
 /// What the host and the rules of leaving have decided so far in this game.
@@ -372,6 +392,7 @@ impl Play {
             group_pushes: broadcast::channel(GROUP_BACKLOG).0,
             leases: Arc::new(lease::Leases::default()),
             metadata_saved: Arc::new((Mutex::new(false), Condvar::new())),
+            start_hold: Mutex::new(None),
         }
     }
 
@@ -430,6 +451,7 @@ impl Play {
         let mut humans = player_list.clone();
         humans.sort_unstable();
         self.ai_only.store(humans.is_empty(), Ordering::SeqCst);
+        *self.start_hold.lock().unwrap() = (!humans.is_empty()).then(StartHold::default);
         *self.humans.lock().unwrap() = humans;
         self.hub.set_seats(players);
         self.seats.start_presence();
@@ -564,6 +586,8 @@ impl Play {
     /// seat is out of the seat table, so it is told as away and inactive
     /// here: its holds and its veil go (D54).
     fn pause_inputs(&self) -> Vec<pause::Input> {
+        // A page still loading under the start hold is not away.
+        let holding = self.start_holding();
         let kicked: Vec<u8> = self
             .control
             .lock()
@@ -578,7 +602,7 @@ impl Play {
             .into_iter()
             .map(|(player, connected)| pause::Input {
                 player,
-                connected,
+                connected: connected || holding,
                 active: self.hub.player_state(u32::from(player)) == Some(PLAYER_ACTIVE),
             })
             .collect();
@@ -676,7 +700,91 @@ impl Play {
         if !self.game_running() || !self.hub.has_turn() {
             return;
         }
+        self.tick_start_hold();
         let _ = self.apply_pause(|_| Ok(()));
+    }
+
+    fn start_holding(&self) -> bool {
+        self.start_hold
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_some_and(|hold| !hold.released)
+    }
+
+    /// Pauses the engine at the game's first turn unless every human seat
+    /// has loaded already, and resumes it once they have or the hold has
+    /// run out. Only once the engine plays turns, as a pause.
+    fn tick_start_hold(&self) {
+        let humans = self.humans.lock().unwrap().clone();
+        let now = Instant::now();
+        let change = {
+            let mut hold = self.start_hold.lock().unwrap();
+            let Some(hold) = hold.as_mut().filter(|hold| !hold.released) else {
+                return;
+            };
+            let all = humans.iter().all(|player| hold.loaded.contains(player));
+            match hold.deadline {
+                None if all => {
+                    hold.released = true;
+                    None
+                }
+                None => {
+                    hold.deadline = Some(now + START_HOLD);
+                    Some(true)
+                }
+                Some(deadline) if all || now >= deadline => {
+                    hold.released = true;
+                    Some(false)
+                }
+                Some(_) => None,
+            }
+        };
+        let Some(on) = change else {
+            return;
+        };
+        let generation = self.generation.load(Ordering::SeqCst);
+        println!(
+            "game {generation}: start hold {}",
+            if on { "on" } else { "off" }
+        );
+        let _order = self.pause_order.lock().unwrap();
+        let record = [UPLINK_PAUSE, 2, 0, 0, 0, START_HOLD_PAUSER, u8::from(on)];
+        self.write_uplink(&record);
+    }
+
+    /// The seat's page has its first view loaded; answers the start hold
+    /// as JSON: `holding`, and while it holds the seats `loaded` of
+    /// `players` and `ms_left` at most.
+    pub fn loaded(&self, visitor: &str) -> Result<String, &'static str> {
+        let seat = self.running_seat(visitor)?;
+        if let Some(hold) = self.start_hold.lock().unwrap().as_mut() {
+            hold.loaded.insert(seat);
+        }
+        if self.hub.has_turn() {
+            self.tick_start_hold();
+        }
+        let humans = self.humans.lock().unwrap().clone();
+        let hold = self.start_hold.lock().unwrap();
+        let json = match hold.as_ref().filter(|hold| !hold.released) {
+            Some(hold) => {
+                let left = hold.deadline.map_or(START_HOLD, |deadline| {
+                    deadline.saturating_duration_since(Instant::now())
+                });
+                let loaded = humans
+                    .iter()
+                    .filter(|player| hold.loaded.contains(player))
+                    .count();
+                serde_json::json!({
+                    "holding": true,
+                    "loaded": loaded,
+                    "players": humans.len(),
+                    "ms_left": u64::try_from(left.as_millis()).unwrap_or(u64::MAX),
+                })
+            }
+            None => serde_json::json!({ "holding": false }),
+        };
+        Ok(json.to_string())
     }
 
     pub fn status(&self, visitor: Option<&str>) -> Status {

@@ -44,7 +44,10 @@
 //!   its icon's path in the portrait list}: what a queued technology
 //!   shows. Then count x {entity template name, its Identity's Icon in
 //!   the portrait list}: what a unit shows in the training and queue
-//!   panels before any entity of it has been seen.
+//!   panels before any entity of it has been seen. Then, in a bake made
+//!   since (an older one ends before it), count x {civ code, count x
+//!   actor path}: the actors of each civ's `StartEntities`, which a
+//!   player's page fetches while the match is still being set up.
 //! - actor manifest "SPCA": count x object. Object 0 is the actor, the rest
 //!   every actor it can prop, transitively, so one fetch resolves an
 //!   entity. An object is {name, count x definition, count x {u8 quality,
@@ -280,6 +283,9 @@ pub struct Sinking {
 pub struct CivAssets {
     pub actors: Vec<String>,
     pub sound_groups: Vec<String>,
+    /// Those of `actors` its `StartEntities` show; empty from a bake
+    /// older than the index's tail.
+    pub start_actors: Vec<String>,
 }
 
 /// The music.js states a session plays.
@@ -611,6 +617,14 @@ impl Index {
             out.string(template);
             out.string(icon);
         }
+        out.count(self.civs.len());
+        for (civ, assets) in &self.civs {
+            out.string(civ);
+            out.count(assets.start_actors.len());
+            for actor in &assets.start_actors {
+                out.string(actor);
+            }
+        }
         out.0
     }
 
@@ -680,7 +694,7 @@ impl Index {
             })
             .collect::<Result<_, &'static str>>()?;
         let ambient = input.optional_file()?;
-        let civs = (0..input.count()?)
+        let mut civs: Vec<(String, CivAssets)> = (0..input.count()?)
             .map(|_| {
                 let civ = input.string()?;
                 let actors = (0..input.count()?)
@@ -694,6 +708,7 @@ impl Index {
                     CivAssets {
                         actors,
                         sound_groups,
+                        start_actors: Vec::new(),
                     },
                 ))
             })
@@ -723,6 +738,18 @@ impl Index {
         let template_icons = (0..input.count()?)
             .map(|_| Ok((input.string()?, input.string()?)))
             .collect::<Result<_, &'static str>>()?;
+        // The tail: not in a bake made before it, which ends here.
+        if !input.0.is_empty() {
+            for _ in 0..input.count()? {
+                let civ = input.string()?;
+                let start_actors = (0..input.count()?)
+                    .map(|_| input.string())
+                    .collect::<Result<Vec<_>, &'static str>>()?;
+                if let Some((_, assets)) = civs.iter_mut().find(|(code, _)| *code == civ) {
+                    assets.start_actors = start_actors;
+                }
+            }
+        }
         input.finish()?;
         Ok(Index {
             actors,

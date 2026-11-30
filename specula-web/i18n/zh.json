@@ -255,5 +255,20 @@
   "Decline": "拒绝",
   "Source code (GPLv3)": "源代码 (GPLv3)",
   "Art and sounds: copyright Wildfire Games, from 0 A.D., converted for the web, licensed under CC BY-SA 3.0.": "美术与音效：版权归 Wildfire Games 所有，来自 0 A.D.，已为网页转换，采用 CC BY-SA 3.0 许可。",
-  "Font licences": "字体许可"
+  "Font licences": "字体许可",
+  "Downloading the game engine": "正在下载游戏引擎",
+  "%(done)s / %(total)s MB": "%(done)s / %(total)s MB",
+  "The first visit downloads the game's files. Later visits load them from your browser's storage.": "首次访问会下载游戏文件。之后的访问将从浏览器存储中加载。",
+  "Loading failed: %(error)s": "加载失败：%(error)s",
+  "Starting the graphics": "正在启动图形",
+  "Loading the interface": "正在加载界面",
+  "Loading the list of game files": "正在加载游戏文件列表",
+  "Starting the match stream": "正在启动比赛数据流",
+  "Receiving the match": "正在接收比赛数据",
+  "Loading the map": "正在加载地图",
+  "Loading the models and textures": "正在加载模型和纹理",
+  "Waiting for the other players": "正在等待其他玩家",
+  "%(loaded)s / %(players)s players loaded; the game starts in %(seconds)s s at the latest": "%(loaded)s / %(players)s 名玩家已加载；游戏最迟将在 %(seconds)s 秒后开始",
+  "Waiting for the players to load": "正在等待玩家加载",
+  "%(name)s (%(percent)s loaded)": "%(name)s（已加载 %(percent)s）"
 }

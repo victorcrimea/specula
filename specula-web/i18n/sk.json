@@ -255,5 +255,20 @@
   "Decline": "Odmietnuť",
   "Source code (GPLv3)": "Zdrojový kód (GPLv3)",
   "Art and sounds: copyright Wildfire Games, from 0 A.D., converted for the web, licensed under CC BY-SA 3.0.": "Grafika a zvuky: copyright Wildfire Games, z 0 A.D., prevedené pre web, pod licenciou CC BY-SA 3.0.",
-  "Font licences": "Licencie písiem"
+  "Font licences": "Licencie písiem",
+  "Downloading the game engine": "Sťahovanie herného jadra",
+  "%(done)s / %(total)s MB": "%(done)s / %(total)s MB",
+  "The first visit downloads the game's files. Later visits load them from your browser's storage.": "Pri prvej návšteve sa sťahujú súbory hry. Pri ďalších návštevách sa načítajú z úložiska prehliadača.",
+  "Loading failed: %(error)s": "Načítanie zlyhalo: %(error)s",
+  "Starting the graphics": "Spúšťanie grafiky",
+  "Loading the interface": "Načítanie rozhrania",
+  "Loading the list of game files": "Načítanie zoznamu herných súborov",
+  "Starting the match stream": "Spúšťanie prenosu zápasu",
+  "Receiving the match": "Príjem zápasu",
+  "Loading the map": "Načítanie mapy",
+  "Loading the models and textures": "Načítanie modelov a textúr",
+  "Waiting for the other players": "Čakanie na ostatných hráčov",
+  "%(loaded)s / %(players)s players loaded; the game starts in %(seconds)s s at the latest": "Načítaní hráči: %(loaded)s / %(players)s; hra začne najneskôr o %(seconds)s s",
+  "Waiting for the players to load": "Čakanie na načítanie hráčov",
+  "%(name)s (%(percent)s loaded)": "%(name)s (načítané %(percent)s)"
 }

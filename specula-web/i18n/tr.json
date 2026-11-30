@@ -255,5 +255,20 @@
   "Decline": "Reddet",
   "Source code (GPLv3)": "Kaynak kodu (GPLv3)",
   "Art and sounds: copyright Wildfire Games, from 0 A.D., converted for the web, licensed under CC BY-SA 3.0.": "Grafikler ve sesler: telif hakkı Wildfire Games, 0 A.D.'den, web için dönüştürüldü, CC BY-SA 3.0 lisansıyla.",
-  "Font licences": "Yazı tipi lisansları"
+  "Font licences": "Yazı tipi lisansları",
+  "Downloading the game engine": "Oyun motoru indiriliyor",
+  "%(done)s / %(total)s MB": "%(done)s / %(total)s MB",
+  "The first visit downloads the game's files. Later visits load them from your browser's storage.": "İlk ziyarette oyunun dosyaları indirilir. Sonraki ziyaretlerde tarayıcınızın deposundan yüklenir.",
+  "Loading failed: %(error)s": "Yükleme başarısız: %(error)s",
+  "Starting the graphics": "Grafikler başlatılıyor",
+  "Loading the interface": "Arayüz yükleniyor",
+  "Loading the list of game files": "Oyun dosyalarının listesi yükleniyor",
+  "Starting the match stream": "Maç akışı başlatılıyor",
+  "Receiving the match": "Maç alınıyor",
+  "Loading the map": "Harita yükleniyor",
+  "Loading the models and textures": "Modeller ve dokular yükleniyor",
+  "Waiting for the other players": "Diğer oyuncular bekleniyor",
+  "%(loaded)s / %(players)s players loaded; the game starts in %(seconds)s s at the latest": "%(loaded)s / %(players)s oyuncu yükledi; oyun en geç %(seconds)s sn içinde başlar",
+  "Waiting for the players to load": "Oyuncuların yüklemesi bekleniyor",
+  "%(name)s (%(percent)s loaded)": "%(name)s (%(percent)s yüklendi)"
 }

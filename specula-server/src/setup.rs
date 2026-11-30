@@ -114,10 +114,18 @@ pub enum Request {
     Change(Change),
     Take(usize),
     StepDown,
-    Move { member: usize, slot: usize },
+    Move {
+        member: usize,
+        slot: usize,
+    },
     Unseat(usize),
     Ready(Ready),
-    Kick { member: usize, ban: bool },
+    /// How much of its starting entities' files the page has fetched.
+    Warm(u8),
+    Kick {
+        member: usize,
+        ban: bool,
+    },
     Launch,
 }
 
@@ -382,6 +390,10 @@ impl SetupRoom {
                 seats.set_ready(cookie, state)?;
                 reset = false;
             }
+            Request::Warm(percent) => {
+                seats.set_warm(cookie, percent)?;
+                reset = false;
+            }
             Request::Kick { member, ban } => {
                 if !host {
                     return Err("only the host kicks");
@@ -498,6 +510,7 @@ impl SetupRoom {
                     "present": member.present,
                     "connected": member.connected,
                     "ready": member.ready.as_u8(),
+                    "warm": member.warm,
                 })
             })
             .collect();
@@ -704,6 +717,9 @@ pub fn parse(text: &str) -> Option<Request> {
         "ready" => Some(Request::Ready(Ready::from_u8(
             u8::try_from(value["state"].as_u64()?).ok()?,
         )?)),
+        "warm" => Some(Request::Warm(
+            u8::try_from(value["percent"].as_u64()?).ok()?,
+        )),
         "kick" => Some(Request::Kick {
             member: index("member")?,
             ban: value["ban"].as_bool().unwrap_or(false),

@@ -4,6 +4,8 @@
 //! to no civ), so the asset store finds them stored in the browser when
 //! they first come on screen, and asks the browser to keep them. Bodies are dropped once read;
 //! only the files that name others are decoded, to follow those names.
+//! The setup page runs the same crawl, `Crawl`, for a player's starting
+//! entities.
 
 use std::cell::RefCell;
 use std::collections::HashSet;
@@ -31,13 +33,48 @@ pub struct Warmup {
     civs: Vec<String>,
     /// The map's terrain names, once its terrain has arrived.
     terrains: Vec<String>,
-    run: Option<Rc<RefCell<Run>>>,
+    run: Option<Crawl>,
     /// The (civs, terrains) the last run was for.
     ran_for: Option<(Vec<String>, Vec<String>)>,
     shown: String,
     /// Asked for before the button could start a run: the storage notice
     /// can be answered before the match's civs are known.
     requested: bool,
+}
+
+/// One crawl from its roots through every file they name.
+pub struct Crawl(Rc<RefCell<Run>>);
+
+impl Crawl {
+    /// `texture_tiers` and `material_maps` as the store's, which the
+    /// crawled files' detail and maps follow.
+    pub fn start(roots: Vec<(Kind, FileRef)>, texture_tiers: usize, material_maps: bool) -> Self {
+        let mut run = Run {
+            texture_tiers,
+            material_maps,
+            ..Run::default()
+        };
+        for (kind, file) in roots {
+            run.add(kind, file);
+        }
+        let run = Rc::new(RefCell::new(run));
+        pump(&run);
+        Crawl(run)
+    }
+
+    pub fn finished(&self) -> bool {
+        self.0.borrow().finished()
+    }
+
+    /// Bytes done and known so far; the total grows as files name others.
+    pub fn progress(&self) -> (u64, u64) {
+        let run = self.0.borrow();
+        (run.done_bytes, run.total_bytes)
+    }
+
+    pub fn failed(&self) -> u32 {
+        self.0.borrow().failed
+    }
 }
 
 #[derive(Default)]
@@ -104,17 +141,11 @@ impl Warmup {
         let Some(roots) = store.warmup_roots(&civs, actors, &self.terrains) else {
             return;
         };
-        let mut run = Run {
-            texture_tiers: store.texture_tiers(),
-            material_maps: store.material_maps(),
-            ..Run::default()
-        };
-        for (kind, file) in roots {
-            run.add(kind, file);
-        }
-        let run = Rc::new(RefCell::new(run));
-        pump(&run);
-        self.run = Some(run);
+        self.run = Some(Crawl::start(
+            roots,
+            store.texture_tiers(),
+            store.material_maps(),
+        ));
         self.ran_for = Some((self.civs.clone(), self.terrains.clone()));
     }
 
@@ -133,9 +164,7 @@ impl Warmup {
     }
 
     fn running(&self) -> bool {
-        self.run
-            .as_ref()
-            .is_some_and(|run| !run.borrow().finished())
+        self.run.as_ref().is_some_and(|run| !run.finished())
     }
 
     /// Shows the run's progress, or whether there is anything to warm up.
@@ -145,21 +174,21 @@ impl Warmup {
             .as_ref()
             .is_some_and(|(civs, terrains)| *civs == self.civs && *terrains == self.terrains);
         let (label, enabled) = match &self.run {
-            Some(run) if !run.borrow().finished() => {
-                let run = run.borrow();
+            Some(run) if !run.finished() => {
+                let (done, total) = run.progress();
                 (
                     lang::format(
                         &lang::translate("Warming up %(done)s / %(total)s MB"),
                         &[
-                            ("done", &format!("{:.1}", run.done_bytes as f64 / 1e6)),
-                            ("total", &format!("{:.1}", run.total_bytes as f64 / 1e6)),
+                            ("done", &format!("{:.1}", done as f64 / 1e6)),
+                            ("total", &format!("{:.1}", total as f64 / 1e6)),
                         ],
                     ),
                     false,
                 )
             }
             Some(run) if ran_for_target => {
-                let failed = run.borrow().failed;
+                let failed = run.failed();
                 if failed == 0 {
                     (lang::translate("Warmed up"), false)
                 } else {

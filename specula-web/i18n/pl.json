@@ -255,5 +255,20 @@
   "Decline": "Odrzuć",
   "Source code (GPLv3)": "Kod źródłowy (GPLv3)",
   "Art and sounds: copyright Wildfire Games, from 0 A.D., converted for the web, licensed under CC BY-SA 3.0.": "Grafika i dźwięki: copyright Wildfire Games, z 0 A.D., przekonwertowane dla sieci, na licencji CC BY-SA 3.0.",
-  "Font licences": "Licencje czcionek"
+  "Font licences": "Licencje czcionek",
+  "Downloading the game engine": "Pobieranie silnika gry",
+  "%(done)s / %(total)s MB": "%(done)s / %(total)s MB",
+  "The first visit downloads the game's files. Later visits load them from your browser's storage.": "Przy pierwszej wizycie pobierane są pliki gry. Przy kolejnych wczytują się z pamięci przeglądarki.",
+  "Loading failed: %(error)s": "Wczytywanie nie powiodło się: %(error)s",
+  "Starting the graphics": "Uruchamianie grafiki",
+  "Loading the interface": "Wczytywanie interfejsu",
+  "Loading the list of game files": "Wczytywanie listy plików gry",
+  "Starting the match stream": "Uruchamianie strumienia meczu",
+  "Receiving the match": "Odbieranie meczu",
+  "Loading the map": "Wczytywanie mapy",
+  "Loading the models and textures": "Wczytywanie modeli i tekstur",
+  "Waiting for the other players": "Oczekiwanie na pozostałych graczy",
+  "%(loaded)s / %(players)s players loaded; the game starts in %(seconds)s s at the latest": "Wczytało się graczy: %(loaded)s / %(players)s; gra zacznie się najpóźniej za %(seconds)s s",
+  "Waiting for the players to load": "Oczekiwanie na wczytanie graczy",
+  "%(name)s (%(percent)s loaded)": "%(name)s (wczytano %(percent)s)"
 }

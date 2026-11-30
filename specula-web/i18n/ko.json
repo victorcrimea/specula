@@ -255,5 +255,20 @@
   "Decline": "거부",
   "Source code (GPLv3)": "소스 코드 (GPLv3)",
   "Art and sounds: copyright Wildfire Games, from 0 A.D., converted for the web, licensed under CC BY-SA 3.0.": "그래픽과 사운드: copyright Wildfire Games, 0 A.D.에서 가져와 웹용으로 변환, CC BY-SA 3.0 라이선스.",
-  "Font licences": "글꼴 라이선스"
+  "Font licences": "글꼴 라이선스",
+  "Downloading the game engine": "게임 엔진 다운로드 중",
+  "%(done)s / %(total)s MB": "%(done)s / %(total)s MB",
+  "The first visit downloads the game's files. Later visits load them from your browser's storage.": "첫 방문 때 게임 파일을 다운로드합니다. 다음 방문부터는 브라우저 저장소에서 불러옵니다.",
+  "Loading failed: %(error)s": "불러오기 실패: %(error)s",
+  "Starting the graphics": "그래픽 시작 중",
+  "Loading the interface": "인터페이스 불러오는 중",
+  "Loading the list of game files": "게임 파일 목록 불러오는 중",
+  "Starting the match stream": "경기 스트림 시작 중",
+  "Receiving the match": "경기 데이터 받는 중",
+  "Loading the map": "지도 불러오는 중",
+  "Loading the models and textures": "모델과 텍스처 불러오는 중",
+  "Waiting for the other players": "다른 플레이어를 기다리는 중",
+  "%(loaded)s / %(players)s players loaded; the game starts in %(seconds)s s at the latest": "%(loaded)s / %(players)s명 불러오기 완료; 늦어도 %(seconds)s초 후 게임이 시작됩니다",
+  "Waiting for the players to load": "플레이어들의 불러오기를 기다리는 중",
+  "%(name)s (%(percent)s loaded)": "%(name)s (%(percent)s 불러옴)"
 }

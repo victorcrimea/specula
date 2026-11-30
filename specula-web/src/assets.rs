@@ -73,6 +73,10 @@ pub struct Downloads {
     pub in_flight: usize,
     /// File bytes that came over the network since the page loaded.
     pub bytes: u64,
+    /// File bytes asked for since the store was last idle, cached or not.
+    pub queued: u64,
+    /// Of `queued`, those in.
+    pub done: u64,
 }
 
 enum Slot<T> {
@@ -206,6 +210,8 @@ impl Store {
             busy: (self.index.is_none() && !self.index_failed) || self.queued_bytes != 0,
             in_flight: self.network_in_flight,
             bytes: self.network_bytes,
+            queued: self.queued_bytes,
+            done: self.done_bytes,
         }
     }
 
@@ -417,6 +423,28 @@ impl Store {
         );
         roots.extend(self.alpha_maps.map(|file| (Kind::Texture, file)));
         Some(roots)
+    }
+
+    /// What a player's page fetches while the match is set up: the
+    /// actors of its civ's starting entities and the terrain alpha maps
+    /// every map blends with. `None` before the index arrives.
+    pub fn start_roots(&self, civ: &str) -> Option<Vec<(Kind, FileRef)>> {
+        let actors = self.index.as_ref()?;
+        let mut roots: Vec<(Kind, FileRef)> = self
+            .civs
+            .get(civ)
+            .into_iter()
+            .flat_map(|assets| &assets.start_actors)
+            .filter_map(|name| actors.get(name))
+            .map(|file| (Kind::Actor, *file))
+            .collect();
+        roots.extend(self.alpha_maps.map(|file| (Kind::Texture, file)));
+        Some(roots)
+    }
+
+    /// The index could not be fetched or read; it will not come.
+    pub fn index_failed(&self) -> bool {
+        self.index_failed
     }
 
     pub fn index_name(&self) -> Option<&str> {

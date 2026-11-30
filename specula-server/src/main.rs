@@ -778,7 +778,7 @@ fn play_new(
 
 /// The player's page's Resign, Pause, Claim, End, Exit, Rematch and Flare,
 /// for the visitor's game; the text says why not. A rematch answers the new
-/// game's UUID.
+/// game's UUID, and Loaded (its first view is in) the start hold.
 #[rocket::post("/g/<id>/play/<action>?<x>&<z>&<tab>")]
 fn play_action(
     id: MatchId,
@@ -808,6 +808,7 @@ fn play_action(
         "pause" => play.set_paused(&visitor, true).map(|()| String::new()),
         "resume" => play.set_paused(&visitor, false).map(|()| String::new()),
         "claim" => play.claim(&visitor).map(|()| String::new()),
+        "loaded" => play.loaded(&visitor),
         "end" => play.end(&visitor).map(|()| String::new()),
         "flare" => match (x, z) {
             (Some(x), Some(z)) => play.flare(&visitor, x, z).map(|()| String::new()),

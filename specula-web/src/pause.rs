@@ -14,6 +14,10 @@ use crate::panel;
 use crate::stream::LedgerEntry;
 use crate::stream::Player;
 
+/// The pauser of the server's start hold, which waits for the players'
+/// pages to load: Gaia, which never pauses otherwise.
+const START_HOLD_PAUSER: u32 = 0;
+
 pub struct PauseOverlay {
     root: HtmlElement,
     resume: HtmlElement,
@@ -90,6 +94,13 @@ impl PauseOverlay {
         self.root.set_hidden(paused_by.is_empty());
         self.resume.set_hidden(!own_paused);
         self.by.set_text_content(None);
+        if paused_by.contains(&START_HOLD_PAUSER) {
+            self.by
+                .set_text_content(Some(&lang::translate("Waiting for the players to load")));
+            self.update_countdown(players, ledger, elapsed_ms);
+            self.update_budgets(players, ledger, elapsed_ms);
+            return;
+        }
         let template = lang::translate("Paused by %(players)s");
         let (before, after) = template
             .split_once("%(players)s")

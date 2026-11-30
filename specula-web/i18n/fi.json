@@ -255,5 +255,20 @@
   "Decline": "Hylkää",
   "Source code (GPLv3)": "Lähdekoodi (GPLv3)",
   "Art and sounds: copyright Wildfire Games, from 0 A.D., converted for the web, licensed under CC BY-SA 3.0.": "Grafiikka ja äänet: tekijänoikeus Wildfire Games, pelistä 0 A.D., muunnettu verkkoon, lisenssi CC BY-SA 3.0.",
-  "Font licences": "Fonttien lisenssit"
+  "Font licences": "Fonttien lisenssit",
+  "Downloading the game engine": "Ladataan pelimoottoria",
+  "%(done)s / %(total)s MB": "%(done)s / %(total)s Mt",
+  "The first visit downloads the game's files. Later visits load them from your browser's storage.": "Ensimmäisellä käynnillä ladataan pelin tiedostot. Myöhemmillä käynneillä ne luetaan selaimen tallennustilasta.",
+  "Loading failed: %(error)s": "Lataus epäonnistui: %(error)s",
+  "Starting the graphics": "Käynnistetään grafiikkaa",
+  "Loading the interface": "Ladataan käyttöliittymää",
+  "Loading the list of game files": "Ladataan pelitiedostojen luetteloa",
+  "Starting the match stream": "Käynnistetään ottelun virtaa",
+  "Receiving the match": "Vastaanotetaan ottelua",
+  "Loading the map": "Ladataan karttaa",
+  "Loading the models and textures": "Ladataan malleja ja tekstuureja",
+  "Waiting for the other players": "Odotetaan muita pelaajia",
+  "%(loaded)s / %(players)s players loaded; the game starts in %(seconds)s s at the latest": "%(loaded)s / %(players)s pelaajaa ladattu; peli alkaa viimeistään %(seconds)s s kuluttua",
+  "Waiting for the players to load": "Odotetaan pelaajien latautumista",
+  "%(name)s (%(percent)s loaded)": "%(name)s (%(percent)s ladattu)"
 }

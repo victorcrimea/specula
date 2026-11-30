@@ -30,10 +30,13 @@ use web_sys::HtmlSelectElement;
 use web_sys::MessageEvent;
 use web_sys::WebSocket;
 
+use crate::assets;
+use crate::assets::Store;
 use crate::chat;
 use crate::lang;
 use crate::lang::translate;
 use crate::lang::translate_context as tc;
+use crate::warmup::Crawl;
 
 /// `localStorage` key of the nickname, which `lobby.html` keeps too.
 const NICKNAME_KEY: &str = "specula.nickname";
@@ -446,6 +449,12 @@ struct Page {
     spectator_buttons: HashMap<usize, (HtmlButtonElement, HtmlButtonElement)>,
     /// The map browser dialog (`MapBrowser.js`).
     map_browser: map_browser::MapBrowser,
+    /// The seated player's warm-up: the asset store, made once seated, for
+    /// its index; the crawl of its civ's starting entities; and the percent
+    /// last told the server.
+    warm_store: Option<Rc<RefCell<Store>>>,
+    warm_crawl: Option<(String, Crawl)>,
+    warm_sent: Option<u8>,
 }
 
 pub async fn run() -> Result<(), String> {
@@ -514,6 +523,9 @@ pub async fn run() -> Result<(), String> {
         done: false,
         spectator_buttons: HashMap::new(),
         map_browser: map_browser::MapBrowser::new(&document)?,
+        warm_store: None,
+        warm_crawl: None,
+        warm_sent: None,
     }));
 
     // The language first, so what the page builds is translated; a change
@@ -753,6 +765,7 @@ fn wire_static(page: &Shared) {
     // The countdown, from the server's count at the last state.
     let shared = Rc::clone(page);
     let tick = Closure::<dyn FnMut()>::new(move || {
+        tick_warm(&shared);
         let page = shared.borrow();
         if page.closes_at == 0.0 {
             return;
@@ -771,6 +784,61 @@ fn wire_static(page: &Shared) {
         );
     }
     tick.forget();
+}
+
+/// Fetches the seated player's starting entities' files ahead of the
+/// launch, so the game page finds them in the browser, and tells the
+/// server how far it is, every 10 percent. A random civ is known only at
+/// the launch, so it waits.
+fn tick_warm(shared: &Shared) {
+    let civ = {
+        let page = shared.borrow();
+        if page.state.is_undefined() || page.done {
+            return;
+        }
+        let view = View::new(&page);
+        let Some(player) = view.seated else {
+            return;
+        };
+        text(&view.player(player - 1), "Civ")
+    };
+    if civ.is_empty() || civ == "random" {
+        return;
+    }
+    let percent = {
+        let mut page = shared.borrow_mut();
+        let store = Rc::clone(page.warm_store.get_or_insert_with(assets::new));
+        if page
+            .warm_crawl
+            .as_ref()
+            .is_none_or(|(code, _)| *code != civ)
+        {
+            let Some(roots) = store.borrow().start_roots(&civ) else {
+                return;
+            };
+            let (tiers, maps) = crate::saved_texture_settings();
+            page.warm_crawl = Some((civ, Crawl::start(roots, tiers, maps)));
+            page.warm_sent = None;
+        }
+        let Some((_, crawl)) = &page.warm_crawl else {
+            return;
+        };
+        let (done, total) = crawl.progress();
+        let percent = if crawl.finished() || total == 0 {
+            100
+        } else {
+            (done * 100 / total).min(99) as u8
+        };
+        if page.warm_sent.is_some_and(|sent| sent / 10 == percent / 10) {
+            return;
+        }
+        page.warm_sent = Some(percent);
+        percent
+    };
+    send(
+        shared,
+        &object(&[("type", "warm".into()), ("percent", percent.into())]),
+    );
 }
 
 /// `AIConfigPage`: the bot, its difficulty and behavior for the slot the
@@ -2829,6 +2897,17 @@ fn render_players(shared: &Shared, page: &mut Page, view: &View) {
             (index + 1).to_string()
         } else {
             name
+        };
+        // A player's page still fetching its starting entities' files.
+        let name = match human
+            .and_then(|human| get(human, "warm").as_f64())
+            .filter(|percent| *percent < 100.0)
+        {
+            Some(percent) => lang::format(
+                &translate("%(name)s (%(percent)s loaded)"),
+                &[("name", &name), ("percent", &format!("{percent:.0}%"))],
+            ),
+            None => name,
         };
         row.name.set_text_content(Some(&name));
         let ready = human.map_or(READY_COLORS.len() - 1, |human| {
