@@ -4,6 +4,11 @@
 //! vanilla's `ChatAddressees.js`, with the stances and states read from the
 //! feed's latest players record at send time.
 //!
+//! Public lines (Everyone and Observers) are also stored in the match's
+//! served timeline, by turn (M43, `view.rs`), and every line of every
+//! channel in its never-served `chat-log.jsonl`, so a complaint can be
+//! checked later. Team and private chat is never shown to anyone else.
+//!
 //! A seated member's message while the game runs reaches an unseated viewer
 //! only after the match's delay (D49): it can describe what the game shows
 //! only after that delay, so watchers get it at the same moment.
@@ -516,8 +521,8 @@ pub fn send(
     };
     let active = player.filter(|player| is_active(&diplomacy, *player));
 
-    let (players, observers, to) = match channel {
-        Channel::Everyone => (Vec::new(), true, None),
+    let (players, observers, to, to_cookie) = match channel {
+        Channel::Everyone => (Vec::new(), true, None, None),
         Channel::Allies => {
             let Some(sender) = active else {
                 return Err("observers cannot use that channel");
@@ -525,7 +530,7 @@ pub fn send(
             let players: Vec<u8> = players_of(&diplomacy)
                 .filter(|other| *other != sender && mutual_ally(&diplomacy, sender, *other))
                 .collect();
-            (players, false, None)
+            (players, false, None, None)
         }
         Channel::Enemies => {
             let Some(sender) = active else {
@@ -536,13 +541,13 @@ pub fn send(
                     *other != sender && stance(&diplomacy, sender, *other) == Some(STANCE_ENEMY)
                 })
                 .collect();
-            (players, false, None)
+            (players, false, None, None)
         }
         Channel::Observers => {
             let players: Vec<u8> = players_of(&diplomacy)
                 .filter(|other| !is_active(&diplomacy, *other))
                 .collect();
-            (players, true, None)
+            (players, true, None, None)
         }
         Channel::Private => {
             let to = to.ok_or("no addressee")?;
@@ -561,7 +566,7 @@ pub fn send(
                     return Err("observers cannot message players");
                 }
             }
-            (Vec::new(), false, Some((to, target_name)))
+            (Vec::new(), false, Some((to, target_name)), Some(target))
         }
     };
 
@@ -593,6 +598,33 @@ pub fn send(
         body["to"] = json!({ "member": to, "name": target_name.as_str() });
     }
 
+    let locked = in_game && player.is_none() && found.chat.is_locked();
+    let log_line = json!({
+        "ms": body["sent_ms"],
+        "turn": body["turn"],
+        "state": match found.state() {
+            MatchState::Setup => "setup",
+            MatchState::Ended => "ended",
+            _ => "running",
+        },
+        "channel": channel.name(),
+        "from": {
+            "member": member,
+            "name": name.as_str(),
+            "player": player,
+            "observer": active.is_none(),
+            "cookie": cookie,
+        },
+        "to": to.as_ref().map(|(to, target_name)| {
+            json!({ "member": to, "name": target_name.as_str(), "cookie": to_cookie })
+        }),
+        "players": players,
+        "observers": observers,
+        "locked": locked,
+        "text": text,
+    });
+    // `post` adds `seq` to the body it takes.
+    let record = body.clone();
     let entry = Entry {
         seq: 0,
         sent: Instant::now(),
@@ -602,9 +634,18 @@ pub fn send(
         players,
         observers,
         to_member: to.map(|(to, _)| to),
-        locked: in_game && player.is_none() && found.chat.is_locked(),
+        locked,
         json: String::new(),
     };
     let now = entry.sent;
-    found.chat.post(entry, body, &keys, now)
+    found.chat.post(entry, body, &keys, now)?;
+    if matches!(channel, Channel::Everyone | Channel::Observers)
+        && found.state() != MatchState::Ended
+    {
+        found
+            .hub
+            .chat_timeline(record, !in_game, player.is_none(), delayed, locked);
+    }
+    found.hub.chat_log(log_line);
+    Ok(())
 }

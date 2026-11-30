@@ -411,6 +411,23 @@ fn connect(inner: &Weak<RefCell<Inner>>) {
     });
 }
 
+/// The entry a `chat` message holds. The stored timeline's lines hold the
+/// same object, so a replay builds its entries here too.
+pub fn entry_from(message: &JsValue, seq: u64, live: bool) -> Entry {
+    let from = get(message, "from");
+    Entry {
+        seq,
+        channel: Channel::parse(&text(message, "channel")),
+        from_member: number(&from, "member").unwrap_or(0.0) as usize,
+        from_name: text(&from, "name"),
+        from_player: number(&from, "player").map(|player| player as u8),
+        from_observer: get(&from, "observer").as_bool().unwrap_or(false),
+        text: text(message, "text"),
+        sent_ms: number(message, "sent_ms").unwrap_or(0.0),
+        live,
+    }
+}
+
 /// Applies one server message; answers the nickname to join with, if this
 /// is the moment.
 fn handle(inner: &mut Inner, message: &JsValue) -> Option<String> {
@@ -473,18 +490,7 @@ fn handle(inner: &mut Inner, message: &JsValue) -> Option<String> {
             if inner.entries.iter().any(|entry| entry.seq == seq) {
                 return None;
             }
-            let from = get(message, "from");
-            let entry = Entry {
-                seq,
-                channel: Channel::parse(&text(message, "channel")),
-                from_member: number(&from, "member").unwrap_or(0.0) as usize,
-                from_name: text(&from, "name"),
-                from_player: number(&from, "player").map(|player| player as u8),
-                from_observer: get(&from, "observer").as_bool().unwrap_or(false),
-                text: text(message, "text"),
-                sent_ms: number(message, "sent_ms").unwrap_or(0.0),
-                live: inner.live,
-            };
+            let entry = entry_from(message, seq, inner.live);
             inner.fresh.push(entry.clone());
             inner.entries.push(entry);
             if inner.entries.len() > KEEP {

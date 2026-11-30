@@ -266,6 +266,7 @@ async fn main() {
                 lobby,
                 match_thumb,
                 match_replay,
+                match_timeline,
                 play_new,
                 feedback,
                 consent,
@@ -567,6 +568,96 @@ async fn match_replay(id: MatchId, registry: &State<Arc<Registry>>) -> Option<Re
         Header::new("Content-Disposition", disposition),
         Header::new("Cache-Control", "no-store"),
     ))
+}
+
+/// What a timeline request is answered with.
+#[derive(rocket::Responder)]
+enum Timeline {
+    /// The finished timeline, which never changes.
+    Final(web::Encoded<Vec<u8>>),
+    Running(RunningTimeline),
+}
+
+/// The lines due so far; `X-Timeline-Until` is the `since` of the next
+/// request.
+#[derive(rocket::Responder)]
+#[response(content_type = "application/x-ndjson")]
+struct RunningTimeline(Vec<u8>, Header<'static>, Header<'static>);
+
+/// A match's public chat, flares and observer notifications by turn (M43).
+/// The chat log of every channel is never served.
+#[rocket::get("/g/<id>/timeline.jsonl?<since>")]
+async fn match_timeline(
+    id: MatchId,
+    since: Option<u64>,
+    brotli: web::AcceptsBrotli,
+    registry: &State<Arc<Registry>>,
+    cookies: &CookieJar<'_>,
+) -> Option<Timeline> {
+    let source = registry.observable(id)?;
+    // An active player's page never asks, and the lines include what
+    // observers say that the players must not read while the game runs.
+    if let Some(found) = registry.hosted(id)
+        && found.state() != registry::MatchState::Ended
+        && chat::viewer(&found, usage::visitor(cookies).as_deref()).active
+    {
+        return None;
+    }
+    let ndjson = ContentType::new("application", "x-ndjson");
+    if source.replay_only() && source.names_fixed_match() && since.is_none() {
+        let (plain, packed) = source.timeline_paths()?;
+        let use_brotli = packed.is_some() && brotli.accepts();
+        let path = match packed {
+            Some(packed) if use_brotli => packed,
+            _ => plain,
+        };
+        let bytes = rocket::tokio::fs::read(path).await.ok()?;
+        return Some(Timeline::Final(web::Encoded::new(
+            bytes,
+            ndjson,
+            use_brotli,
+            "public, max-age=31536000, immutable",
+        )));
+    }
+    // Taken before the lines are read, so a line added meanwhile is still
+    // ahead of the next request's `since`.
+    let cutoff = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_millis() as u64);
+    let from = since.unwrap_or(0);
+    // Lines are not in due order: an observer's is due at once and may
+    // follow a player's that is not, so a byte offset would lose one.
+    let lines = match source.timeline_due(from, cutoff) {
+        Some(lines) => lines,
+        // Only a match the hub has let go of is read from its file.
+        None => {
+            let (plain, _) = source.timeline_paths()?;
+            rocket::tokio::task::spawn_blocking(move || {
+                let bytes = std::fs::read(plain).ok()?;
+                let mut out = Vec::new();
+                for line in bytes.split_inclusive(|byte| *byte == b'\n') {
+                    if line.last() != Some(&b'\n') {
+                        break;
+                    }
+                    let Ok(value) = serde_json::from_slice::<serde_json::Value>(line) else {
+                        continue;
+                    };
+                    let due = value["due"].as_u64().unwrap_or(0);
+                    if from <= due && due < cutoff {
+                        out.extend_from_slice(line);
+                    }
+                }
+                Some(out)
+            })
+            .await
+            .ok()??
+        }
+    };
+    Some(Timeline::Running(RunningTimeline(
+        lines,
+        Header::new("X-Timeline-Until", cutoff.to_string()),
+        Header::new("Cache-Control", "no-store"),
+    )))
 }
 
 #[derive(rocket::Responder)]

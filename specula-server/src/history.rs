@@ -12,9 +12,14 @@
 //!   hold an earlier one's "now" sample, so each is kept.
 //! - `replay/commands.txt`, `replay/metadata.json`: a hosted match's replay
 //!   as the engine wrote it, which vanilla 0 A.D. plays.
+//! - `timeline.jsonl` and, once the match has ended, `timeline.jsonl.br`: the
+//!   public chat, flares and observer notifications by turn (M43), served.
+//! - `chat-log.jsonl`: every chat line of every channel, for the operator to
+//!   read on disk; never served.
 //!
-//! Each file is written under a `.tmp` name and renamed, so a crash leaves
-//! no half file. Match ids are nanosecond timestamps, so the smallest is the
+//! Each file but the two `.jsonl` ones is written under a `.tmp` name and
+//! renamed, so a crash leaves no half file. The `.jsonl` files are appended
+//! to a line at a time, so a reader skips a last line with no `\n`. Match ids are nanosecond timestamps, so the smallest is the
 //! oldest. A directory named by 16 hex digits is from before UUIDs and is
 //! given a new UUID at open.
 
@@ -43,6 +48,8 @@ pub const REPLAY_COMMANDS: &str = "commands.txt";
 pub const REPLAY_METADATA: &str = "metadata.json";
 const ID_FILE: &str = "id";
 const META_FILE: &str = "meta.json";
+pub const TIMELINE_FILE: &str = "timeline.jsonl";
+pub const CHAT_LOG_FILE: &str = "chat-log.jsonl";
 /// A stored match without a `meta.json` is dated and sized from its files:
 /// 150 turns of 200 ms per segment.
 const SEGMENT_SECS: u32 = 30;
@@ -436,6 +443,63 @@ impl History {
             return Ok(());
         };
         let path = dir.join(format!("{TERRAIN_PREFIX}{id:016x}{BROTLI_SUFFIX}"));
+        self.write(match_id, &path, bytes, protect)
+    }
+
+    /// Appends one line to a match's `.jsonl` file, creating it.
+    pub fn append_line(
+        &mut self,
+        match_id: u64,
+        file: &'static str,
+        line: &str,
+        protect: &[u64],
+    ) -> io::Result<()> {
+        let path = self.match_dir(match_id).ok_or_else(not_stored)?.join(file);
+        let incoming = line.len() as u64 + 1;
+        if self.total + incoming > self.limit {
+            self.evict(incoming, match_id, protect);
+        }
+        // One write, so a concurrent reader sees a whole line or none.
+        let mut bytes = Vec::with_capacity(line.len() + 1);
+        bytes.extend_from_slice(line.as_bytes());
+        bytes.push(b'\n');
+        let mut handle = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)?;
+        io::Write::write_all(&mut handle, &bytes)?;
+        if let Some(stored) = self.matches.get_mut(&match_id) {
+            stored.bytes += incoming;
+        }
+        self.total += incoming;
+        Ok(())
+    }
+
+    /// The timeline file, and its brotli copy once that exists.
+    pub fn timeline_paths(&self, match_id: u64) -> Option<(PathBuf, Option<PathBuf>)> {
+        let plain = self.match_dir(match_id)?.join(TIMELINE_FILE);
+        if !plain.is_file() {
+            return None;
+        }
+        let mut brotli = plain.as_os_str().to_owned();
+        brotli.push(BROTLI_SUFFIX);
+        let brotli = PathBuf::from(brotli);
+        let brotli = brotli.is_file().then_some(brotli);
+        Some((plain, brotli))
+    }
+
+    /// The finished timeline's brotli copy, made once the match has ended.
+    pub fn write_timeline_brotli(
+        &mut self,
+        match_id: u64,
+        bytes: &[u8],
+        protect: &[u64],
+    ) -> io::Result<()> {
+        // The match may have been deleted while the copy was made.
+        let Some(dir) = self.match_dir(match_id) else {
+            return Ok(());
+        };
+        let path = dir.join(format!("{TIMELINE_FILE}{BROTLI_SUFFIX}"));
         self.write(match_id, &path, bytes, protect)
     }
 

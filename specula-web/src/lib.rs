@@ -49,6 +49,7 @@ mod stream;
 mod summary;
 mod terrain;
 mod territory;
+mod timeline;
 mod timing;
 mod tips;
 mod tooltip;
@@ -761,6 +762,9 @@ struct App {
     control_group_panel: Option<control_groups::Panel>,
     /// The minimap's flare button and animation, on a match's pages.
     flares: Option<flare::Flares>,
+    /// The stored chat, flares and notifications (M43), read on the
+    /// observer page only, which is where `flares` is set.
+    chat_timeline: Rc<RefCell<timeline::Timeline>>,
 }
 
 /// The minimap's idle worker button and its count.
@@ -1427,6 +1431,7 @@ impl App {
         if let Some(flares) = &mut self.flares {
             flares.frame(page_now(), self.scene.map_size as f32);
         }
+        self.timeline_frame(page_now());
         if let Some(chat_window) = &mut self.chat_window {
             let ring = chat_window.frame(
                 page_now(),
@@ -1810,6 +1815,145 @@ impl App {
             && let Some(chat_window) = &mut self.chat_window
         {
             chat_window.push_notice(page_now(), notice);
+        }
+    }
+
+    /// A stored flare: the marker, the minimap flare and the sound only
+    /// while it is played (`marker`), and its line in the overlay and the
+    /// history as asked. It is not subject to the receive limit, which
+    /// guards against a flood, not against a recording.
+    #[allow(clippy::too_many_arguments)]
+    fn replay_flare(
+        &mut self,
+        player: u8,
+        name: Option<String>,
+        x: f32,
+        z: f32,
+        marker: bool,
+        overlay: bool,
+        history: bool,
+        ms: f64,
+    ) {
+        if marker {
+            self.show_flare(player, x, z);
+        }
+        let seat = self
+            .uplink
+            .as_ref()
+            .and_then(Uplink::seat)
+            .and_then(|seat| u8::try_from(seat).ok());
+        let ctx = notice_context(&self.scene, &self.palette, self.notice_settings, seat);
+        if let Some(notice) = notices::flare(player, name.as_deref(), x, z, &ctx)
+            && let Some(chat_window) = &mut self.chat_window
+        {
+            chat_window.push_notice_at(page_now(), notice, ms, overlay, history);
+        }
+    }
+
+    /// Shows stored lines: `overlay` and `history` choose where their
+    /// text goes, `effects` whether a flare is also marked on the map.
+    fn deliver(&mut self, lines: Vec<timeline::Line>, overlay: bool, history: bool, effects: bool) {
+        for line in lines {
+            match line.kind {
+                timeline::Kind::Chat(entry) => {
+                    if let Some(chat_window) = &mut self.chat_window {
+                        chat_window.push_entry(
+                            page_now(),
+                            entry,
+                            &self.palette,
+                            self.chat_timestamps,
+                            overlay,
+                            history,
+                        );
+                    }
+                }
+                timeline::Kind::Flare { player, name, x, z } => {
+                    self.replay_flare(player, name, x, z, effects, overlay, history, line.ms);
+                }
+                timeline::Kind::Event(json) => {
+                    if let Some(notice) = event_notice(self, &json)
+                        && let Some(chat_window) = &mut self.chat_window
+                    {
+                        chat_window.push_notice_at(page_now(), notice, line.ms, overlay, history);
+                    }
+                }
+            }
+        }
+    }
+
+    /// After a turn or keyframe applied: shows the timeline's lines of the
+    /// turns the page moved over. A seek rebuilds a stored match's history;
+    /// a rewound running match only plays its overlay and flares, and keeps
+    /// the live chat in its window.
+    fn timeline_step(&mut self, keyframe: bool, turn_ms: f64) {
+        if self.flares.is_none() {
+            return;
+        }
+        let turn = self.scene.turn;
+        let archived = self.match_over.archived;
+        // `turn_ms` is the worker's playback signal; live deltas have none.
+        let active = archived || turn_ms > 0.0 || (keyframe && !self.live);
+        if !active {
+            self.chat_timeline.borrow_mut().cursor = Some(turn);
+            return;
+        }
+        if keyframe {
+            let lines = {
+                let mut timeline = self.chat_timeline.borrow_mut();
+                timeline.cursor = Some(turn);
+                archived.then(|| timeline.upto(turn).to_vec())
+            };
+            if let Some(lines) = lines {
+                if let Some(chat_window) = &mut self.chat_window {
+                    chat_window.clear_history();
+                }
+                self.deliver(lines, false, true, false);
+            }
+            return;
+        }
+        let lines = {
+            let mut timeline = self.chat_timeline.borrow_mut();
+            let lines = match timeline.cursor {
+                Some(cursor) if turn > cursor => timeline.between(cursor, turn).to_vec(),
+                _ => Vec::new(),
+            };
+            timeline.cursor = Some(turn);
+            lines
+        };
+        self.deliver(lines, true, archived, true);
+    }
+
+    /// Once a frame: takes in what a fetch brought and asks again when it
+    /// is time (a stored match once, a rewound running one now and then).
+    fn timeline_frame(&mut self, now: f64) {
+        if self.flares.is_none() {
+            return;
+        }
+        let archived = self.match_over.archived;
+        let (arrived, fetch) = {
+            let mut timeline = self.chat_timeline.borrow_mut();
+            let arrived = timeline.absorb();
+            (arrived, timeline.next_fetch(archived, !self.live, now))
+        };
+        if arrived == Some(true) {
+            let turn = self.scene.turn;
+            let lines = {
+                let mut timeline = self.chat_timeline.borrow_mut();
+                timeline.cursor = Some(turn);
+                timeline.upto(turn).to_vec()
+            };
+            if !lines.is_empty()
+                && let Some(chat_window) = &mut self.chat_window
+            {
+                chat_window.set_replay();
+            }
+            if let Some(chat_window) = &mut self.chat_window {
+                chat_window.clear_history();
+            }
+            self.deliver(lines, false, true, false);
+        }
+        if let Some(finished) = fetch {
+            timeline::fetch(&self.chat_timeline, finished, now);
         }
     }
 
@@ -3056,6 +3200,7 @@ async fn run(
         control_groups,
         control_group_panel,
         flares,
+        chat_timeline: Rc::new(RefCell::new(timeline::Timeline::new())),
         seat_shown: None,
         cursor: String::new(),
         action_tooltip: String::new(),
@@ -6254,6 +6399,7 @@ fn receive(app_rc: &Rc<RefCell<App>>, turn_ms: f64, message: &[u8]) {
             if stream::is_keyframe(message) {
                 app.ledger_at = page_now();
             }
+            app.timeline_step(stream::is_keyframe(message), turn_ms);
             app.stream_start.at = None;
             app.progress = 0.0;
             app.turn_arrived = true;
@@ -6428,13 +6574,23 @@ fn receive_event(app: &Rc<RefCell<App>>, message: &[u8]) {
         }
         return;
     }
-    let ctx = notice_context(&app.scene, &app.palette, app.notice_settings, seat);
-    let Some(notice) = notices::event(&json, &ctx) else {
+    let Some(notice) = event_notice(app, &json) else {
         return;
     };
     if let Some(chat_window) = &mut app.chat_window {
         chat_window.push_notice(page_now(), notice);
     }
+}
+
+/// The line an event (kind 7, or its stored copy) becomes for this page.
+fn event_notice(app: &App, json: &JsValue) -> Option<notices::Notice> {
+    let seat = app
+        .uplink
+        .as_ref()
+        .and_then(Uplink::seat)
+        .and_then(|seat| u8::try_from(seat).ok());
+    let ctx = notice_context(&app.scene, &app.palette, app.notice_settings, seat);
+    notices::event(json, &ctx)
 }
 
 /// A player's flare from the stream: a mutual ally's or, on the observer
@@ -6573,6 +6729,35 @@ fn transfer_sizes(url: &str) -> Option<(u64, u64)> {
         read("transferSize")? as u64,
         read("encodedBodySize")? as u64,
     ))
+}
+
+/// As `fetch_bytes`, with the value of one response header.
+pub(crate) async fn fetch_with_header(
+    url: &str,
+    header: &str,
+) -> Result<(Vec<u8>, Option<String>), String> {
+    let window = web_sys::window().ok_or("no window")?;
+    let response: Response = JsFuture::from(window.fetch_with_str(url))
+        .await
+        .map_err(|_| "request failed")?
+        .dyn_into()
+        .map_err(|_| "not a response")?;
+    if !response.ok() {
+        return Err(format!("HTTP {}", response.status()));
+    }
+    // Read through JS, as web-sys is not built with its `Headers` feature.
+    let value = js_sys::Reflect::get(&response, &"headers".into())
+        .ok()
+        .and_then(|headers| {
+            let get: js_sys::Function = js_sys::Reflect::get(&headers, &"get".into())
+                .ok()?
+                .dyn_into()
+                .ok()?;
+            get.call1(&headers, &header.into()).ok()?.as_string()
+        });
+    let body = response.array_buffer().map_err(|_| "no body")?;
+    let buffer = JsFuture::from(body).await.map_err(|_| "body failed")?;
+    Ok((js_sys::Uint8Array::new(&buffer).to_vec(), value))
 }
 
 async fn fetch_bytes(url: &str) -> Result<Vec<u8>, String> {

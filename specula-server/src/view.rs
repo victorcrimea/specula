@@ -66,7 +66,9 @@
 //! - kind 5 flare (v25): varint turn, u8 sender player, f32 x, f32 z (in
 //!   metres, little-endian). It is sent at once to the sender's mutual
 //!   allies' seat streams and, with the delay, to the observers'. It sits in
-//!   the frame like a pause, but is never in a keyframe (D51).
+//!   the frame like a pause, but is never in a keyframe (D51). A replay does
+//!   not read it from the segments: every flare, an observer's too, is in
+//!   `timeline.jsonl` (`history.rs`, M43).
 //! - kind 6 notification (v26): varint turn, u8 note (1 attacked, 2
 //!   auto-queue stopped), u8 attacker player (Gaia 0), u8 flags (1 the
 //!   target is a domestic animal, 2 it is a unit), varint target entity,
@@ -77,8 +79,9 @@
 //!   UTF-8 JSON object (a defeat, win, phase, tribute, barter, diplomacy,
 //!   AI chat or network line, which the client formats). It is sent at once
 //!   to the seats it is for and, with the delay, to the observers. It sits
-//!   in the frame like a flare and is never in a keyframe or the history
-//!   (CONTROL-IMPL V105).
+//!   in the frame like a flare and is never in a keyframe. A replay shows the
+//!   ones the observers got from `timeline.jsonl` instead (CONTROL-IMPL
+//!   V105).
 //! - kind 8 simulation time (v32): varint turn, varint microseconds, the
 //!   mean wall time of the engine's turn updates over the last second or
 //!   so. It is sent at once to every seat and, with the delay, to the
@@ -409,9 +412,11 @@ use crate::feed::Terrain;
 use crate::feed::Territory;
 use crate::feed::TimeNote;
 use crate::flare;
+use crate::history::CHAT_LOG_FILE;
 use crate::history::History;
 use crate::history::Meta;
 use crate::history::MetaPlayer;
+use crate::history::TIMELINE_FILE;
 use crate::limit;
 use crate::pause;
 use crate::registry::MatchId;
@@ -1212,6 +1217,9 @@ enum Release {
     Turn {
         /// The id of the match this turn starts.
         start: Option<u64>,
+        /// The simulation turn, which the timeline's lines for observers
+        /// are stamped with when they are shown it.
+        turn: u32,
         visual: TrackOp,
         detail: TrackOp,
         /// Explored mode: what this turn added to the explored vertices,
@@ -1244,6 +1252,8 @@ struct Shown {
     /// cannot return this one's.
     match_id: u64,
     has_turn: bool,
+    /// The turn of the last `Release::Turn` shown.
+    turn: u32,
     visual: Track,
     detail: Track,
     /// Set from the end of a match until the next one's first turn.
@@ -1281,6 +1291,7 @@ impl Shown {
         match release {
             Release::Turn {
                 start,
+                turn,
                 visual,
                 detail,
                 ..
@@ -1294,6 +1305,7 @@ impl Shown {
                     self.summaries.clear();
                 }
                 self.has_turn = true;
+                self.turn = turn;
                 let visual = self.visual.apply(visual, store(self.match_id, false));
                 let detail = self.detail.apply(detail, store(self.match_id, true));
                 // No receivers is not an error: nobody is watching yet.
@@ -2005,6 +2017,14 @@ struct State {
     /// Oldest first, each with when it is due.
     pending: VecDeque<(Instant, Release)>,
     shown: Shown,
+    /// Lines of the files in `history.rs` written before the match has an
+    /// id (its setup chat), stored with its first turn; timeline lines with
+    /// when they are due.
+    timeline_pending: Vec<(u64, String)>,
+    chat_log_pending: Vec<String>,
+    /// The match's timeline as stored, each line with when it is due, so a
+    /// rewinding observer is served from here rather than from the file.
+    timeline_lines: Vec<(u64, String)>,
     terrain: Option<(u64, TerrainFile)>,
     /// The feed's terrain, for the seats' revealed parts.
     terrain_source: Option<Arc<Terrain>>,
@@ -2212,6 +2232,22 @@ fn route_event(state: &State, event: &mut serde_json::Value) -> Option<(Vec<usiz
     }
 }
 
+/// The turn observers are being shown, which is where a line from someone
+/// who is not in the game belongs; before any is shown, the match's first.
+fn shown_turn(state: &State) -> u32 {
+    if state.shown.has_turn && state.shown.match_id == state.match_id {
+        state.shown.turn
+    } else {
+        state.first_turn
+    }
+}
+
+fn unix_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_millis() as u64)
+}
+
 /// A flare needs a running match and a point on the map.
 fn check_flare(state: &State, x: f32, z: f32) -> Result<(), &'static str> {
     if !state.has_turn || state.ended {
@@ -2229,6 +2265,7 @@ impl Shown {
         Shown {
             match_id: 0,
             has_turn: false,
+            turn: 0,
             visual: Track::new(),
             detail: Track::new(),
             ended: None,
@@ -2325,6 +2362,9 @@ impl Hub {
                 actors: Actors::new(),
                 pending: VecDeque::new(),
                 shown: Shown::new(),
+                timeline_pending: Vec::new(),
+                chat_log_pending: Vec::new(),
+                timeline_lines: Vec::new(),
                 terrain: None,
                 terrain_source: None,
                 data_files: HashMap::new(),
@@ -2741,6 +2781,125 @@ impl Hub {
         self.send_event(&mut state, turn, &json, &seats, true);
     }
 
+    /// Whether the match has no id yet, so its lines wait for the first
+    /// turn.
+    fn before_match(state: &State) -> bool {
+        state.match_id == 0 || state.new_feed
+    }
+
+    /// Appends a line to the match's chat log. Before the match has an id
+    /// it waits for the first turn, which stores it.
+    fn record_log(&self, state: &mut State, line: String) {
+        if self.history.is_none() {
+            return;
+        }
+        if Self::before_match(state) {
+            state.chat_log_pending.push(line);
+            return;
+        }
+        self.append(state, CHAT_LOG_FILE, &line);
+    }
+
+    /// Appends a line to the match's timeline, on disk and in memory.
+    fn record_timeline(&self, state: &mut State, due: u64, line: String) {
+        if self.history.is_none() {
+            return;
+        }
+        if Self::before_match(state) {
+            state.timeline_pending.push((due, line));
+            return;
+        }
+        self.append(state, TIMELINE_FILE, &line);
+        state.timeline_lines.push((due, line));
+    }
+
+    fn append(&self, state: &State, file: &'static str, line: &str) {
+        self.store(state, |history, protect| {
+            history.append_line(state.match_id, file, line, protect)
+        });
+    }
+
+    /// Stores the lines kept since before the match had an id. The memory
+    /// copy starts over, as a broadcast hub held the previous match's.
+    fn flush_pending(&self, state: &mut State) {
+        state.timeline_lines.clear();
+        for (due, line) in std::mem::take(&mut state.timeline_pending) {
+            self.append(state, TIMELINE_FILE, &line);
+            state.timeline_lines.push((due, line));
+        }
+        for line in std::mem::take(&mut state.chat_log_pending) {
+            self.append(state, CHAT_LOG_FILE, &line);
+        }
+    }
+
+    /// The timeline lines of `match_id` due in `since..cutoff` (Unix ms),
+    /// each ending in `\n`; None when the hub no longer holds that match,
+    /// so the history's file answers.
+    pub fn timeline_due(&self, match_id: u64, since: u64, cutoff: u64) -> Option<Vec<u8>> {
+        let state = self.state.lock().unwrap();
+        if match_id == 0 || state.match_id != match_id || Self::before_match(&state) {
+            return None;
+        }
+        let mut out = Vec::new();
+        for (due, line) in &state.timeline_lines {
+            if since <= *due && *due < cutoff {
+                out.extend_from_slice(line.as_bytes());
+                out.push(b'\n');
+            }
+        }
+        Some(out)
+    }
+
+    /// Stamps and stores a line of the served timeline (M43). `delayed`
+    /// lines are due when the observers reach the turn they happened on.
+    fn timeline(&self, state: &mut State, turn: u32, delayed: bool, mut line: serde_json::Value) {
+        if state.ended {
+            return;
+        }
+        let ms = unix_ms();
+        let due = if delayed {
+            ms + state.delay.as_millis() as u64
+        } else {
+            ms
+        };
+        if let Some(object) = line.as_object_mut() {
+            object.insert("turn".into(), turn.into());
+            object.insert("ms".into(), ms.into());
+            object.insert("due".into(), due.into());
+        }
+        self.record_timeline(state, due, line.to_string());
+    }
+
+    /// A public chat line for the timeline: setup chat is at turn 0, a
+    /// seated sender's at the live turn, anyone else's at the turn the
+    /// observers are shown.
+    pub fn chat_timeline(
+        &self,
+        chat: serde_json::Value,
+        setup: bool,
+        unseated: bool,
+        delayed: bool,
+        locked: bool,
+    ) {
+        let state = &mut *self.state.lock().unwrap();
+        let turn = if setup {
+            0
+        } else if unseated {
+            shown_turn(state)
+        } else {
+            state.turn
+        };
+        let line = serde_json::json!({"kind": "chat", "chat": chat, "locked": locked});
+        self.timeline(state, turn, delayed, line);
+    }
+
+    /// A line of the operator's log, which keeps every channel and which
+    /// also takes what is said after the match has ended.
+    pub fn chat_log(&self, line: serde_json::Value) {
+        let state = &mut *self.state.lock().unwrap();
+        self.record_log(state, line.to_string());
+    }
+
     fn send_event(
         &self,
         state: &mut State,
@@ -2756,6 +2915,10 @@ impl Hub {
         }
         if !observers {
             return;
+        }
+        if let Ok(event) = serde_json::from_str::<serde_json::Value>(text) {
+            let line = serde_json::json!({"kind": "event", "event": event});
+            self.timeline(state, turn, true, line);
         }
         if let Some(explored) = &mut state.explored {
             if let Err(error) = explored.event(turn, text) {
@@ -2838,6 +3001,9 @@ impl Hub {
         }
         let turn = state.turn;
         let sender = player as u8;
+        let line =
+            serde_json::json!({"kind": "flare", "player": sender, "name": null, "x": x, "z": z});
+        self.timeline(&mut state, turn, true, line);
         let allies: Vec<usize> = state
             .seats
             .iter()
@@ -2872,7 +3038,7 @@ impl Hub {
     }
 
     /// An observer's flare, for the other observers only, at once and
-    /// never stored (D51).
+    /// never in a segment (D51); the timeline keeps it (M43).
     pub fn flare_from_observer(
         &self,
         visitor: &str,
@@ -2891,6 +3057,9 @@ impl Hub {
         ) {
             return Err("too many flares");
         }
+        let turn = shown_turn(&state);
+        let line = serde_json::json!({"kind": "flare", "player": 0, "name": name, "x": x, "z": z});
+        self.timeline(&mut state, turn, false, line);
         state.shown.side(envelope_flare(x, z, name).into());
         Ok(())
     }
@@ -3096,6 +3265,33 @@ impl Hub {
         }
     }
 
+    /// The finished timeline's brotli copy, which a replay is served. Nothing
+    /// is appended once the match has ended, so it is final. It takes a
+    /// moment, which the hub's lock must not wait for.
+    fn compress_timeline(&self, match_id: u64) {
+        let Some(history) = &self.history else {
+            return;
+        };
+        let history = Arc::clone(history);
+        std::thread::spawn(move || {
+            let Some((plain, _)) = history.lock().unwrap().timeline_paths(match_id) else {
+                return;
+            };
+            let Ok(bytes) = std::fs::read(plain) else {
+                return;
+            };
+            let brotli = web::compress(&bytes);
+            if let Err(error) =
+                history
+                    .lock()
+                    .unwrap()
+                    .write_timeline_brotli(match_id, &brotli, &[])
+            {
+                eprintln!("cannot store the brotli timeline of match {match_id:016x}: {error}");
+            }
+        });
+    }
+
     /// A keepalive: the engine is up while the game is paused.
     pub fn feed_alive(&self) {
         self.state.lock().unwrap().feed_activity = Some(Instant::now());
@@ -3237,6 +3433,7 @@ impl Hub {
         }
         state.ended = true;
         self.store_meta(state, true);
+        self.compress_timeline(state.match_id);
         println!("match {:016x} ended at turn {}", state.match_id, state.turn);
         match release {
             Some(release) => self.queue(state, release),
@@ -3475,6 +3672,7 @@ impl Hub {
             state.ended = false;
             state.final_seen = false;
             state.first_turn = turn;
+            self.flush_pending(state);
             let players = state.seat_players.clone();
             state.seats.retain(|seat| players.contains(&seat.player));
             for seat in &mut state.seats {
@@ -3532,6 +3730,7 @@ impl Hub {
         } else {
             let release = Release::Turn {
                 start: start.then_some(state.match_id),
+                turn,
                 visual,
                 detail,
                 explored: None,

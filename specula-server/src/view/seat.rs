@@ -1289,6 +1289,7 @@ impl Seat {
         self.emit(
             Release::Turn {
                 start: start.then_some(common.match_id),
+                turn: input.turn,
                 visual,
                 detail,
                 explored: growth,

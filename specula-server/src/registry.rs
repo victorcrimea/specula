@@ -393,6 +393,36 @@ impl Source {
         Some((files, match_id / 1_000_000))
     }
 
+    /// The stored timeline (M43) and its brotli copy, which exists once the
+    /// match has ended.
+    pub fn timeline_paths(&self) -> Option<(PathBuf, Option<PathBuf>)> {
+        let id = self.timeline_match()?;
+        self.history.as_ref()?.lock().unwrap().timeline_paths(id)
+    }
+
+    /// The timeline lines due in `since..cutoff` from the hub's memory;
+    /// None once the hub no longer holds the match, so the file answers.
+    pub fn timeline_due(&self, since: u64, cutoff: u64) -> Option<Vec<u8>> {
+        let id = self.timeline_match()?;
+        self.hub.as_ref()?.timeline_due(id, since, cutoff)
+    }
+
+    /// The match whose timeline the UUID names: its own, or for the
+    /// broadcast's UUID the one being shown.
+    fn timeline_match(&self) -> Option<u64> {
+        let id = match self.match_id {
+            Some(id) => id,
+            None => self.hub.as_ref()?.shown_info()?.0,
+        };
+        (id != 0).then_some(id)
+    }
+
+    /// Whether the UUID names one match for good; the broadcast's own
+    /// follows whatever its hub shows, so what it serves is never cached.
+    pub fn names_fixed_match(&self) -> bool {
+        self.match_id.is_some()
+    }
+
     /// Whether observers have already reached the match's end.
     pub fn replay_only(&self) -> bool {
         match (self.match_id, &self.hub) {

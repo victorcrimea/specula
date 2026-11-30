@@ -4,8 +4,10 @@
 //!
 //! What differs from the engine: the addressee list is the server's members
 //! (`chat::Chat::members`), the lines carry the server's send time, and of
-//! the engine's notifications the lines are those of `notices.rs`, live
-//! only (CONTROL-IMPL.md V95, V105).
+//! the engine's notifications the lines are those of `notices.rs`. A replay
+//! (and an observer's rewind) shows the stored timeline instead of the live
+//! socket: read-only, the lines at their turn (CONTROL-IMPL.md V95, V105,
+//! V141).
 
 use std::cell::Cell;
 use std::collections::VecDeque;
@@ -136,6 +138,9 @@ pub struct ChatWindow {
     can_send: Option<bool>,
     /// An attack line clicked since the last `take_focus`.
     focus: Rc<Cell<Option<Attack>>>,
+    /// A stored match: the socket says `closed`, but the history of the
+    /// stored timeline can be read, with no one to address.
+    replay: bool,
 }
 
 struct Captions {
@@ -179,6 +184,7 @@ impl ChatWindow {
             drawn: String::new(),
             can_send: None,
             focus: Rc::new(Cell::new(None)),
+            replay: false,
         };
         window.wire_focus();
         window.panel.set_hidden(true);
@@ -267,7 +273,34 @@ impl ChatWindow {
     /// A notification line (`notices.rs`) in the overlay and the history; a
     /// focus place makes a click on the overlay line move the camera.
     pub fn push_notice(&mut self, now: f64, notice: Notice) {
-        let line = self.notice_line(&notice, None);
+        self.push_notice_at(now, notice, js_sys::Date::now(), true, true);
+    }
+
+    /// As `push_notice` for a stored line: `received_ms` is when it
+    /// happened, and either of the overlay and the history may be left out.
+    pub fn push_notice_at(
+        &mut self,
+        now: f64,
+        notice: Notice,
+        received_ms: f64,
+        overlay: bool,
+        history: bool,
+    ) {
+        if overlay {
+            self.overlay_notice(now, &notice);
+        }
+        if history {
+            self.items.push(Item::Notice {
+                notice,
+                received_ms,
+            });
+            self.trim_items();
+            self.history_dirty = true;
+        }
+    }
+
+    fn overlay_notice(&mut self, now: f64, notice: &Notice) {
+        let line = self.notice_line(notice, None);
         if let Some(focus) = notice.focus {
             let _ = line.set_attribute(
                 FOCUS_ATTRIBUTE,
@@ -286,12 +319,44 @@ impl ChatWindow {
             let _ = line.set_attribute("class", "focus");
         }
         self.push_overlay(now, line);
-        self.items.push(Item::Notice {
-            notice,
-            received_ms: js_sys::Date::now(),
-        });
-        self.trim_items();
+    }
+
+    /// A stored chat line: in the overlay as it is played, and in the
+    /// history.
+    pub fn push_entry(
+        &mut self,
+        now: f64,
+        entry: Entry,
+        palette: &[u32],
+        timestamps: bool,
+        overlay: bool,
+        history: bool,
+    ) {
+        if overlay && let Some(line) = chat::game_line(&entry, timestamps) {
+            let color = name_color(palette, entry.from_player);
+            let element = chat::render(&self.document, &line, color);
+            self.push_overlay(now, element);
+        }
+        if history {
+            let player = entry.from_player.is_some() && !entry.from_observer;
+            self.items.push(Item::Message { entry, player });
+            self.trim_items();
+            self.history_dirty = true;
+        }
+    }
+
+    /// A seek: what the history holds is rebuilt from the timeline.
+    pub fn clear_history(&mut self) {
+        self.items.clear();
         self.history_dirty = true;
+    }
+
+    /// The match is stored: its chat can be read, not written.
+    pub fn set_replay(&mut self) {
+        self.replay = true;
+        self.to.set_hidden(true);
+        self.captions.to.set_hidden(true);
+        self.ban.set_hidden(true);
     }
 
     /// Whether a line is showing in the overlay, which a closed chat hides
@@ -447,7 +512,7 @@ impl ChatWindow {
     /// The chat is there to read and write: false on a replay or an ended
     /// match, whose socket answered `closed`.
     pub fn available(&self) -> bool {
-        !self.chat.closed()
+        self.replay || !self.chat.closed()
     }
 
     /// Whether this visitor is an observer by the server's test. Before the
@@ -594,7 +659,7 @@ impl ChatWindow {
             self.write_labels();
         }
         let host = self.chat.you().is_some() && self.chat.host() == self.chat.you();
-        self.ban.set_hidden(!host);
+        self.ban.set_hidden(!host || self.replay);
         self.ban.set_disabled(self.ban_target().is_none());
         let locked = self.chat.observer_chat_locked() && !seated;
         if self.note.hidden() == locked {
