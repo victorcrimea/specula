@@ -271,5 +271,21 @@
   "%(loaded)s / %(players)s players loaded; the game starts in %(seconds)s s at the latest": "%(loaded)s / %(players)s spelare inlästa; spelet börjar senast om %(seconds)s s",
   "Waiting for the players to load": "Väntar på att spelarna ska läsa in",
   "%(name)s (%(percent)s loaded)": "%(name)s (%(percent)s inläst)",
-  "Still loading: %(names)s": "Laddar fortfarande: %(names)s"
+  "Still loading: %(names)s": "Laddar fortfarande: %(names)s",
+  "this nickname is registered; sign in or pick another": "detta smeknamn är registrerat; logga in eller välj ett annat",
+  "this nickname is taken": "detta smeknamn är upptaget",
+  "the sign-in expired; sign in again": "inloggningen har gått ut; logga in igen",
+  "not signed in": "inte inloggad",
+  "the account store failed": "kontolagringen misslyckades",
+  "Sign in with Discord": "Logga in med Discord",
+  "Signed in as %(nickname)s": "Inloggad som %(nickname)s",
+  "Sign out": "Logga ut",
+  "Delete account": "Radera konto",
+  "Delete your account? Its nickname becomes free for anyone to take.": "Radera ditt konto? Smeknamnet blir då fritt för vem som helst.",
+  "Sign-in failed. Try again.": "Inloggningen misslyckades. Försök igen.",
+  "Choose your nickname": "Välj ditt smeknamn",
+  "This name is yours alone: nobody else can play under it here. It cannot be changed later.": "Det här namnet är bara ditt: ingen annan kan spela under det här. Det kan inte ändras senare.",
+  "Create account": "Skapa konto",
+  "Cancel": "Avbryt",
+  "Cannot create the account: %(error)s": "Kan inte skapa kontot: %(error)s"
 }

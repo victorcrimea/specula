@@ -271,5 +271,21 @@
   "%(loaded)s / %(players)s players loaded; the game starts in %(seconds)s s at the latest": "%(loaded)s / %(players)s명 불러오기 완료; 늦어도 %(seconds)s초 후 게임이 시작됩니다",
   "Waiting for the players to load": "플레이어들의 불러오기를 기다리는 중",
   "%(name)s (%(percent)s loaded)": "%(name)s (%(percent)s 불러옴)",
-  "Still loading: %(names)s": "아직 로딩 중: %(names)s"
+  "Still loading: %(names)s": "아직 로딩 중: %(names)s",
+  "this nickname is registered; sign in or pick another": "이 닉네임은 등록되어 있습니다. 로그인하거나 다른 닉네임을 고르세요",
+  "this nickname is taken": "이 닉네임은 이미 사용 중입니다",
+  "the sign-in expired; sign in again": "로그인이 만료되었습니다. 다시 로그인하세요",
+  "not signed in": "로그인하지 않았습니다",
+  "the account store failed": "계정 저장소에 오류가 발생했습니다",
+  "Sign in with Discord": "Discord로 로그인",
+  "Signed in as %(nickname)s": "%(nickname)s(으)로 로그인됨",
+  "Sign out": "로그아웃",
+  "Delete account": "계정 삭제",
+  "Delete your account? Its nickname becomes free for anyone to take.": "계정을 삭제할까요? 닉네임은 누구나 쓸 수 있게 됩니다.",
+  "Sign-in failed. Try again.": "로그인하지 못했습니다. 다시 시도하세요.",
+  "Choose your nickname": "닉네임 선택",
+  "This name is yours alone: nobody else can play under it here. It cannot be changed later.": "이 이름은 당신만의 것입니다. 여기서는 다른 누구도 이 이름으로 플레이할 수 없습니다. 나중에 바꿀 수 없습니다.",
+  "Create account": "계정 만들기",
+  "Cancel": "취소",
+  "Cannot create the account: %(error)s": "계정을 만들 수 없습니다: %(error)s"
 }

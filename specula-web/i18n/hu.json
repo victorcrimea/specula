@@ -271,5 +271,21 @@
   "%(loaded)s / %(players)s players loaded; the game starts in %(seconds)s s at the latest": "%(loaded)s / %(players)s játékos betöltött; a játék legkésőbb %(seconds)s mp múlva indul",
   "Waiting for the players to load": "Várakozás a játékosok betöltésére",
   "%(name)s (%(percent)s loaded)": "%(name)s (%(percent)s betöltve)",
-  "Still loading: %(names)s": "Még tölt: %(names)s"
+  "Still loading: %(names)s": "Még tölt: %(names)s",
+  "this nickname is registered; sign in or pick another": "ez a becenév regisztrálva van; jelentkezz be, vagy válassz másikat",
+  "this nickname is taken": "ez a becenév foglalt",
+  "the sign-in expired; sign in again": "a bejelentkezés lejárt; jelentkezz be újra",
+  "not signed in": "nem vagy bejelentkezve",
+  "the account store failed": "a fióktároló hibát jelzett",
+  "Sign in with Discord": "Bejelentkezés Discorddal",
+  "Signed in as %(nickname)s": "Bejelentkezve: %(nickname)s",
+  "Sign out": "Kijelentkezés",
+  "Delete account": "Fiók törlése",
+  "Delete your account? Its nickname becomes free for anyone to take.": "Törlöd a fiókodat? A beceneve bárki számára szabaddá válik.",
+  "Sign-in failed. Try again.": "A bejelentkezés nem sikerült. Próbáld újra.",
+  "Choose your nickname": "Válassz becenevet",
+  "This name is yours alone: nobody else can play under it here. It cannot be changed later.": "Ez a név csak a tiéd: itt senki más nem játszhat vele. Később nem módosítható.",
+  "Create account": "Fiók létrehozása",
+  "Cancel": "Mégse",
+  "Cannot create the account: %(error)s": "A fiók nem hozható létre: %(error)s"
 }

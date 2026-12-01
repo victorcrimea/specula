@@ -271,5 +271,21 @@
   "%(loaded)s / %(players)s players loaded; the game starts in %(seconds)s s at the latest": "Načítaní hráči: %(loaded)s / %(players)s; hra začne najneskôr o %(seconds)s s",
   "Waiting for the players to load": "Čakanie na načítanie hráčov",
   "%(name)s (%(percent)s loaded)": "%(name)s (načítané %(percent)s)",
-  "Still loading: %(names)s": "Ešte sa načítava: %(names)s"
+  "Still loading: %(names)s": "Ešte sa načítava: %(names)s",
+  "this nickname is registered; sign in or pick another": "táto prezývka je registrovaná; prihláste sa alebo zvoľte inú",
+  "this nickname is taken": "táto prezývka je obsadená",
+  "the sign-in expired; sign in again": "prihlásenie vypršalo; prihláste sa znova",
+  "not signed in": "nie ste prihlásení",
+  "the account store failed": "úložisko účtov zlyhalo",
+  "Sign in with Discord": "Prihlásiť sa cez Discord",
+  "Signed in as %(nickname)s": "Prihlásený ako %(nickname)s",
+  "Sign out": "Odhlásiť sa",
+  "Delete account": "Odstrániť účet",
+  "Delete your account? Its nickname becomes free for anyone to take.": "Odstrániť účet? Jeho prezývku si potom môže vziať ktokoľvek.",
+  "Sign-in failed. Try again.": "Prihlásenie zlyhalo. Skúste to znova.",
+  "Choose your nickname": "Zvoľte si prezývku",
+  "This name is yours alone: nobody else can play under it here. It cannot be changed later.": "Toto meno patrí len vám: nikto iný pod ním tu nemôže hrať. Neskôr ho nemožno zmeniť.",
+  "Create account": "Vytvoriť účet",
+  "Cancel": "Zrušiť",
+  "Cannot create the account: %(error)s": "Účet nemožno vytvoriť: %(error)s"
 }

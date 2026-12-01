@@ -1,0 +1,655 @@
+//! Accounts (ABUSE.md 8): a Discord sign-in names an account, whose
+//! nickname is reserved and whose player id stands in for the `sv` cookie
+//! as the seat identity, so a player is the same one on every device.
+//!
+//! The account is keyed on Discord's user id, never an email: a name or
+//! address can change hands, the id cannot. Only the `identify` scope is
+//! asked for.
+
+use std::collections::HashMap;
+use std::fmt::Write as _;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::time::Duration;
+use std::time::Instant;
+use std::time::SystemTime;
+
+use rand::Rng;
+use rocket::Request;
+use rocket::State;
+use rocket::http::Cookie;
+use rocket::http::CookieJar;
+use rocket::http::SameSite;
+use rocket::request::FromRequest;
+use rocket::request::Outcome;
+use rocket::response::Redirect;
+use rocket::response::content::RawHtml;
+use rocket::response::content::RawJson;
+use rocket::response::status::BadRequest;
+use rusqlite::Connection;
+use rusqlite::OptionalExtension;
+use serde_json::Value;
+use serde_json::json;
+
+use crate::nickname::Nickname;
+use crate::usage;
+use crate::usage::Referrer;
+use crate::usage::Usage;
+use crate::web;
+
+pub const DEFAULT_DB: &str = "accounts/accounts.db";
+/// Read from the environment, not a flag, so it stays out of `ps`.
+pub const SECRET_ENV: &str = "SPECULA_DISCORD_SECRET";
+
+const SESSION_COOKIE: &str = "ss";
+const STATE_COOKIE: &str = "so";
+const PENDING_COOKIE: &str = "sp";
+/// As the `sv` cookie: about as long as a browser keeps one anyway.
+const SESSION_DAYS: i64 = 400;
+const STATE_MINUTES: i64 = 10;
+const PENDING_MINUTES: i64 = 30;
+/// Sign-ins waiting for a nickname; each is a Discord round trip, so a
+/// flood is slow to make, but memory must not grow without bound.
+const PENDING_MAX: usize = 1000;
+const HTTP_TIMEOUT: Duration = Duration::from_secs(10);
+const DISCORD: &str = "discord";
+const AUTHORIZE_URL: &str = "https://discord.com/oauth2/authorize";
+const TOKEN_URL: &str = "https://discord.com/api/oauth2/token";
+const ME_URL: &str = "https://discord.com/api/users/@me";
+
+pub const REGISTERED: &str = "this nickname is registered; sign in or pick another";
+const TAKEN: &str = "this nickname is taken";
+const EXPIRED: &str = "the sign-in expired; sign in again";
+const NOT_SIGNED_IN: &str = "not signed in";
+const FAILED: &str = "the account store failed";
+
+pub struct Settings {
+    pub db: PathBuf,
+    pub client_id: String,
+    pub secret: String,
+    /// The site's own URL, which Discord sends the browser back to: behind
+    /// Cloudflare the request does not tell its scheme.
+    pub public_url: String,
+}
+
+/// None in every field when no Discord app is set up: then nobody is
+/// signed in and every nickname is free, as before accounts.
+pub struct Accounts {
+    enabled: Option<Enabled>,
+}
+
+struct Enabled {
+    db: Mutex<Connection>,
+    client_id: String,
+    secret: String,
+    redirect_uri: String,
+    secure: bool,
+    agent: ureq::Agent,
+    pending: Mutex<HashMap<String, Pending>>,
+}
+
+/// A Discord user with no account yet, between the sign-in and the
+/// nickname they pick.
+struct Pending {
+    subject: String,
+    suggested: Option<String>,
+    at: Instant,
+}
+
+#[derive(Clone)]
+pub struct Account {
+    id: i64,
+    /// 16 hex digits as the `sv` cookie, so every seat check takes it as is.
+    pub player: String,
+    pub nickname: Nickname,
+}
+
+impl Accounts {
+    pub fn off() -> Accounts {
+        Accounts { enabled: None }
+    }
+
+    pub fn open(settings: Settings) -> Result<Accounts, String> {
+        if let Some(dir) = settings
+            .db
+            .parent()
+            .filter(|dir| !dir.as_os_str().is_empty())
+        {
+            std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
+        }
+        let db = Connection::open(&settings.db).map_err(|error| error.to_string())?;
+        db.execute_batch(
+            "PRAGMA foreign_keys = ON;
+             CREATE TABLE IF NOT EXISTS accounts (
+                 id INTEGER PRIMARY KEY,
+                 player TEXT NOT NULL UNIQUE,
+                 nickname TEXT NOT NULL,
+                 nickname_key TEXT NOT NULL UNIQUE,
+                 created INTEGER NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS identities (
+                 provider TEXT NOT NULL,
+                 subject TEXT NOT NULL,
+                 account INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+                 PRIMARY KEY (provider, subject)
+             );
+             CREATE TABLE IF NOT EXISTS sessions (
+                 token TEXT PRIMARY KEY,
+                 account INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+                 created INTEGER NOT NULL
+             );",
+        )
+        .map_err(|error| error.to_string())?;
+        let public_url = settings.public_url.trim_end_matches('/').to_string();
+        let config = ureq::Agent::config_builder()
+            .timeout_global(Some(HTTP_TIMEOUT))
+            .build();
+        Ok(Accounts {
+            enabled: Some(Enabled {
+                db: Mutex::new(db),
+                client_id: settings.client_id,
+                secret: settings.secret,
+                redirect_uri: format!("{public_url}/auth/discord/callback"),
+                secure: public_url.starts_with("https://"),
+                agent: ureq::Agent::new_with_config(config),
+                pending: Mutex::new(HashMap::new()),
+            }),
+        })
+    }
+
+    /// One line for the startup log.
+    pub fn summary(&self) -> String {
+        match &self.enabled {
+            Some(enabled) => format!(
+                "accounts on: Discord sign-in back to {}",
+                enabled.redirect_uri
+            ),
+            None => "accounts off (no --discord-client-id)".to_string(),
+        }
+    }
+
+    fn session(&self, token: &str) -> Option<Account> {
+        let enabled = self.enabled.as_ref()?;
+        if !is_token(token) {
+            return None;
+        }
+        let since = now() - SESSION_DAYS * 86_400;
+        let db = enabled.db.lock().unwrap();
+        let row = db
+            .query_row(
+                "SELECT a.id, a.player, a.nickname FROM sessions s
+                 JOIN accounts a ON a.id = s.account
+                 WHERE s.token = ?1 AND s.created > ?2",
+                (token, since),
+                |row| {
+                    Ok((
+                        row.get::<_, i64>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                    ))
+                },
+            )
+            .optional();
+        let (id, player, nickname) = match row {
+            Ok(row) => row?,
+            Err(error) => {
+                eprintln!("cannot read a session: {error}");
+                return None;
+            }
+        };
+        Some(Account {
+            id,
+            player,
+            nickname: Nickname::parse(&nickname)?,
+        })
+    }
+
+    fn is_registered(&self, nickname: &Nickname) -> bool {
+        let Some(enabled) = &self.enabled else {
+            return false;
+        };
+        let db = enabled.db.lock().unwrap();
+        let found = db
+            .query_row(
+                "SELECT 1 FROM accounts WHERE nickname_key = ?1",
+                [key(nickname)],
+                |_| Ok(()),
+            )
+            .optional();
+        match found {
+            Ok(found) => found.is_some(),
+            Err(error) => {
+                eprintln!("cannot look a nickname up: {error}");
+                false
+            }
+        }
+    }
+
+    /// The name `player` joins under: an account's own whatever was typed,
+    /// else the typed one unless an account holds it.
+    pub fn nickname_for(
+        &self,
+        player: &Player,
+        typed: Option<Nickname>,
+    ) -> Result<Nickname, &'static str> {
+        if let Some(account) = &player.account {
+            return Ok(account.nickname.clone());
+        }
+        let typed = typed.ok_or("bad nickname")?;
+        if self.is_registered(&typed) {
+            return Err(REGISTERED);
+        }
+        Ok(typed)
+    }
+}
+
+impl Enabled {
+    fn cookie(&self, name: &'static str, value: String, minutes: i64) -> Cookie<'static> {
+        Cookie::build((name, value))
+            .path("/")
+            .max_age(rocket::time::Duration::minutes(minutes))
+            .same_site(SameSite::Lax)
+            .http_only(true)
+            .secure(self.secure)
+            .build()
+    }
+
+    fn authorize_url(&self, state: &str) -> String {
+        // `prompt=none` skips Discord's consent screen for a user who
+        // already allowed the app.
+        format!(
+            "{AUTHORIZE_URL}?response_type=code&scope=identify&prompt=none&client_id={}&state={state}&redirect_uri={}",
+            encode(&self.client_id),
+            encode(&self.redirect_uri)
+        )
+    }
+
+    /// Blocking: two requests to Discord.
+    fn discord_user(&self, code: &str) -> Result<(String, Option<String>), String> {
+        let form = [
+            ("grant_type", "authorization_code"),
+            ("code", code),
+            ("redirect_uri", &self.redirect_uri),
+            ("client_id", &self.client_id),
+            ("client_secret", &self.secret),
+        ];
+        let token: Value = self
+            .agent
+            .post(TOKEN_URL)
+            .send_form(form)
+            .and_then(|mut response| response.body_mut().read_to_string())
+            .map_err(|error| format!("token: {error}"))
+            .and_then(|text| serde_json::from_str(&text).map_err(|error| error.to_string()))?;
+        let access = token["access_token"]
+            .as_str()
+            .ok_or("token: no access_token")?;
+        let me: Value = self
+            .agent
+            .get(ME_URL)
+            .header("Authorization", &format!("Bearer {access}"))
+            .call()
+            .and_then(|mut response| response.body_mut().read_to_string())
+            .map_err(|error| format!("user: {error}"))
+            .and_then(|text| serde_json::from_str(&text).map_err(|error| error.to_string()))?;
+        let id = me["id"].as_str().ok_or("user: no id")?.to_string();
+        let name = me["username"].as_str().map(str::to_string);
+        Ok((id, name))
+    }
+
+    fn account_of(&self, subject: &str) -> Result<Option<i64>, rusqlite::Error> {
+        self.db
+            .lock()
+            .unwrap()
+            .query_row(
+                "SELECT account FROM identities WHERE provider = ?1 AND subject = ?2",
+                (DISCORD, subject),
+                |row| row.get(0),
+            )
+            .optional()
+    }
+
+    fn new_session(&self, account: i64) -> Result<String, rusqlite::Error> {
+        let session = token();
+        self.db.lock().unwrap().execute(
+            "INSERT INTO sessions (token, account, created) VALUES (?1, ?2, ?3)",
+            (&session, account, now()),
+        )?;
+        Ok(session)
+    }
+
+    fn sign_in(&self, cookies: &CookieJar<'_>, account: i64) -> Result<(), rusqlite::Error> {
+        let session = self.new_session(account)?;
+        cookies.add(self.cookie(SESSION_COOKIE, session, SESSION_DAYS * 24 * 60));
+        Ok(())
+    }
+
+    fn create(&self, subject: &str, nickname: &Nickname) -> Result<i64, &'static str> {
+        let mut db = self.db.lock().unwrap();
+        let transaction = db.transaction().map_err(|_| FAILED)?;
+        let taken: Option<i64> = transaction
+            .query_row(
+                "SELECT 1 FROM accounts WHERE nickname_key = ?1",
+                [key(nickname)],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|_| FAILED)?;
+        if taken.is_some() {
+            return Err(TAKEN);
+        }
+        // A second tab may have finished the same sign-up first.
+        let existing: Option<i64> = transaction
+            .query_row(
+                "SELECT account FROM identities WHERE provider = ?1 AND subject = ?2",
+                (DISCORD, subject),
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|_| FAILED)?;
+        if let Some(account) = existing {
+            return Ok(account);
+        }
+        transaction
+            .execute(
+                "INSERT INTO accounts (player, nickname, nickname_key, created)
+                 VALUES (?1, ?2, ?3, ?4)",
+                (player_id(), nickname.as_str(), key(nickname), now()),
+            )
+            .map_err(|error| {
+                eprintln!("cannot create an account: {error}");
+                FAILED
+            })?;
+        let account = transaction.last_insert_rowid();
+        transaction
+            .execute(
+                "INSERT INTO identities (provider, subject, account) VALUES (?1, ?2, ?3)",
+                (DISCORD, subject, account),
+            )
+            .map_err(|_| FAILED)?;
+        transaction.commit().map_err(|_| FAILED)?;
+        Ok(account)
+    }
+
+    fn pending(&self, token: &str) -> Option<(String, Option<String>)> {
+        let mut pending = self.pending.lock().unwrap();
+        let limit = Duration::from_secs(PENDING_MINUTES as u64 * 60);
+        pending.retain(|_, entry| entry.at.elapsed() < limit);
+        let entry = pending.get(token)?;
+        Some((entry.subject.clone(), entry.suggested.clone()))
+    }
+
+    fn add_pending(&self, subject: String, suggested: Option<String>) -> Option<String> {
+        let mut pending = self.pending.lock().unwrap();
+        let limit = Duration::from_secs(PENDING_MINUTES as u64 * 60);
+        pending.retain(|_, entry| entry.at.elapsed() < limit);
+        if pending.len() >= PENDING_MAX {
+            return None;
+        }
+        let token = token();
+        pending.insert(
+            token.clone(),
+            Pending {
+                subject,
+                suggested,
+                at: Instant::now(),
+            },
+        );
+        Some(token)
+    }
+}
+
+/// Who a request is from: the account's player id when signed in, else
+/// the `sv` cookie's.
+pub struct Player {
+    pub id: Option<String>,
+    pub account: Option<Account>,
+}
+
+#[rocket::async_trait]
+impl<'r> FromRequest<'r> for Player {
+    type Error = ();
+
+    async fn from_request(request: &'r Request<'_>) -> Outcome<Self, ()> {
+        let cookies = request.cookies();
+        let account = request
+            .rocket()
+            .state::<Arc<Accounts>>()
+            .zip(cookies.get(SESSION_COOKIE))
+            .and_then(|(accounts, cookie)| accounts.session(cookie.value()));
+        let id = account
+            .as_ref()
+            .map(|account| account.player.clone())
+            .or_else(|| usage::visitor(cookies));
+        Outcome::Success(Player { id, account })
+    }
+}
+
+#[rocket::get("/auth/discord")]
+pub fn discord_start(accounts: &State<Arc<Accounts>>, cookies: &CookieJar<'_>) -> Option<Redirect> {
+    let enabled = accounts.enabled.as_ref()?;
+    let state = token();
+    cookies.add(enabled.cookie(STATE_COOKIE, state.clone(), STATE_MINUTES));
+    Some(Redirect::to(enabled.authorize_url(&state)))
+}
+
+/// Discord's answer: an existing account is signed in, a new user goes on
+/// to pick a nickname. A failure goes back to the lobby, which says so.
+#[rocket::get("/auth/discord/callback?<code>&<state>")]
+pub async fn discord_callback(
+    code: Option<String>,
+    state: Option<String>,
+    accounts: &State<Arc<Accounts>>,
+    cookies: &CookieJar<'_>,
+) -> Option<Redirect> {
+    let failed = || Redirect::to("/?signin=failed");
+    let enabled = accounts.enabled.as_ref()?;
+    let expected = cookies
+        .get(STATE_COOKIE)
+        .map(|cookie| cookie.value().to_string());
+    cookies.remove(STATE_COOKIE);
+    // The state ties the answer to this browser's own sign-in, so another
+    // site cannot sign the visitor in to its account.
+    let (Some(code), Some(state), Some(expected)) = (code, state, expected) else {
+        return Some(failed());
+    };
+    if state != expected {
+        return Some(failed());
+    }
+    let shared = Arc::clone(accounts.inner());
+    let user = rocket::tokio::task::spawn_blocking(move || {
+        shared
+            .enabled
+            .as_ref()
+            .map(|enabled| enabled.discord_user(&code))
+    })
+    .await;
+    let (subject, name) = match user {
+        Ok(Some(Ok(user))) => user,
+        Ok(Some(Err(error))) => {
+            eprintln!("Discord sign-in failed: {error}");
+            return Some(failed());
+        }
+        _ => return Some(failed()),
+    };
+    match enabled.account_of(&subject) {
+        Ok(Some(account)) => {
+            if let Err(error) = enabled.sign_in(cookies, account) {
+                eprintln!("cannot open a session: {error}");
+                return Some(failed());
+            }
+            Some(Redirect::to("/"))
+        }
+        Ok(None) => {
+            let suggested = name
+                .and_then(|name| Nickname::parse(&name))
+                .filter(|name| !accounts.is_registered(name))
+                .map(|name| name.as_str().to_string());
+            let Some(token) = enabled.add_pending(subject, suggested) else {
+                return Some(failed());
+            };
+            cookies.add(enabled.cookie(PENDING_COOKIE, token, PENDING_MINUTES));
+            Some(Redirect::to("/signup"))
+        }
+        Err(error) => {
+            eprintln!("cannot look an identity up: {error}");
+            Some(failed())
+        }
+    }
+}
+
+#[rocket::get("/signup")]
+pub async fn signup_page(
+    pkg: &State<web::Pkg>,
+    assets: &State<web::AssetsSize>,
+    atlases: &State<web::AtlasVersions>,
+    usage: &State<Arc<Usage>>,
+    cookies: &CookieJar<'_>,
+    referrer: Referrer,
+) -> Option<RawHtml<String>> {
+    web::render(
+        "signup.html",
+        pkg,
+        assets,
+        atlases,
+        usage,
+        cookies,
+        referrer,
+    )
+    .await
+}
+
+/// The pages' view of the visitor: `enabled` when sign-in is offered, the
+/// account's `nickname` when signed in, `pending` with a `suggested` name
+/// between a new user's sign-in and their nickname.
+#[rocket::get("/me")]
+pub fn me(
+    accounts: &State<Arc<Accounts>>,
+    player: Player,
+    cookies: &CookieJar<'_>,
+) -> RawJson<String> {
+    let Some(enabled) = &accounts.enabled else {
+        return RawJson(json!({ "enabled": false }).to_string());
+    };
+    if let Some(account) = &player.account {
+        return RawJson(
+            json!({ "enabled": true, "nickname": account.nickname.as_str() }).to_string(),
+        );
+    }
+    let pending = cookies
+        .get(PENDING_COOKIE)
+        .and_then(|cookie| enabled.pending(cookie.value()));
+    RawJson(match pending {
+        Some((_, suggested)) => {
+            json!({ "enabled": true, "pending": true, "suggested": suggested }).to_string()
+        }
+        None => json!({ "enabled": true }).to_string(),
+    })
+}
+
+/// A new user's nickname, which creates the account and signs it in.
+#[rocket::post("/signup", data = "<form>")]
+pub fn signup(
+    form: rocket::form::Form<HashMap<String, String>>,
+    accounts: &State<Arc<Accounts>>,
+    cookies: &CookieJar<'_>,
+) -> Result<(), BadRequest<&'static str>> {
+    let enabled = accounts.enabled.as_ref().ok_or(BadRequest(NOT_SIGNED_IN))?;
+    let token = cookies
+        .get(PENDING_COOKIE)
+        .map(|cookie| cookie.value().to_string())
+        .ok_or(BadRequest(EXPIRED))?;
+    let (subject, _) = enabled.pending(&token).ok_or(BadRequest(EXPIRED))?;
+    let nickname = form
+        .get("nickname")
+        .and_then(|name| Nickname::parse(name))
+        .ok_or(BadRequest("bad nickname"))?;
+    let account = enabled.create(&subject, &nickname).map_err(BadRequest)?;
+    enabled.pending.lock().unwrap().remove(&token);
+    cookies.remove(PENDING_COOKIE);
+    enabled.sign_in(cookies, account).map_err(|error| {
+        eprintln!("cannot open a session: {error}");
+        BadRequest(FAILED)
+    })
+}
+
+#[rocket::post("/signout")]
+pub fn signout(accounts: &State<Arc<Accounts>>, cookies: &CookieJar<'_>) {
+    if let (Some(enabled), Some(cookie)) = (&accounts.enabled, cookies.get(SESSION_COOKIE)) {
+        let result = enabled
+            .db
+            .lock()
+            .unwrap()
+            .execute("DELETE FROM sessions WHERE token = ?1", [cookie.value()]);
+        if let Err(error) = result {
+            eprintln!("cannot close a session: {error}");
+        }
+    }
+    cookies.remove(SESSION_COOKIE);
+}
+
+/// Removes the account with its sign-ins and sessions, freeing its
+/// nickname.
+#[rocket::post("/account/delete")]
+pub fn delete(
+    accounts: &State<Arc<Accounts>>,
+    player: Player,
+    cookies: &CookieJar<'_>,
+) -> Result<(), BadRequest<&'static str>> {
+    let enabled = accounts.enabled.as_ref().ok_or(BadRequest(NOT_SIGNED_IN))?;
+    let account = player.account.ok_or(BadRequest(NOT_SIGNED_IN))?;
+    enabled
+        .db
+        .lock()
+        .unwrap()
+        .execute("DELETE FROM accounts WHERE id = ?1", [account.id])
+        .map_err(|error| {
+            eprintln!("cannot delete an account: {error}");
+            BadRequest(FAILED)
+        })?;
+    cookies.remove(SESSION_COOKIE);
+    Ok(())
+}
+
+/// XMPP names, as the vanilla lobby's, ignore case.
+fn key(nickname: &Nickname) -> String {
+    nickname.as_str().to_ascii_lowercase()
+}
+
+fn now() -> i64 {
+    SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs() as i64)
+}
+
+fn hex(bytes: &[u8]) -> String {
+    let mut text = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        let _ = write!(text, "{byte:02x}");
+    }
+    text
+}
+
+fn token() -> String {
+    hex(&rand::thread_rng().r#gen::<[u8; 32]>())
+}
+
+fn is_token(text: &str) -> bool {
+    text.len() == 64 && text.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+fn player_id() -> String {
+    hex(&rand::thread_rng().r#gen::<[u8; 8]>())
+}
+
+fn encode(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
+            out.push(char::from(byte));
+        } else {
+            let _ = write!(out, "%{byte:02X}");
+        }
+    }
+    out
+}

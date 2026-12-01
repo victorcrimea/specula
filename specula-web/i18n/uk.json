@@ -271,5 +271,21 @@
   "%(loaded)s / %(players)s players loaded; the game starts in %(seconds)s s at the latest": "Завантажилися гравці: %(loaded)s / %(players)s; гра почнеться не пізніше ніж за %(seconds)s с",
   "Waiting for the players to load": "Очікування завантаження гравців",
   "%(name)s (%(percent)s loaded)": "%(name)s (завантажено %(percent)s)",
-  "Still loading: %(names)s": "Ще завантажуються: %(names)s"
+  "Still loading: %(names)s": "Ще завантажуються: %(names)s",
+  "this nickname is registered; sign in or pick another": "цей нік зареєстровано; увійдіть або виберіть інший",
+  "this nickname is taken": "цей нік уже зайнятий",
+  "the sign-in expired; sign in again": "вхід застарів; увійдіть знову",
+  "not signed in": "ви не ввійшли",
+  "the account store failed": "збій сховища облікових записів",
+  "Sign in with Discord": "Увійти через Discord",
+  "Signed in as %(nickname)s": "Ви ввійшли як %(nickname)s",
+  "Sign out": "Вийти",
+  "Delete account": "Видалити обліковий запис",
+  "Delete your account? Its nickname becomes free for anyone to take.": "Видалити обліковий запис? Його нік зможе зайняти будь-хто.",
+  "Sign-in failed. Try again.": "Не вдалося ввійти. Спробуйте ще раз.",
+  "Choose your nickname": "Виберіть нік",
+  "This name is yours alone: nobody else can play under it here. It cannot be changed later.": "Цей нік лише ваш: тут під ним більше ніхто не зможе грати. Змінити його згодом не можна.",
+  "Create account": "Створити обліковий запис",
+  "Cancel": "Скасувати",
+  "Cannot create the account: %(error)s": "Не вдалося створити обліковий запис: %(error)s"
 }

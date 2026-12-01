@@ -128,6 +128,7 @@ impl<'r> FromParam<'r> for Page {
             "map.html",
             "lobby.html",
             "setup.html",
+            "signup.html",
         ]
         .into_iter()
         .find(|page| *page == param)

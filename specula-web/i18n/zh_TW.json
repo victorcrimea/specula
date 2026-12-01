@@ -271,5 +271,21 @@
   "%(loaded)s / %(players)s players loaded; the game starts in %(seconds)s s at the latest": "%(loaded)s / %(players)s 名玩家已載入；遊戲最遲將在 %(seconds)s 秒後開始",
   "Waiting for the players to load": "正在等待玩家載入",
   "%(name)s (%(percent)s loaded)": "%(name)s（已載入 %(percent)s）",
-  "Still loading: %(names)s": "仍在載入：%(names)s"
+  "Still loading: %(names)s": "仍在載入：%(names)s",
+  "this nickname is registered; sign in or pick another": "此暱稱已被註冊；請登入或另選一個",
+  "this nickname is taken": "此暱稱已被使用",
+  "the sign-in expired; sign in again": "登入已過期；請重新登入",
+  "not signed in": "尚未登入",
+  "the account store failed": "帳號儲存發生錯誤",
+  "Sign in with Discord": "使用 Discord 登入",
+  "Signed in as %(nickname)s": "已登入為 %(nickname)s",
+  "Sign out": "登出",
+  "Delete account": "刪除帳號",
+  "Delete your account? Its nickname becomes free for anyone to take.": "刪除你的帳號？其暱稱將可被任何人使用。",
+  "Sign-in failed. Try again.": "登入失敗。請再試一次。",
+  "Choose your nickname": "選擇你的暱稱",
+  "This name is yours alone: nobody else can play under it here. It cannot be changed later.": "此名稱只屬於你：這裡其他人都無法用它進行遊戲。之後無法更改。",
+  "Create account": "建立帳號",
+  "Cancel": "取消",
+  "Cannot create the account: %(error)s": "無法建立帳號：%(error)s"
 }

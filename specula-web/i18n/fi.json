@@ -271,5 +271,21 @@
   "%(loaded)s / %(players)s players loaded; the game starts in %(seconds)s s at the latest": "%(loaded)s / %(players)s pelaajaa ladattu; peli alkaa viimeistään %(seconds)s s kuluttua",
   "Waiting for the players to load": "Odotetaan pelaajien latautumista",
   "%(name)s (%(percent)s loaded)": "%(name)s (%(percent)s ladattu)",
-  "Still loading: %(names)s": "Lataa vielä: %(names)s"
+  "Still loading: %(names)s": "Lataa vielä: %(names)s",
+  "this nickname is registered; sign in or pick another": "tämä nimimerkki on rekisteröity; kirjaudu sisään tai valitse toinen",
+  "this nickname is taken": "tämä nimimerkki on varattu",
+  "the sign-in expired; sign in again": "kirjautuminen vanhentui; kirjaudu uudelleen",
+  "not signed in": "et ole kirjautunut",
+  "the account store failed": "tilitietokanta epäonnistui",
+  "Sign in with Discord": "Kirjaudu Discordilla",
+  "Signed in as %(nickname)s": "Kirjautuneena nimellä %(nickname)s",
+  "Sign out": "Kirjaudu ulos",
+  "Delete account": "Poista tili",
+  "Delete your account? Its nickname becomes free for anyone to take.": "Poistetaanko tilisi? Sen nimimerkki vapautuu kenen tahansa käyttöön.",
+  "Sign-in failed. Try again.": "Kirjautuminen epäonnistui. Yritä uudelleen.",
+  "Choose your nickname": "Valitse nimimerkkisi",
+  "This name is yours alone: nobody else can play under it here. It cannot be changed later.": "Tämä nimi on vain sinun: kukaan muu ei voi pelata sillä täällä. Sitä ei voi muuttaa myöhemmin.",
+  "Create account": "Luo tili",
+  "Cancel": "Peruuta",
+  "Cannot create the account: %(error)s": "Tiliä ei voi luoda: %(error)s"
 }

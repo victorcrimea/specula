@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script src="/i18n.js"></script>
 <script src="/nickname-hint.js"></script>
+<script src="/account.js"></script>
 <link rel="stylesheet" href="/gui/session.css?v=SESSION">
 <link rel="stylesheet" href="/player-colors.css">
 <title data-i18n>Lobby</title>
@@ -22,6 +23,8 @@ button { cursor: pointer; }
 #status, #error, #stopping { margin: 0 0 16px; }
 #status[hidden], #error[hidden], #stopping[hidden] { display: none; }
 #error { color: #e8a0a0; }
+#account[hidden] { display: none; }
+.account-failed { color: #e8a0a0; }
 .nickname-hint { display: inline-flex; align-items: center; gap: 6px; }
 .hint-icon { width: 20px; height: 20px; padding: 0; border: 1px solid #3a4248; border-radius: 50%;
   background: rgba(15, 18, 20, 0.85); color: #8fc1e3; font: italic 700 13px/18px serif; cursor: help; }
@@ -62,6 +65,7 @@ h2 { font-size: 16px; font-weight: 600; margin: 28px 0 12px; }
 <a id="watch" href="/" data-i18n>Watch it</a>
 <a id="back" href="/" hidden data-i18n>Back to your game</a>
 </p>
+<p id="account" class="row" hidden></p>
 <form id="setup">
 <div class="row">
 <span class="nickname-hint"><label><span data-i18n>Nickname</span> <input id="nickname" name="nickname" type="text" required minlength="3" maxlength="20" pattern="(?=.*[A-Za-z])[A-Za-z0-9._\-]+" autocomplete="nickname" spellcheck="false" aria-describedby="nickname-rule"></label><button class="hint-icon" type="button" aria-label="3 to 20 letters, digits, dots, hyphens or underscores, with at least one letter." aria-controls="nickname-rule" aria-expanded="false" data-i18n-attrs="aria-label">i</button><span id="nickname-rule" class="hint-tip" role="tooltip" hidden data-i18n>3 to 20 letters, digits, dots, hyphens or underscores, with at least one letter.</span></span>

@@ -271,5 +271,21 @@
   "%(loaded)s / %(players)s players loaded; the game starts in %(seconds)s s at the latest": "%(loaded)s / %(players)s pemain selesai memuat; permainan dimulai paling lambat dalam %(seconds)s dtk",
   "Waiting for the players to load": "Menunggu para pemain selesai memuat",
   "%(name)s (%(percent)s loaded)": "%(name)s (%(percent)s dimuat)",
-  "Still loading: %(names)s": "Masih memuat: %(names)s"
+  "Still loading: %(names)s": "Masih memuat: %(names)s",
+  "this nickname is registered; sign in or pick another": "nama panggilan ini sudah terdaftar; masuk atau pilih yang lain",
+  "this nickname is taken": "nama panggilan ini sudah dipakai",
+  "the sign-in expired; sign in again": "proses masuk kedaluwarsa; masuk lagi",
+  "not signed in": "belum masuk",
+  "the account store failed": "penyimpanan akun gagal",
+  "Sign in with Discord": "Masuk dengan Discord",
+  "Signed in as %(nickname)s": "Masuk sebagai %(nickname)s",
+  "Sign out": "Keluar",
+  "Delete account": "Hapus akun",
+  "Delete your account? Its nickname becomes free for anyone to take.": "Hapus akun Anda? Nama panggilannya akan bebas dipakai siapa saja.",
+  "Sign-in failed. Try again.": "Gagal masuk. Coba lagi.",
+  "Choose your nickname": "Pilih nama panggilan Anda",
+  "This name is yours alone: nobody else can play under it here. It cannot be changed later.": "Nama ini hanya milik Anda: tidak ada orang lain yang bisa bermain dengan nama ini di sini. Nama ini tidak bisa diubah nanti.",
+  "Create account": "Buat akun",
+  "Cancel": "Batal",
+  "Cannot create the account: %(error)s": "Tidak dapat membuat akun: %(error)s"
 }

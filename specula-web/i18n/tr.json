@@ -271,5 +271,21 @@
   "%(loaded)s / %(players)s players loaded; the game starts in %(seconds)s s at the latest": "%(loaded)s / %(players)s oyuncu yükledi; oyun en geç %(seconds)s sn içinde başlar",
   "Waiting for the players to load": "Oyuncuların yüklemesi bekleniyor",
   "%(name)s (%(percent)s loaded)": "%(name)s (%(percent)s yüklendi)",
-  "Still loading: %(names)s": "Hâlâ yükleniyor: %(names)s"
+  "Still loading: %(names)s": "Hâlâ yükleniyor: %(names)s",
+  "this nickname is registered; sign in or pick another": "bu takma ad kayıtlı; giriş yapın ya da başka bir ad seçin",
+  "this nickname is taken": "bu takma ad alınmış",
+  "the sign-in expired; sign in again": "girişin süresi doldu; yeniden giriş yapın",
+  "not signed in": "giriş yapılmadı",
+  "the account store failed": "hesap deposu başarısız oldu",
+  "Sign in with Discord": "Discord ile giriş yap",
+  "Signed in as %(nickname)s": "%(nickname)s olarak giriş yapıldı",
+  "Sign out": "Çıkış yap",
+  "Delete account": "Hesabı sil",
+  "Delete your account? Its nickname becomes free for anyone to take.": "Hesabınız silinsin mi? Takma adı herkesin alabileceği hâle gelir.",
+  "Sign-in failed. Try again.": "Giriş yapılamadı. Yeniden deneyin.",
+  "Choose your nickname": "Takma adınızı seçin",
+  "This name is yours alone: nobody else can play under it here. It cannot be changed later.": "Bu ad yalnızca sizin: burada başka kimse bu adla oynayamaz. Daha sonra değiştirilemez.",
+  "Create account": "Hesap oluştur",
+  "Cancel": "İptal",
+  "Cannot create the account: %(error)s": "Hesap oluşturulamıyor: %(error)s"
 }

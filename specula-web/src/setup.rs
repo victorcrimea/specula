@@ -682,6 +682,7 @@ fn wire_static(page: &Shared) {
             let _ = storage.set_item(NICKNAME_KEY, &name);
         }
         shared.borrow_mut().nickname = Some(name);
+        show(&shared.borrow().dom.error, false);
         send_join(&shared);
     });
 
@@ -1123,6 +1124,14 @@ fn on_message_value(page: &Shared, message: JsValue) {
                 },
             );
             show(&page.dom.kicked_rejoin, !ban);
+        }
+        // A join the server would not take, as a nickname an account holds:
+        // the join form stays up for another name.
+        "refused" => {
+            let page = page.borrow();
+            let reason = translate(&text(&message, "text"));
+            page.dom.error.set_text_content(Some(&reason));
+            show(&page.dom.error, true);
         }
         "error" => {
             let page = page.borrow();

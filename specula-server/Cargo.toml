@@ -14,3 +14,5 @@ rand = "0.8"
 webp = { version = "0.3.1", default-features = false }
 flate2 = "1.1.10"
 crc32fast = "1.5.2"
+rusqlite = { version = "0.43.0", features = ["bundled"] }
+ureq = "3.4.2"

@@ -271,5 +271,21 @@
   "%(loaded)s / %(players)s players loaded; the game starts in %(seconds)s s at the latest": "%(loaded)s / %(players)s Spieler geladen; das Spiel beginnt spätestens in %(seconds)s s",
   "Waiting for the players to load": "Warten, bis die Spieler geladen haben",
   "%(name)s (%(percent)s loaded)": "%(name)s (%(percent)s geladen)",
-  "Still loading: %(names)s": "Lädt noch: %(names)s"
+  "Still loading: %(names)s": "Lädt noch: %(names)s",
+  "this nickname is registered; sign in or pick another": "dieser Spitzname ist registriert; melde dich an oder wähle einen anderen",
+  "this nickname is taken": "dieser Spitzname ist vergeben",
+  "the sign-in expired; sign in again": "die Anmeldung ist abgelaufen; melde dich erneut an",
+  "not signed in": "nicht angemeldet",
+  "the account store failed": "der Kontospeicher ist ausgefallen",
+  "Sign in with Discord": "Mit Discord anmelden",
+  "Signed in as %(nickname)s": "Angemeldet als %(nickname)s",
+  "Sign out": "Abmelden",
+  "Delete account": "Konto löschen",
+  "Delete your account? Its nickname becomes free for anyone to take.": "Konto löschen? Sein Spitzname wird dann für alle frei.",
+  "Sign-in failed. Try again.": "Anmeldung fehlgeschlagen. Versuche es erneut.",
+  "Choose your nickname": "Wähle deinen Spitznamen",
+  "This name is yours alone: nobody else can play under it here. It cannot be changed later.": "Dieser Name gehört nur dir: Niemand sonst kann hier unter ihm spielen. Er lässt sich später nicht ändern.",
+  "Create account": "Konto erstellen",
+  "Cancel": "Abbrechen",
+  "Cannot create the account: %(error)s": "Das Konto kann nicht erstellt werden: %(error)s"
 }

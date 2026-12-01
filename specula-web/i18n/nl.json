@@ -271,5 +271,21 @@
   "%(loaded)s / %(players)s players loaded; the game starts in %(seconds)s s at the latest": "%(loaded)s / %(players)s spelers geladen; het spel begint uiterlijk over %(seconds)s s",
   "Waiting for the players to load": "Wachten tot de spelers geladen zijn",
   "%(name)s (%(percent)s loaded)": "%(name)s (%(percent)s geladen)",
-  "Still loading: %(names)s": "Nog aan het laden: %(names)s"
+  "Still loading: %(names)s": "Nog aan het laden: %(names)s",
+  "this nickname is registered; sign in or pick another": "deze bijnaam is geregistreerd; meld je aan of kies een andere",
+  "this nickname is taken": "deze bijnaam is al in gebruik",
+  "the sign-in expired; sign in again": "de aanmelding is verlopen; meld je opnieuw aan",
+  "not signed in": "niet aangemeld",
+  "the account store failed": "de accountopslag is mislukt",
+  "Sign in with Discord": "Aanmelden met Discord",
+  "Signed in as %(nickname)s": "Aangemeld als %(nickname)s",
+  "Sign out": "Afmelden",
+  "Delete account": "Account verwijderen",
+  "Delete your account? Its nickname becomes free for anyone to take.": "Je account verwijderen? De bijnaam wordt dan vrij voor iedereen.",
+  "Sign-in failed. Try again.": "Aanmelden mislukt. Probeer het opnieuw.",
+  "Choose your nickname": "Kies je bijnaam",
+  "This name is yours alone: nobody else can play under it here. It cannot be changed later.": "Deze naam is alleen van jou: niemand anders kan hier onder deze naam spelen. Hij kan later niet worden gewijzigd.",
+  "Create account": "Account aanmaken",
+  "Cancel": "Annuleren",
+  "Cannot create the account: %(error)s": "Kan het account niet aanmaken: %(error)s"
 }

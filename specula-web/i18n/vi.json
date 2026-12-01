@@ -271,5 +271,21 @@
   "%(loaded)s / %(players)s players loaded; the game starts in %(seconds)s s at the latest": "%(loaded)s / %(players)s người chơi đã tải xong; trận đấu bắt đầu muộn nhất sau %(seconds)s giây",
   "Waiting for the players to load": "Đang chờ người chơi tải xong",
   "%(name)s (%(percent)s loaded)": "%(name)s (đã tải %(percent)s)",
-  "Still loading: %(names)s": "Vẫn đang tải: %(names)s"
+  "Still loading: %(names)s": "Vẫn đang tải: %(names)s",
+  "this nickname is registered; sign in or pick another": "biệt danh này đã được đăng ký; hãy đăng nhập hoặc chọn tên khác",
+  "this nickname is taken": "biệt danh này đã có người dùng",
+  "the sign-in expired; sign in again": "phiên đăng nhập đã hết hạn; hãy đăng nhập lại",
+  "not signed in": "chưa đăng nhập",
+  "the account store failed": "kho tài khoản gặp lỗi",
+  "Sign in with Discord": "Đăng nhập bằng Discord",
+  "Signed in as %(nickname)s": "Đã đăng nhập với tên %(nickname)s",
+  "Sign out": "Đăng xuất",
+  "Delete account": "Xóa tài khoản",
+  "Delete your account? Its nickname becomes free for anyone to take.": "Xóa tài khoản của bạn? Biệt danh của nó sẽ để trống cho bất kỳ ai.",
+  "Sign-in failed. Try again.": "Đăng nhập không thành công. Hãy thử lại.",
+  "Choose your nickname": "Chọn biệt danh của bạn",
+  "This name is yours alone: nobody else can play under it here. It cannot be changed later.": "Tên này chỉ thuộc về bạn: không ai khác có thể chơi với tên này ở đây. Không thể đổi tên sau này.",
+  "Create account": "Tạo tài khoản",
+  "Cancel": "Hủy",
+  "Cannot create the account: %(error)s": "Không thể tạo tài khoản: %(error)s"
 }

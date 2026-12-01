@@ -271,5 +271,21 @@
   "%(loaded)s / %(players)s players loaded; the game starts in %(seconds)s s at the latest": "%(loaded)s / %(players)s 人が読み込み完了。遅くとも %(seconds)s 秒後にゲームが始まります",
   "Waiting for the players to load": "プレイヤーの読み込みを待っています",
   "%(name)s (%(percent)s loaded)": "%(name)s (%(percent)s 読み込み済み)",
-  "Still loading: %(names)s": "読み込み中: %(names)s"
+  "Still loading: %(names)s": "読み込み中: %(names)s",
+  "this nickname is registered; sign in or pick another": "このニックネームは登録済みです。サインインするか、別の名前を選んでください",
+  "this nickname is taken": "このニックネームは使用されています",
+  "the sign-in expired; sign in again": "サインインの有効期限が切れました。もう一度サインインしてください",
+  "not signed in": "サインインしていません",
+  "the account store failed": "アカウントの保存に失敗しました",
+  "Sign in with Discord": "Discord でサインイン",
+  "Signed in as %(nickname)s": "%(nickname)s としてサインイン中",
+  "Sign out": "サインアウト",
+  "Delete account": "アカウントを削除",
+  "Delete your account? Its nickname becomes free for anyone to take.": "アカウントを削除しますか？そのニックネームは誰でも使えるようになります。",
+  "Sign-in failed. Try again.": "サインインに失敗しました。もう一度お試しください。",
+  "Choose your nickname": "ニックネームを選んでください",
+  "This name is yours alone: nobody else can play under it here. It cannot be changed later.": "この名前はあなた専用です。ここでは他の誰もこの名前でプレイできません。後から変更することはできません。",
+  "Create account": "アカウントを作成",
+  "Cancel": "キャンセル",
+  "Cannot create the account: %(error)s": "アカウントを作成できません: %(error)s"
 }

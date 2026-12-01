@@ -271,5 +271,21 @@
   "%(loaded)s / %(players)s players loaded; the game starts in %(seconds)s s at the latest": "%(loaded)s / %(players)s jokalari kargatuta; partida gehienez %(seconds)s s barru hasiko da",
   "Waiting for the players to load": "Jokalariak kargatu arte zain",
   "%(name)s (%(percent)s loaded)": "%(name)s (%(percent)s kargatuta)",
-  "Still loading: %(names)s": "Oraindik kargatzen: %(names)s"
+  "Still loading: %(names)s": "Oraindik kargatzen: %(names)s",
+  "this nickname is registered; sign in or pick another": "ezizen hau erregistratuta dago; hasi saioa edo aukeratu beste bat",
+  "this nickname is taken": "ezizen hau hartuta dago",
+  "the sign-in expired; sign in again": "saio-hasiera iraungi da; hasi saioa berriro",
+  "not signed in": "ez duzu saioa hasi",
+  "the account store failed": "kontuen biltegiak huts egin du",
+  "Sign in with Discord": "Hasi saioa Discord-ekin",
+  "Signed in as %(nickname)s": "Saioa hasita honela: %(nickname)s",
+  "Sign out": "Amaitu saioa",
+  "Delete account": "Ezabatu kontua",
+  "Delete your account? Its nickname becomes free for anyone to take.": "Kontua ezabatu nahi duzu? Bere ezizena edonorentzat libre geratuko da.",
+  "Sign-in failed. Try again.": "Ezin izan da saioa hasi. Saiatu berriro.",
+  "Choose your nickname": "Aukeratu zure ezizena",
+  "This name is yours alone: nobody else can play under it here. It cannot be changed later.": "Izen hau zurea bakarrik da: beste inork ezin du hemen horrekin jokatu. Ezin izango da gero aldatu.",
+  "Create account": "Sortu kontua",
+  "Cancel": "Utzi",
+  "Cannot create the account: %(error)s": "Ezin da kontua sortu: %(error)s"
 }

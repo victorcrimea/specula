@@ -271,5 +271,21 @@
   "%(loaded)s / %(players)s players loaded; the game starts in %(seconds)s s at the latest": "Wczytało się graczy: %(loaded)s / %(players)s; gra zacznie się najpóźniej za %(seconds)s s",
   "Waiting for the players to load": "Oczekiwanie na wczytanie graczy",
   "%(name)s (%(percent)s loaded)": "%(name)s (wczytano %(percent)s)",
-  "Still loading: %(names)s": "Wciąż wczytują: %(names)s"
+  "Still loading: %(names)s": "Wciąż wczytują: %(names)s",
+  "this nickname is registered; sign in or pick another": "ten pseudonim jest zarejestrowany; zaloguj się lub wybierz inny",
+  "this nickname is taken": "ten pseudonim jest zajęty",
+  "the sign-in expired; sign in again": "logowanie wygasło; zaloguj się ponownie",
+  "not signed in": "nie zalogowano",
+  "the account store failed": "magazyn kont zawiódł",
+  "Sign in with Discord": "Zaloguj się przez Discord",
+  "Signed in as %(nickname)s": "Zalogowano jako %(nickname)s",
+  "Sign out": "Wyloguj się",
+  "Delete account": "Usuń konto",
+  "Delete your account? Its nickname becomes free for anyone to take.": "Usunąć konto? Jego pseudonim będzie mógł zająć każdy.",
+  "Sign-in failed. Try again.": "Logowanie nie powiodło się. Spróbuj ponownie.",
+  "Choose your nickname": "Wybierz pseudonim",
+  "This name is yours alone: nobody else can play under it here. It cannot be changed later.": "Ta nazwa należy tylko do ciebie: nikt inny nie może tu pod nią grać. Nie można jej później zmienić.",
+  "Create account": "Utwórz konto",
+  "Cancel": "Anuluj",
+  "Cannot create the account: %(error)s": "Nie można utworzyć konta: %(error)s"
 }

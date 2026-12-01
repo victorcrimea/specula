@@ -1,0 +1,96 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="/i18n.js"></script>
+<script src="/nickname-hint.js"></script>
+<title data-i18n>Choose your nickname</title>
+<style>
+html, body { margin: 0; min-height: 100%; background: #0f1214; color: #e6e9eb;
+  font: 14px system-ui, sans-serif; }
+main { max-width: 640px; margin: 0 auto; padding: 24px 16px; }
+h1 { font-size: 20px; font-weight: 600; margin: 0 0 16px; }
+p { margin: 0 0 12px; }
+label { display: inline-flex; align-items: center; gap: 6px; }
+button, input[type=text] { font: inherit; color: #e6e9eb; background: rgba(15, 18, 20, 0.85);
+  border: 1px solid #3a4248; border-radius: 4px; padding: 4px 8px; }
+button { cursor: pointer; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 12px; }
+#error { color: #e8a0a0; }
+[hidden] { display: none !important; }
+.nickname-hint { display: inline-flex; align-items: center; gap: 6px; }
+.hint-icon { width: 20px; height: 20px; padding: 0; border: 1px solid #3a4248; border-radius: 50%;
+  background: rgba(15, 18, 20, 0.85); color: #8fc1e3; font: italic 700 13px/18px serif; cursor: help; }
+.hint-icon:hover, .hint-icon[aria-expanded=true] { border-color: #8fc1e3; }
+.hint-tip { position: fixed; z-index: 1; max-width: min(320px, calc(100vw - 16px)); box-sizing: border-box;
+  padding: 6px 10px; background: #1b2024; border: 1px solid #3a4248; border-radius: 4px; }
+a { color: #8fc1e3; }
+</style>
+</head>
+<body>
+<main>
+<h1 data-i18n>Choose your nickname</h1>
+<form id="signup" hidden>
+<p data-i18n>This name is yours alone: nobody else can play under it here. It cannot be changed later.</p>
+<div class="row">
+<span class="nickname-hint"><label><span data-i18n>Nickname</span> <input id="name" name="nickname" type="text" required minlength="3" maxlength="20" pattern="(?=.*[A-Za-z])[A-Za-z0-9._\-]+" autocomplete="nickname" spellcheck="false" aria-describedby="nickname-rule"></label><button class="hint-icon" type="button" aria-label="3 to 20 letters, digits, dots, hyphens or underscores, with at least one letter." aria-controls="nickname-rule" aria-expanded="false" data-i18n-attrs="aria-label">i</button><span id="nickname-rule" class="hint-tip" role="tooltip" hidden data-i18n>3 to 20 letters, digits, dots, hyphens or underscores, with at least one letter.</span></span>
+</div>
+<p id="error" hidden></p>
+<p class="row"><button type="submit" data-i18n>Create account</button> <a href="/" data-i18n>Cancel</a></p>
+</form>
+<p id="expired" hidden><span data-i18n>the sign-in expired; sign in again</span> <a href="/auth/discord" data-i18n>Sign in with Discord</a></p>
+</main>
+<script>
+const T = (text) => window.speculaT(text);
+const NICKNAME_KEY = "specula.nickname";
+const form = document.getElementById("signup");
+const input = document.getElementById("name");
+const error = document.getElementById("error");
+
+(async () => {
+  const me = await fetch("/me", { cache: "no-store" }).then((r) => r.json()).catch(() => ({}));
+  if (me.nickname) {
+    location.replace("/");
+    return;
+  }
+  if (!me.pending) {
+    document.getElementById("expired").hidden = false;
+    return;
+  }
+  // The Discord name when it passes the rule and is free, else the name
+  // this browser played under.
+  let stored = "";
+  try { stored = localStorage.getItem(NICKNAME_KEY) ?? ""; } catch {}
+  input.value = me.suggested ?? stored;
+  form.hidden = false;
+  input.focus();
+})();
+
+form.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  error.hidden = true;
+  const body = new URLSearchParams(new FormData(form));
+  const response = await fetch("/signup", { method: "POST", body }).catch(() => null);
+  if (response?.ok) {
+    try { localStorage.setItem(NICKNAME_KEY, input.value); } catch {}
+    location.replace("/");
+    return;
+  }
+  const reason = response ? await response.text() : "";
+  if (reason === "bad nickname") window.speculaNicknameHint(input);
+  error.textContent = T("Cannot create the account: %(error)s").replace("%(error)s", () => T(reason));
+  error.hidden = false;
+});
+</script>
+<script type="module">
+const glue = "/pkg/specula_web.js?v=GLUE";
+const wasm = "/pkg/specula_web_bg.wasm?v=WASM";
+const { default: init, lobby_main } = await import(glue);
+await init({ module_or_path: wasm });
+lobby_main();
+</script>
+<script src="/feedback.js?v=FEEDBACK" defer></script>
+<script src="/cookie-notice.js" defer></script>
+</body>
+</html>

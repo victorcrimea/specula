@@ -271,5 +271,21 @@
   "%(loaded)s / %(players)s players loaded; the game starts in %(seconds)s s at the latest": "Φόρτωσαν %(loaded)s / %(players)s παίκτες· το παιχνίδι ξεκινά το αργότερο σε %(seconds)s δ",
   "Waiting for the players to load": "Αναμονή για τη φόρτωση των παικτών",
   "%(name)s (%(percent)s loaded)": "%(name)s (φορτώθηκε %(percent)s)",
-  "Still loading: %(names)s": "Φορτώνουν ακόμα: %(names)s"
+  "Still loading: %(names)s": "Φορτώνουν ακόμα: %(names)s",
+  "this nickname is registered; sign in or pick another": "αυτό το ψευδώνυμο είναι καταχωρισμένο· συνδεθείτε ή επιλέξτε άλλο",
+  "this nickname is taken": "αυτό το ψευδώνυμο είναι πιασμένο",
+  "the sign-in expired; sign in again": "η σύνδεση έληξε· συνδεθείτε ξανά",
+  "not signed in": "δεν έχετε συνδεθεί",
+  "the account store failed": "η αποθήκη λογαριασμών απέτυχε",
+  "Sign in with Discord": "Σύνδεση με Discord",
+  "Signed in as %(nickname)s": "Συνδεδεμένος ως %(nickname)s",
+  "Sign out": "Αποσύνδεση",
+  "Delete account": "Διαγραφή λογαριασμού",
+  "Delete your account? Its nickname becomes free for anyone to take.": "Διαγραφή του λογαριασμού σας; Το ψευδώνυμό του θα είναι ελεύθερο για οποιονδήποτε.",
+  "Sign-in failed. Try again.": "Η σύνδεση απέτυχε. Δοκιμάστε ξανά.",
+  "Choose your nickname": "Επιλέξτε το ψευδώνυμό σας",
+  "This name is yours alone: nobody else can play under it here. It cannot be changed later.": "Αυτό το όνομα είναι μόνο δικό σας: κανείς άλλος δεν μπορεί να παίξει με αυτό εδώ. Δεν μπορεί να αλλάξει αργότερα.",
+  "Create account": "Δημιουργία λογαριασμού",
+  "Cancel": "Άκυρο",
+  "Cannot create the account: %(error)s": "Δεν είναι δυνατή η δημιουργία του λογαριασμού: %(error)s"
 }

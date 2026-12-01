@@ -1,3 +1,4 @@
+mod accounts;
 mod actors;
 mod catalog;
 mod chat;
@@ -72,6 +73,8 @@ use specula_assets::command::SELECTION_USE_TAG;
 use specula_assets::command::TAKEN_OVER;
 use specula_assets::command::Tokened;
 
+use crate::accounts::Accounts;
+use crate::accounts::Player;
 use crate::classify::Classifier;
 use crate::config::Config;
 use crate::delta::DeltaMeter;
@@ -106,7 +109,8 @@ const USAGE: &str = "usage: specula-server [SOCKET] [--observe HOST:PORT | [--sl
                      [--delay SECONDS] [--history DIR] [--history-limit SIZE] [--usage DIR] \
                      [--engine-dir DIR] [--stats-key KEY] [--wall-limit MINUTES] \
                      [--game-limit MINUTES] [--allow-ai-only] [--demo] \
-                     [--compress-workers N]";
+                     [--compress-workers N] [--accounts FILE] \
+                     [--discord-client-id ID --public-url URL]";
 /// Relative to the working directory, so the server runs from the repo root.
 pub const WEB_ROOT: &str = "specula-web";
 
@@ -122,6 +126,7 @@ async fn main() {
         usage_dir,
         stats_key,
         compress_workers,
+        accounts,
     } = match parse_args() {
         Ok(args) => args,
         Err(error) => {
@@ -167,6 +172,21 @@ async fn main() {
             std::process::exit(1);
         }
     };
+
+    let accounts = match accounts {
+        None => Accounts::off(),
+        Some(settings) => {
+            let db = settings.db.clone();
+            match Accounts::open(settings) {
+                Ok(accounts) => accounts,
+                Err(error) => {
+                    eprintln!("cannot open the accounts in {}: {error}", db.display());
+                    std::process::exit(1);
+                }
+            }
+        }
+    };
+    println!("{}", accounts.summary());
 
     if let Err(error) = std::fs::create_dir_all(&config.engine_dir) {
         eprintln!(
@@ -260,6 +280,7 @@ async fn main() {
         .manage(Arc::clone(&registry))
         .manage(usage)
         .manage(config)
+        .manage(Arc::new(accounts))
         .manage(web::Pkg::default())
         .manage(web::AssetsSize::default())
         .manage(web::AtlasVersions::default())
@@ -311,7 +332,14 @@ async fn main() {
                 web::icon_atlas,
                 web::feedback_script,
                 web::gui_file,
-                web::lang_file
+                web::lang_file,
+                accounts::discord_start,
+                accounts::discord_callback,
+                accounts::signup_page,
+                accounts::me,
+                accounts::signup,
+                accounts::signout,
+                accounts::delete
             ],
         )
         .mount("/", FileServer::from(WEB_ROOT))
@@ -377,12 +405,13 @@ fn viewer(
     registry: &State<Arc<Registry>>,
     usage: &State<Arc<Usage>>,
     cookies: &CookieJar<'_>,
+    player: Player,
 ) -> Option<Channel<'static>> {
     let hub = registry.resolve(id)?.hub?;
     if registry.hidden(id) {
         return Some(close_with(socket, OBSERVERS_HIDDEN, "hidden"));
     }
-    let visitor = usage::visitor(cookies);
+    let visitor = player.id.clone();
     let Ok(slot) = registry.observer_slot(id, visitor.as_deref()) else {
         return Some(close_with(socket, OBSERVERS_FULL, "full"));
     };
@@ -477,12 +506,8 @@ async fn match_map_page(
 
 /// What the page reads about the visitor's seat in the match.
 #[rocket::get("/g/<id>/play/status")]
-fn play_status(
-    id: MatchId,
-    registry: &State<Arc<Registry>>,
-    cookies: &CookieJar<'_>,
-) -> Option<Json> {
-    let visitor = usage::visitor(cookies);
+fn play_status(id: MatchId, registry: &State<Arc<Registry>>, player: Player) -> Option<Json> {
+    let visitor = player.id.clone();
     let status = match registry.hosted(id) {
         // A demo has no host to wait for, so its page must not warn that
         // the match ends when the host leaves.
@@ -613,14 +638,14 @@ async fn match_timeline(
     since: Option<u64>,
     brotli: web::AcceptsBrotli,
     registry: &State<Arc<Registry>>,
-    cookies: &CookieJar<'_>,
+    player: Player,
 ) -> Option<Timeline> {
     let source = registry.observable(id)?;
     // An active player's page never asks, and the lines include what
     // observers say that the players must not read while the game runs.
     if let Some(found) = registry.hosted(id)
         && found.state() != registry::MatchState::Ended
-        && chat::viewer(&found, usage::visitor(cookies).as_deref()).active
+        && chat::viewer(&found, player.id.as_deref()).active
     {
         return None;
     }
@@ -723,11 +748,14 @@ fn lobby(
 /// The setup form's state: whether the server is full and which game, if
 /// any, is the visitor's.
 #[rocket::get("/new")]
-fn new_status(registry: &State<Arc<Registry>>, cookies: &CookieJar<'_>) -> Option<Json> {
+fn new_status(registry: &State<Arc<Registry>>, player: Player) -> Option<Json> {
     if registry.broadcast().is_some() {
         return None;
     }
-    let own = usage::visitor(cookies).and_then(|visitor| registry.own_hosted(&visitor));
+    let own = player
+        .id
+        .clone()
+        .and_then(|visitor| registry.own_hosted(&visitor));
     Some(Json(
         play::form_json(
             own.is_some() || !registry.slot_free(),
@@ -746,18 +774,20 @@ fn play_new(
     form: rocket::form::Form<HashMap<String, String>>,
     registry: &State<Arc<Registry>>,
     usage: &State<Arc<Usage>>,
+    accounts: &State<Arc<Accounts>>,
     cookies: &CookieJar<'_>,
+    player: Player,
 ) -> Result<String, rocket::response::status::BadRequest<&'static str>> {
     let refuse = rocket::response::status::BadRequest;
     if registry.broadcast().is_some() {
         return Err(refuse("not in play mode"));
     }
     // The page set the cookie when it loaded.
-    let visitor = usage::visitor(cookies).ok_or(refuse("no visitor cookie"))?;
-    let nickname = form
+    let visitor = player.id.clone().ok_or(refuse("no visitor cookie"))?;
+    let typed = form
         .get("nickname")
-        .and_then(|name| nickname::Nickname::parse(name))
-        .ok_or(refuse("bad nickname"))?;
+        .and_then(|name| nickname::Nickname::parse(name));
+    let nickname = accounts.nickname_for(&player, typed).map_err(refuse)?;
     // A stale batch is the browser's, so it only means defaults, never a
     // refusal.
     let batch = form
@@ -767,8 +797,11 @@ fn play_new(
     registry
         .open_setup(&visitor, nickname, None, batch.as_ref())
         .map(|id| {
+            // The log keeps to the browser's id, which the consent is for.
             usage.setup(
-                usage::consented(cookies).then_some(visitor.as_str()),
+                usage::visitor(cookies)
+                    .filter(|_| usage::consented(cookies))
+                    .as_deref(),
                 &id.to_string(),
             );
             id.to_string()
@@ -787,10 +820,10 @@ fn play_action(
     z: Option<f32>,
     tab: Option<&str>,
     registry: &State<Arc<Registry>>,
-    cookies: &CookieJar<'_>,
+    player: Player,
 ) -> Result<String, rocket::response::status::BadRequest<&'static str>> {
     let refuse = rocket::response::status::BadRequest;
-    let visitor = usage::visitor(cookies).ok_or(refuse("no visitor cookie"))?;
+    let visitor = player.id.clone().ok_or(refuse("no visitor cookie"))?;
     // Also once the match is dropped, from the end screen left open.
     if action == "rematch" {
         return registry
@@ -830,10 +863,10 @@ fn observer_flare(
     x: f32,
     z: f32,
     registry: &State<Arc<Registry>>,
-    cookies: &CookieJar<'_>,
+    player: Player,
 ) -> Result<(), rocket::response::status::BadRequest<&'static str>> {
     let refuse = rocket::response::status::BadRequest;
-    let visitor = usage::visitor(cookies).ok_or(refuse("no visitor cookie"))?;
+    let visitor = player.id.clone().ok_or(refuse("no visitor cookie"))?;
     let hub = registry
         .observable(id)
         .and_then(|found| found.hub)
@@ -861,10 +894,10 @@ fn play_kick(
     ban: Option<bool>,
     tab: Option<&str>,
     registry: &State<Arc<Registry>>,
-    cookies: &CookieJar<'_>,
+    caller: Player,
 ) -> Result<String, rocket::response::status::BadRequest<&'static str>> {
     let refuse = rocket::response::status::BadRequest;
-    let visitor = usage::visitor(cookies).ok_or(refuse("no visitor cookie"))?;
+    let visitor = caller.id.clone().ok_or(refuse("no visitor cookie"))?;
     let found = registry.hosted(id).ok_or(refuse("not in play mode"))?;
     if !found.play.holds(&visitor, tab) {
         return Err(refuse(TAKEN_OVER_REASON));
@@ -883,10 +916,10 @@ fn play_ban_member(
     member: usize,
     tab: Option<&str>,
     registry: &State<Arc<Registry>>,
-    cookies: &CookieJar<'_>,
+    player: Player,
 ) -> Result<String, rocket::response::status::BadRequest<&'static str>> {
     let refuse = rocket::response::status::BadRequest;
-    let visitor = usage::visitor(cookies).ok_or(refuse("no visitor cookie"))?;
+    let visitor = player.id.clone().ok_or(refuse("no visitor cookie"))?;
     let found = registry.hosted(id).ok_or(refuse("not in play mode"))?;
     if !found.play.holds(&visitor, tab) {
         return Err(refuse(TAKEN_OVER_REASON));
@@ -944,7 +977,9 @@ fn setup_socket(
     socket: WebSocket,
     registry: &State<Arc<Registry>>,
     usage: &State<Arc<Usage>>,
+    accounts: &State<Arc<Accounts>>,
     cookies: &CookieJar<'_>,
+    player: Player,
 ) -> Option<Channel<'static>> {
     if let Some(reason) = registry.closed_reason(id) {
         return Some(done_channel(socket, setup::closed_json(reason)));
@@ -957,14 +992,16 @@ fn setup_socket(
         registry.resolve(id)?;
         return Some(done_channel(socket, r#"{"type":"launched"}"#.to_string()));
     };
-    let cookie = usage::visitor(cookies)?;
+    let cookie = player.id.clone()?;
     if found.seats.is_banned(&cookie) {
         return Some(done_channel(socket, setup::kicked_json(true)));
     }
     let kicks = found.seats.kicks_of(&cookie);
     let registry = Arc::clone(registry);
     let usage = Arc::clone(usage.inner());
-    let tracked = usage::consented(cookies);
+    let accounts = Arc::clone(accounts.inner());
+    // The log keeps to the browser's id, which the consent is for.
+    let logged = usage::visitor(cookies).filter(|_| usage::consented(cookies));
     found.room.open_socket();
     let mut guard = SetupGuard {
         found: Arc::clone(&found),
@@ -1013,8 +1050,21 @@ fn setup_socket(
                             let rocket_ws::Message::Text(text) = message? else {
                                 continue;
                             };
-                            let Some(request) = setup::parse(&text) else {
-                                continue;
+                            let request = match setup::parse(&text) {
+                                Some(setup::Request::Join(typed)) => {
+                                    match accounts.nickname_for(&player, Some(typed)) {
+                                        Ok(name) => setup::Request::Join(name),
+                                        Err(reason) => {
+                                            let refused = serde_json::json!({ "type": "refused", "text": reason });
+                                            stream
+                                                .send(rocket_ws::Message::text(refused.to_string()))
+                                                .await?;
+                                            continue;
+                                        }
+                                    }
+                                }
+                                Some(request) => request,
+                                None => continue,
                             };
                             let joined = matches!(request, setup::Request::Join(_));
                             let launch = matches!(request, setup::Request::Launch);
@@ -1022,11 +1072,11 @@ fn setup_socket(
                             if joined {
                                 guard.member();
                                 if result.is_ok() {
-                                    usage.join(tracked.then_some(cookie.as_str()), &id.to_string());
+                                    usage.join(logged.as_deref(), &id.to_string());
                                 }
                             }
                             if launch && result.is_ok() {
-                                usage.start(tracked.then_some(cookie.as_str()), &id.to_string());
+                                usage.start(logged.as_deref(), &id.to_string());
                             }
                             if let (true, Err(reason)) = (launch, result) {
                                 let error = serde_json::json!({ "type": "error", "text": reason });
@@ -1058,7 +1108,8 @@ fn chat_socket(
     id: MatchId,
     socket: WebSocket,
     registry: &State<Arc<Registry>>,
-    cookies: &CookieJar<'_>,
+    accounts: &State<Arc<Accounts>>,
+    player: Player,
 ) -> Option<Channel<'static>> {
     let Some(found) = registry.hosted(id) else {
         // Dropped once ended, or a broadcast that has no chat: nothing more
@@ -1068,7 +1119,8 @@ fn chat_socket(
         }
         return None;
     };
-    let cookie = usage::visitor(cookies);
+    let cookie = player.id.clone();
+    let accounts = Arc::clone(accounts.inner());
     // Observers of a hidden match have no chat either; a defeated player
     // still holds a seat, so theirs goes on.
     if found.hidden()
@@ -1153,6 +1205,27 @@ fn chat_socket(
                         let Some(request) = chat::parse(&text) else {
                             continue;
                         };
+                        // A signed-in member's name is the account's, whatever
+                        // this browser had stored.
+                        let request = match request {
+                            chat::Request::Join(typed) => accounts
+                                .nickname_for(&player, Some(typed))
+                                .map(chat::Request::Join),
+                            chat::Request::BadNickname if player.account.is_some() => accounts
+                                .nickname_for(&player, None)
+                                .map(chat::Request::Join),
+                            other => Ok(other),
+                        };
+                        let request = match request {
+                            Ok(request) => request,
+                            Err(reason) => {
+                                let refused = serde_json::json!({ "type": "error", "text": reason });
+                                stream
+                                    .send(rocket_ws::Message::text(refused.to_string()))
+                                    .await?;
+                                continue;
+                            }
+                        };
                         if let Some(reply) = chat::answer(&found, cookie.as_deref(), request) {
                             stream.send(rocket_ws::Message::text(reply)).await?;
                         }
@@ -1174,8 +1247,8 @@ fn chat_socket(
 
 /// The stream of the visitor's seat: undelayed, and only what its player
 /// sees. A visitor without a seat gets none.
-fn seat_view(found: &registry::Match, cookies: &CookieJar<'_>) -> Option<View> {
-    let seat = found.play.seat(usage::visitor(cookies).as_deref())?;
+fn seat_view(found: &registry::Match, player: &Player) -> Option<View> {
+    let seat = found.play.seat(player.id.as_deref())?;
     Some(View::Seat(u32::from(seat)))
 }
 
@@ -1183,12 +1256,12 @@ fn seat_view(found: &registry::Match, cookies: &CookieJar<'_>) -> Option<View> {
 /// (D64); a page without a tab id gets none.
 fn seat_stream(
     found: &registry::Match,
-    cookies: &CookieJar<'_>,
+    player: &Player,
     tab: Option<&str>,
     kind: lease::Kind,
 ) -> Option<(View, Lease)> {
-    let view = seat_view(found, cookies)?;
-    let visitor = usage::visitor(cookies)?;
+    let view = seat_view(found, player)?;
+    let visitor = player.id.clone()?;
     let lease = found.play.claim_lease(&visitor, tab, kind)?;
     Some((view, lease))
 }
@@ -1199,10 +1272,10 @@ fn play_viewer(
     tab: Option<&str>,
     socket: WebSocket,
     registry: &State<Arc<Registry>>,
-    cookies: &CookieJar<'_>,
+    player: Player,
 ) -> Option<Channel<'static>> {
     let found = registry.hosted(id)?;
-    let (view, lease) = seat_stream(&found, cookies, tab, lease::Kind::View)?;
+    let (view, lease) = seat_stream(&found, &player, tab, lease::Kind::View)?;
     let hub = Arc::clone(&found.hub);
     Some(relay_leased(socket, lease, move || hub.subscribe(view)))
 }
@@ -1213,10 +1286,10 @@ fn play_detail_viewer(
     tab: Option<&str>,
     socket: WebSocket,
     registry: &State<Arc<Registry>>,
-    cookies: &CookieJar<'_>,
+    player: Player,
 ) -> Option<Channel<'static>> {
     let found = registry.hosted(id)?;
-    let (view, lease) = seat_stream(&found, cookies, tab, lease::Kind::Detail)?;
+    let (view, lease) = seat_stream(&found, &player, tab, lease::Kind::Detail)?;
     let hub = Arc::clone(&found.hub);
     Some(relay_leased(socket, lease, move || {
         hub.subscribe_detail(view)
@@ -1229,10 +1302,10 @@ fn play_segment_file(
     mid: &str,
     index: usize,
     registry: &State<Arc<Registry>>,
-    cookies: &CookieJar<'_>,
+    player: Player,
 ) -> Option<SegmentBytes> {
     let found = registry.hosted(id)?;
-    let view = seat_view(&found, cookies)?;
+    let view = seat_view(&found, &player)?;
     segment_bytes(
         found
             .hub
@@ -1247,10 +1320,10 @@ fn play_detail_segment_file(
     mid: &str,
     index: usize,
     registry: &State<Arc<Registry>>,
-    cookies: &CookieJar<'_>,
+    player: Player,
 ) -> Option<SegmentBytes> {
     let found = registry.hosted(id)?;
-    let view = seat_view(&found, cookies)?;
+    let view = seat_view(&found, &player)?;
     segment_bytes(
         found
             .hub
@@ -1266,10 +1339,10 @@ fn play_terrain(
     id: MatchId,
     _tid: &str,
     registry: &State<Arc<Registry>>,
-    cookies: &CookieJar<'_>,
+    player: Player,
 ) -> Option<SegmentBytes> {
     let found = registry.hosted(id)?;
-    let View::Seat(player) = seat_view(&found, cookies)? else {
+    let View::Seat(player) = seat_view(&found, &player)? else {
         return None;
     };
     Some(SegmentBytes(
@@ -1284,10 +1357,10 @@ fn play_data(
     id: MatchId,
     hash: &str,
     registry: &State<Arc<Registry>>,
-    cookies: &CookieJar<'_>,
+    player: Player,
 ) -> Option<Json> {
     let found = registry.hosted(id)?;
-    let view = seat_view(&found, cookies)?;
+    let view = seat_view(&found, &player)?;
     let json = found.hub.data(u64::from_str_radix(hash, 16).ok()?, view)?;
     Some(Json(
         String::from_utf8(json.to_vec()).ok()?,
@@ -1309,13 +1382,15 @@ fn play_command(
     registry: &State<Arc<Registry>>,
     usage: &State<Arc<Usage>>,
     cookies: &CookieJar<'_>,
+    player: Player,
 ) -> Option<Channel<'static>> {
     let found = registry.hosted(id)?;
     let play = Arc::clone(&found.play);
     let hub = Arc::clone(&found.hub);
     let usage = Arc::clone(usage.inner());
-    let tracked = usage::consented(cookies);
-    let visitor = usage::visitor(cookies);
+    // The log keeps to the browser's id, which the consent is for.
+    let logged = usage::visitor(cookies).filter(|_| usage::consented(cookies));
+    let visitor = player.id.clone();
     let tab = tab.map(str::to_string);
     Some(socket.channel(move |mut stream| {
         Box::pin(async move {
@@ -1331,9 +1406,8 @@ fn play_command(
                 .and(visitor.as_deref())
                 .map(|cookie| play.present(cookie));
             let _seat = bound
-                .and(visitor.as_deref())
-                .filter(|_| tracked)
-                .and_then(|cookie| usage.seat(Some(cookie), &id.to_string(), Arc::clone(&play)));
+                .and(logged.as_deref())
+                .and_then(|logged| usage.seat(Some(logged), &id.to_string(), Arc::clone(&play)));
             // The token's list as the feed's ids, for this socket only, since
             // the page numbers its tokens per connection.
             let mut kept: Option<(u32, Vec<u32>)> = None;
@@ -1733,12 +1807,10 @@ fn play_summary(
     turn: Option<u32>,
     accepts: web::AcceptsBrotli,
     registry: &State<Arc<Registry>>,
-    cookies: &CookieJar<'_>,
+    player: Player,
 ) -> Option<web::Encoded<SharedBytes>> {
     let summary = match registry.hosted(id) {
-        Some(found) => found
-            .play
-            .summary(usage::visitor(cookies).as_deref(), turn)?,
+        Some(found) => found.play.summary(player.id.as_deref(), turn)?,
         // A dropped match has no seats left; what `/` serves of it is no
         // longer ahead of anyone.
         None => registry.resolve(id)?.own_summary(turn)?,
@@ -1850,13 +1922,16 @@ struct Args {
     stats_key: Option<String>,
     /// Threads recompressing finished matches; 0: none.
     compress_workers: usize,
+    /// None: no sign-in.
+    accounts: Option<accounts::Settings>,
 }
 
 /// `[SOCKET] [--observe HOST:PORT | [--slots N] [--port-base PORT]]
 /// [--max-observers N] [--admin-key KEY] [--delay SECONDS] [--history DIR]
 /// [--history-limit SIZE] [--usage DIR] [--engine-dir DIR] [--stats-key KEY]
-/// [--wall-limit MINUTES] [--game-limit MINUTES] [--compress-workers N]`, in
-/// any order.
+/// [--wall-limit MINUTES] [--game-limit MINUTES] [--compress-workers N]
+/// [--accounts FILE] [--discord-client-id ID --public-url URL]`, in any
+/// order.
 fn parse_args() -> Result<Args, String> {
     let mut socket = None;
     let mut observe = None;
@@ -1875,6 +1950,9 @@ fn parse_args() -> Result<Args, String> {
     let mut ai_only = false;
     let mut demo = false;
     let mut compress_workers = DEFAULT_COMPRESS_WORKERS;
+    let mut accounts_db = PathBuf::from(accounts::DEFAULT_DB);
+    let mut discord_client_id = None;
+    let mut public_url = None;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         if arg == "--delay" {
@@ -1913,6 +1991,14 @@ fn parse_args() -> Result<Args, String> {
                 .map_err(|_| format!("--compress-workers {n}: expected a number of threads"))?;
         } else if arg == "--engine-dir" {
             engine_dir = args.next().ok_or("--engine-dir needs DIR")?.into();
+        } else if arg == "--accounts" {
+            accounts_db = args.next().ok_or("--accounts needs FILE")?.into();
+        } else if arg == "--discord-client-id" {
+            let id = args.next().filter(|id| !id.is_empty());
+            discord_client_id = Some(id.ok_or("--discord-client-id needs ID")?);
+        } else if arg == "--public-url" {
+            let url = args.next().filter(|url| url.starts_with("http"));
+            public_url = Some(url.ok_or("--public-url needs a URL such as https://example.org")?);
         } else if arg == "--usage" {
             usage_dir = args.next().ok_or("--usage needs DIR")?.into();
         } else if arg == "--stats-key" {
@@ -1973,6 +2059,23 @@ fn parse_args() -> Result<Args, String> {
             "--slots {slots} from --port-base {port_base} runs past port 65535"
         ));
     }
+    let accounts = match discord_client_id {
+        None => None,
+        Some(client_id) => Some(accounts::Settings {
+            db: accounts_db,
+            client_id,
+            secret: std::env::var(accounts::SECRET_ENV)
+                .ok()
+                .filter(|secret| !secret.is_empty())
+                .ok_or_else(|| {
+                    format!(
+                        "--discord-client-id needs the app's secret in {}",
+                        accounts::SECRET_ENV
+                    )
+                })?,
+            public_url: public_url.ok_or("--discord-client-id needs --public-url")?,
+        }),
+    };
     let engine_dir = std::path::absolute(&engine_dir)
         .map_err(|error| format!("--engine-dir {}: {error}", engine_dir.display()))?;
     Ok(Args {
@@ -1995,6 +2098,7 @@ fn parse_args() -> Result<Args, String> {
         usage_dir,
         stats_key,
         compress_workers,
+        accounts,
     })
 }
 

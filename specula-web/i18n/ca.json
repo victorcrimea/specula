@@ -271,5 +271,21 @@
   "%(loaded)s / %(players)s players loaded; the game starts in %(seconds)s s at the latest": "%(loaded)s / %(players)s jugadors carregats; la partida comença com a molt tard d'aquí a %(seconds)s s",
   "Waiting for the players to load": "S'està esperant que carreguin els jugadors",
   "%(name)s (%(percent)s loaded)": "%(name)s (%(percent)s carregat)",
-  "Still loading: %(names)s": "Encara carregant: %(names)s"
+  "Still loading: %(names)s": "Encara carregant: %(names)s",
+  "this nickname is registered; sign in or pick another": "aquest sobrenom està registrat; inicia la sessió o tria'n un altre",
+  "this nickname is taken": "aquest sobrenom ja està agafat",
+  "the sign-in expired; sign in again": "l'inici de sessió ha caducat; torna a iniciar la sessió",
+  "not signed in": "no has iniciat la sessió",
+  "the account store failed": "el magatzem de comptes ha fallat",
+  "Sign in with Discord": "Inicia la sessió amb Discord",
+  "Signed in as %(nickname)s": "Sessió iniciada com a %(nickname)s",
+  "Sign out": "Tanca la sessió",
+  "Delete account": "Elimina el compte",
+  "Delete your account? Its nickname becomes free for anyone to take.": "Vols eliminar el compte? El sobrenom quedarà lliure perquè el pugui agafar qualsevol.",
+  "Sign-in failed. Try again.": "No s'ha pogut iniciar la sessió. Torna-ho a provar.",
+  "Choose your nickname": "Tria el teu sobrenom",
+  "This name is yours alone: nobody else can play under it here. It cannot be changed later.": "Aquest nom és només teu: ningú més no hi pot jugar aquí. No es podrà canviar més endavant.",
+  "Create account": "Crea el compte",
+  "Cancel": "Cancel·la",
+  "Cannot create the account: %(error)s": "No s'ha pogut crear el compte: %(error)s"
 }

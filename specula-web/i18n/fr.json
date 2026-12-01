@@ -271,5 +271,21 @@
   "%(loaded)s / %(players)s players loaded; the game starts in %(seconds)s s at the latest": "%(loaded)s / %(players)s joueurs chargés ; la partie commence au plus tard dans %(seconds)s s",
   "Waiting for the players to load": "En attente du chargement des joueurs",
   "%(name)s (%(percent)s loaded)": "%(name)s (%(percent)s chargé)",
-  "Still loading: %(names)s": "Chargement en cours : %(names)s"
+  "Still loading: %(names)s": "Chargement en cours : %(names)s",
+  "this nickname is registered; sign in or pick another": "ce pseudo est enregistré ; connectez-vous ou choisissez-en un autre",
+  "this nickname is taken": "ce pseudo est déjà pris",
+  "the sign-in expired; sign in again": "la connexion a expiré ; reconnectez-vous",
+  "not signed in": "non connecté",
+  "the account store failed": "le stockage des comptes a échoué",
+  "Sign in with Discord": "Se connecter avec Discord",
+  "Signed in as %(nickname)s": "Connecté en tant que %(nickname)s",
+  "Sign out": "Se déconnecter",
+  "Delete account": "Supprimer le compte",
+  "Delete your account? Its nickname becomes free for anyone to take.": "Supprimer votre compte ? Son pseudo deviendra libre pour tout le monde.",
+  "Sign-in failed. Try again.": "La connexion a échoué. Réessayez.",
+  "Choose your nickname": "Choisissez votre pseudo",
+  "This name is yours alone: nobody else can play under it here. It cannot be changed later.": "Ce nom n'est qu'à vous : personne d'autre ne peut jouer sous ce nom ici. Il ne pourra pas être changé plus tard.",
+  "Create account": "Créer le compte",
+  "Cancel": "Annuler",
+  "Cannot create the account: %(error)s": "Impossible de créer le compte : %(error)s"
 }
