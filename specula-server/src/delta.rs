@@ -24,7 +24,6 @@ use crate::wire::quantize_position;
 const WINDOW_TURNS: u32 = 25;
 /// As the viewer stream's: 150 turns of 200 ms, a keyframe every 30 s.
 const SEGMENT_TURNS: u32 = 150;
-const BROTLI_QUALITY: u32 = 5;
 const BROTLI_WINDOW_BITS: u32 = 22;
 const TURN_LENGTH_SECS: f64 = 0.2;
 
@@ -186,7 +185,12 @@ impl DeltaMeter {
 }
 
 fn new_encoder() -> brotli::CompressorWriter<Vec<u8>> {
-    brotli::CompressorWriter::new(Vec::new(), 4096, BROTLI_QUALITY, BROTLI_WINDOW_BITS)
+    brotli::CompressorWriter::new(
+        Vec::new(),
+        4096,
+        crate::config::tuning().live.brotli_quality,
+        BROTLI_WINDOW_BITS,
+    )
 }
 
 fn changed_mask(position: bool, angle: bool, owner: bool, template: bool) -> u8 {

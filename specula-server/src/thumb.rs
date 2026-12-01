@@ -6,8 +6,6 @@ use crate::feed::Terrain;
 use crate::terrain;
 use crate::view::Thumb;
 
-const SIZE: usize = 256;
-const QUALITY: f32 = 75.0;
 /// The same colours as the client's minimap terrain picture.
 const SHALLOW_WATER: [f32; 3] = [112.0, 152.0, 192.0];
 const DEEP_WATER: [f32; 3] = [80.0, 120.0, 160.0];
@@ -33,6 +31,8 @@ pub fn render(thumb: &Thumb, terrain: &Terrain) -> Option<Vec<u8>> {
     if terrain.heights.len() < vertices * vertices {
         return None;
     }
+    let thumbs = &crate::config::tuning().thumbnails;
+    let size = thumbs.size;
     let palette: Vec<u32> = terrain
         .textures
         .iter()
@@ -44,13 +44,13 @@ pub fn render(thumb: &Thumb, terrain: &Terrain) -> Option<Vec<u8>> {
     let water = terrain.water_level as f32 / FIXED_ONE;
     let length = (LIGHT[0] * LIGHT[0] + LIGHT[1] * LIGHT[1] + LIGHT[2] * LIGHT[2]).sqrt();
 
-    let mut rgb = vec![0u8; SIZE * SIZE * 3];
-    for py in 0..SIZE {
+    let mut rgb = vec![0u8; size * size * 3];
+    for py in 0..size {
         // The map's +z is up on the minimap.
-        let v = 1.0 - (py as f32 + 0.5) / SIZE as f32;
+        let v = 1.0 - (py as f32 + 0.5) / size as f32;
         let j = ((v * tiles as f32) as usize).min(tiles - 1);
-        for px in 0..SIZE {
-            let u = (px as f32 + 0.5) / SIZE as f32;
+        for px in 0..size {
+            let u = (px as f32 + 0.5) / size as f32;
             let i = ((u * tiles as f32) as usize).min(tiles - 1);
             let average =
                 (height(i, j) + height(i + 1, j) + height(i, j + 1) + height(i + 1, j + 1)) / 4.0;
@@ -118,7 +118,7 @@ pub fn render(thumb: &Thumb, terrain: &Terrain) -> Option<Vec<u8>> {
                     mix(&mut color, tint, weight);
                 }
             }
-            let at = (py * SIZE + px) * 3;
+            let at = (py * size + px) * 3;
             for (channel, value) in color.iter().enumerate() {
                 rgb[at + channel] = value.clamp(0.0, 255.0) as u8;
             }
@@ -133,13 +133,13 @@ pub fn render(thumb: &Thumb, terrain: &Terrain) -> Option<Vec<u8>> {
             if !(0.0..1.0).contains(&u) || !(0.0..1.0).contains(&v) {
                 continue;
             }
-            let cx = (u * SIZE as f32) as i32;
-            let cy = ((1.0 - v) * SIZE as f32) as i32;
+            let cx = (u * size as f32) as i32;
+            let cy = ((1.0 - v) * size as f32) as i32;
             // A unit is 2x2 pixels and a structure 3x3, so both show at 256.
             let (before, after) = if dot.structure { (1, 1) } else { (0, 1) };
-            for y in (cy - before).max(0)..=(cy + after).min(SIZE as i32 - 1) {
-                for x in (cx - before).max(0)..=(cx + after).min(SIZE as i32 - 1) {
-                    let at = (y as usize * SIZE + x as usize) * 3;
+            for y in (cy - before).max(0)..=(cy + after).min(size as i32 - 1) {
+                for x in (cx - before).max(0)..=(cx + after).min(size as i32 - 1) {
+                    let at = (y as usize * size + x as usize) * 3;
                     rgb[at] = (dot.color >> 16) as u8;
                     rgb[at + 1] = (dot.color >> 8) as u8;
                     rgb[at + 2] = dot.color as u8;
@@ -148,7 +148,7 @@ pub fn render(thumb: &Thumb, terrain: &Terrain) -> Option<Vec<u8>> {
         }
     }
 
-    let encoded = webp::Encoder::from_rgb(&rgb, SIZE as u32, SIZE as u32).encode(QUALITY);
+    let encoded = webp::Encoder::from_rgb(&rgb, size as u32, size as u32).encode(thumbs.quality);
     Some(encoded.to_vec())
 }
 

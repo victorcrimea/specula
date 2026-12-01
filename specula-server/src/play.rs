@@ -93,12 +93,6 @@ const NULL_FORMATION: &str = "special/formations/null";
 /// `feed::Player::state`.
 const PLAYER_ACTIVE: u8 = 0;
 const PLAYER_DEFEATED: u8 = 1;
-/// D44: away this long with no pause budget left, a seat has left.
-const ABSENT_AFTER: Duration = Duration::from_secs(5 * 60);
-/// D45: the host may end the game freely before this much game time.
-const END_FREE: Duration = Duration::from_secs(60);
-/// D17: with no human seat connected for this long the match ends.
-const NOBODY_CONNECTED_END: Duration = Duration::from_secs(5 * 60);
 /// How long a time limit waits for the capture its summary request asks for
 /// before scoring the newest it already holds (M30).
 const LIMIT_SUMMARY_WAIT: Duration = Duration::from_secs(5);
@@ -110,8 +104,6 @@ const LIMIT_RESIGN_WAIT: Duration = Duration::from_secs(10);
 const LIMIT_RESIGN_SEEN: Duration = Duration::from_secs(1);
 /// The resign the engine takes as the seat's own (`Commands.js` `resign`).
 const RESIGN_JSON: &str = r#"{"type":"resign"}"#;
-/// How long the start hold waits at most for the players' pages.
-const START_HOLD: Duration = Duration::from_secs(60);
 /// The pauser the start hold holds the engine with: Gaia, which never
 /// pauses on its own, so no seat's budget pays for it and the viewers'
 /// stream carries it as any pause.
@@ -231,7 +223,7 @@ pub struct Play {
 }
 
 /// The game's first turns wait until every human seat's page has its first
-/// view loaded, at most `START_HOLD`, so that no player starts the match
+/// view loaded, at most `[match] start_hold_secs`, so that no player starts the match
 /// with a screen still filling in.
 #[derive(Default)]
 struct StartHold {
@@ -278,13 +270,13 @@ struct Facts {
     host: Option<u8>,
     /// Active in the engine.
     active: BTreeSet<u8>,
-    /// Not disconnected for `DISCONNECT_GRACE` or longer.
+    /// Not disconnected for `seats::disconnect_grace` or longer.
     connected: BTreeSet<u8>,
     /// No `play/command` socket open right now, however briefly.
     offline: BTreeSet<u8>,
     kicked: BTreeSet<u8>,
     banned: BTreeSet<u8>,
-    /// No pause time left and no `play/command` socket for `ABSENT_AFTER`.
+    /// No pause time left and no `play/command` socket for `[match] absent_after_secs`.
     absent: BTreeSet<u8>,
     game_time: Duration,
 }
@@ -322,7 +314,7 @@ impl Facts {
     /// Whether `seat` may end the game (D45).
     fn may_end(&self, seat: u8) -> bool {
         self.host == Some(seat)
-            && (self.game_time < END_FREE
+            && (self.game_time < crate::config::secs(crate::config::tuning().game.end_free_secs)
                 || self
                     .humans
                     .iter()
@@ -598,7 +590,7 @@ impl Play {
             .collect();
         let mut inputs: Vec<pause::Input> = self
             .seats
-            .presence(crate::seats::DISCONNECT_GRACE)
+            .presence(crate::seats::disconnect_grace())
             .into_iter()
             .map(|(player, connected)| pause::Input {
                 player,
@@ -734,7 +726,9 @@ impl Play {
                     None
                 }
                 None => {
-                    hold.deadline = Some(now + START_HOLD);
+                    hold.deadline = Some(
+                        now + crate::config::secs(crate::config::tuning().game.start_hold_secs),
+                    );
                     Some(true)
                 }
                 Some(deadline) if all || now >= deadline => {
@@ -775,9 +769,10 @@ impl Play {
             .as_ref()
             .filter(|hold| !hold.released)
             .map(|hold| {
-                let left = hold.deadline.map_or(START_HOLD, |deadline| {
-                    deadline.saturating_duration_since(Instant::now())
-                });
+                let left = hold.deadline.map_or(
+                    crate::config::secs(crate::config::tuning().game.start_hold_secs),
+                    |deadline| deadline.saturating_duration_since(Instant::now()),
+                );
                 let waiting: Vec<u8> = humans
                     .iter()
                     .copied()
@@ -1083,7 +1078,7 @@ impl Play {
         };
         let connected: BTreeSet<u8> = away
             .iter()
-            .filter(|(_, away)| away.is_none_or(|away| away < crate::seats::DISCONNECT_GRACE))
+            .filter(|(_, away)| away.is_none_or(|away| away < crate::seats::disconnect_grace()))
             .map(|(player, _)| *player)
             .collect();
         let offline: BTreeSet<u8> = away
@@ -1096,7 +1091,11 @@ impl Play {
             away.iter()
                 .filter(|(player, away)| {
                     !kicked.contains(player)
-                        && away.is_some_and(|away| away >= ABSENT_AFTER)
+                        && away.is_some_and(|away| {
+                            away >= crate::config::secs(
+                                crate::config::tuning().game.absent_after_secs,
+                            )
+                        })
                         && ledger
                             .budget(*player)
                             .is_some_and(|budget| budget.is_zero())
@@ -1208,7 +1207,8 @@ impl Play {
         let nobody_long = {
             let mut control = self.control.lock().unwrap();
             if nobody {
-                now.duration_since(*control.nobody_since.get_or_insert(now)) >= NOBODY_CONNECTED_END
+                now.duration_since(*control.nobody_since.get_or_insert(now))
+                    >= crate::config::secs(crate::config::tuning().game.nobody_connected_end_secs)
             } else {
                 control.nobody_since = None;
                 false

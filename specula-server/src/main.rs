@@ -39,6 +39,7 @@ use std::io::ErrorKind;
 use std::os::unix::fs::FileTypeExt;
 use std::os::unix::net::UnixListener;
 use std::os::unix::net::UnixStream;
+use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
@@ -77,6 +78,7 @@ use crate::accounts::Accounts;
 use crate::accounts::Player;
 use crate::classify::Classifier;
 use crate::config::Config;
+use crate::config::FileConfig;
 use crate::delta::DeltaMeter;
 use crate::feed::Record;
 use crate::history::History;
@@ -91,31 +93,37 @@ use crate::view::Message;
 use crate::view::SummaryBody;
 use crate::view::View;
 
-const DEFAULT_SOCKET: &str = "/tmp/specula-feed.sock";
-/// As AoE2 DE's ranked spectating: long enough that a player cannot scout
-/// the opponent through the broadcast.
-const DEFAULT_DELAY_SECS: u64 = 120;
-/// Relative to the working directory, as `WEB_ROOT`.
-const DEFAULT_HISTORY_DIR: &str = "history";
-/// About 70 one-hour 1v1s or 20 large 4v4s.
-const DEFAULT_HISTORY_LIMIT: u64 = 1 << 30;
-/// Brotli 11 takes minutes per long match; two keep up with the slots
-/// without starving the engines.
-const DEFAULT_COMPRESS_WORKERS: usize = 2;
-/// Relative to the working directory, as `WEB_ROOT`.
-const DEFAULT_USAGE_DIR: &str = "usage";
-const USAGE: &str = "usage: specula-server [SOCKET] [--observe HOST:PORT | [--slots N] \
+const USAGE: &str = "usage: specula-server [SOCKET] [--config FILE] \
+                     [--observe HOST:PORT | [--slots N] \
                      [--port-base PORT]] [--max-observers N] [--admin-key KEY] \
                      [--delay SECONDS] [--history DIR] [--history-limit SIZE] [--usage DIR] \
                      [--engine-dir DIR] [--stats-key KEY] [--wall-limit MINUTES] \
                      [--game-limit MINUTES] [--allow-ai-only] [--demo] \
                      [--compress-workers N] [--accounts FILE] \
-                     [--discord-client-id ID --public-url URL]";
-/// Relative to the working directory, so the server runs from the repo root.
-pub const WEB_ROOT: &str = "specula-web";
+                     [--discord-client-id ID --public-url URL]\n       \
+                     specula-server --write-example-config PATH";
 
 #[rocket::main]
 async fn main() {
+    let launch = match parse_args() {
+        Ok(launch) => launch,
+        Err(error) => {
+            eprintln!("{error}");
+            eprintln!("{USAGE}");
+            std::process::exit(2);
+        }
+    };
+    let args = match launch {
+        Launch::Run(args) => *args,
+        Launch::WriteExample(path) => {
+            if let Err(error) = FileConfig::write_example(&path) {
+                eprintln!("{error}");
+                std::process::exit(1);
+            }
+            println!("wrote the example config to {}", path.display());
+            return;
+        }
+    };
     let Args {
         socket: path,
         observe,
@@ -127,14 +135,7 @@ async fn main() {
         stats_key,
         compress_workers,
         accounts,
-    } = match parse_args() {
-        Ok(args) => args,
-        Err(error) => {
-            eprintln!("{error}");
-            eprintln!("{USAGE}");
-            std::process::exit(2);
-        }
-    };
+    } = args;
     println!("viewers see the game {} s late", delay.as_secs());
     println!("{}", config.summary());
     let config = Arc::new(config);
@@ -276,6 +277,19 @@ async fn main() {
             ..ShutdownConfig::default()
         },
     ));
+    // Unset keeps Rocket's own sources (ROCKET_* env, Rocket.toml), which
+    // deployments already set the port with.
+    let server = &config::tuning().server;
+    let figment = if server.address.is_empty() {
+        figment
+    } else {
+        figment.merge(("address", server.address.as_str()))
+    };
+    let figment = if server.port == 0 {
+        figment
+    } else {
+        figment.merge(("port", server.port))
+    };
     let ignited = rocket::custom(figment)
         .manage(Arc::clone(&registry))
         .manage(usage)
@@ -342,7 +356,7 @@ async fn main() {
                 accounts::delete
             ],
         )
-        .mount("/", FileServer::from(WEB_ROOT))
+        .mount("/", FileServer::from(config::web_root()))
         .attach(AdHoc::on_response("Cache-Control", |_, response| {
             Box::pin(async move {
                 // What is not named by its content (pages, the worker, the
@@ -1843,7 +1857,8 @@ async fn feedback(
         // The header's length prefix and the most the header and the
         // screenshot may take, rounded up.
         .open(rocket::data::ToByteUnit::bytes(
-            (4 + usage::FEEDBACK_HEADER_MAX + usage::SHOT_MAX_BYTES) as u64,
+            (4 + usage::FEEDBACK_HEADER_MAX + crate::config::tuning().feedback.shot_max_bytes)
+                as u64,
         ))
         .into_bytes()
         .await
@@ -1926,41 +1941,64 @@ struct Args {
     accounts: Option<accounts::Settings>,
 }
 
-/// `[SOCKET] [--observe HOST:PORT | [--slots N] [--port-base PORT]]
-/// [--max-observers N] [--admin-key KEY] [--delay SECONDS] [--history DIR]
-/// [--history-limit SIZE] [--usage DIR] [--engine-dir DIR] [--stats-key KEY]
-/// [--wall-limit MINUTES] [--game-limit MINUTES] [--compress-workers N]
-/// [--accounts FILE] [--discord-client-id ID --public-url URL]`, in any
-/// order.
-fn parse_args() -> Result<Args, String> {
-    let mut socket = None;
-    let mut observe = None;
-    let mut slots: Option<u16> = None;
-    let mut port_base: Option<u16> = None;
-    let mut max_observers = config::DEFAULT_MAX_OBSERVERS;
-    let mut admin_key = None;
-    let mut delay = Duration::from_secs(DEFAULT_DELAY_SECS);
-    let mut history_dir = PathBuf::from(DEFAULT_HISTORY_DIR);
-    let mut history_limit = DEFAULT_HISTORY_LIMIT;
-    let mut usage_dir = PathBuf::from(DEFAULT_USAGE_DIR);
-    let mut engine_dir = PathBuf::from(config::DEFAULT_ENGINE_DIR);
-    let mut stats_key = None;
-    let mut wall_limit = config::DEFAULT_LIMIT_MINUTES;
-    let mut game_limit = config::DEFAULT_LIMIT_MINUTES;
-    let mut ai_only = false;
-    let mut demo = false;
-    let mut compress_workers = DEFAULT_COMPRESS_WORKERS;
-    let mut accounts_db = PathBuf::from(accounts::DEFAULT_DB);
-    let mut discord_client_id = None;
-    let mut public_url = None;
+enum Launch {
+    Run(Box<Args>),
+    WriteExample(PathBuf),
+}
+
+/// What the command line gave; each set field replaces the file's value.
+#[derive(Default)]
+struct Flags {
+    config: Option<PathBuf>,
+    write_example: Option<PathBuf>,
+    socket: Option<String>,
+    observe: Option<String>,
+    slots: Option<u16>,
+    port_base: Option<u16>,
+    max_observers: Option<u32>,
+    admin_key: Option<String>,
+    delay: Option<u32>,
+    history_dir: Option<PathBuf>,
+    history_limit: Option<String>,
+    usage_dir: Option<PathBuf>,
+    engine_dir: Option<PathBuf>,
+    stats_key: Option<String>,
+    wall_limit: Option<u32>,
+    game_limit: Option<u32>,
+    ai_only: bool,
+    demo: bool,
+    compress_workers: Option<usize>,
+    accounts_db: Option<PathBuf>,
+    discord_client_id: Option<String>,
+    public_url: Option<String>,
+}
+
+/// `[SOCKET] [--config FILE] [--observe HOST:PORT | [--slots N]
+/// [--port-base PORT]] [--max-observers N] [--admin-key KEY]
+/// [--delay SECONDS] [--history DIR] [--history-limit SIZE] [--usage DIR]
+/// [--engine-dir DIR] [--stats-key KEY] [--wall-limit MINUTES]
+/// [--game-limit MINUTES] [--compress-workers N] [--accounts FILE]
+/// [--discord-client-id ID --public-url URL]`, in any order, or
+/// `--write-example-config PATH`.
+fn parse_flags() -> Result<Flags, String> {
+    let mut flags = Flags::default();
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
-        if arg == "--delay" {
+        if arg == "--config" {
+            flags.config = Some(args.next().ok_or("--config needs FILE")?.into());
+        } else if arg == "--write-example-config" {
+            flags.write_example = Some(
+                args.next()
+                    .ok_or("--write-example-config needs PATH")?
+                    .into(),
+            );
+        } else if arg == "--delay" {
             let seconds = args.next().ok_or("--delay needs SECONDS")?;
-            let seconds = seconds
-                .parse::<u32>()
-                .map_err(|_| format!("--delay {seconds}: expected whole seconds"))?;
-            delay = Duration::from_secs(u64::from(seconds));
+            flags.delay = Some(
+                seconds
+                    .parse::<u32>()
+                    .map_err(|_| format!("--delay {seconds}: expected whole seconds"))?,
+            );
         } else if arg == "--wall-limit" || arg == "--game-limit" {
             let minutes = args.next().ok_or_else(|| format!("{arg} needs MINUTES"))?;
             let minutes = minutes
@@ -1969,137 +2007,189 @@ fn parse_args() -> Result<Args, String> {
                 .filter(|&minutes| minutes > 0)
                 .ok_or_else(|| format!("{arg} {minutes}: expected whole minutes, at least 1"))?;
             if arg == "--wall-limit" {
-                wall_limit = minutes;
+                flags.wall_limit = Some(minutes);
             } else {
-                game_limit = minutes;
+                flags.game_limit = Some(minutes);
             }
         } else if arg == "--allow-ai-only" {
-            ai_only = true;
+            flags.ai_only = true;
         } else if arg == "--demo" {
-            demo = true;
+            flags.demo = true;
         } else if arg == "--history" {
-            history_dir = args.next().ok_or("--history needs DIR")?.into();
+            flags.history_dir = Some(args.next().ok_or("--history needs DIR")?.into());
         } else if arg == "--history-limit" {
             let size = args.next().ok_or("--history-limit needs SIZE")?;
-            history_limit = history::parse_size(&size).ok_or_else(|| {
-                format!("--history-limit {size}: expected bytes or a size such as 500M or 1G")
-            })?;
+            if history::parse_size(&size).is_none() {
+                return Err(format!(
+                    "--history-limit {size}: expected bytes or a size such as 500M or 1G"
+                ));
+            }
+            flags.history_limit = Some(size);
         } else if arg == "--compress-workers" {
             let n = args.next().ok_or("--compress-workers needs N")?;
-            compress_workers = n
-                .parse()
-                .map_err(|_| format!("--compress-workers {n}: expected a number of threads"))?;
+            flags.compress_workers =
+                Some(n.parse().map_err(|_| {
+                    format!("--compress-workers {n}: expected a number of threads")
+                })?);
         } else if arg == "--engine-dir" {
-            engine_dir = args.next().ok_or("--engine-dir needs DIR")?.into();
+            flags.engine_dir = Some(args.next().ok_or("--engine-dir needs DIR")?.into());
         } else if arg == "--accounts" {
-            accounts_db = args.next().ok_or("--accounts needs FILE")?.into();
+            flags.accounts_db = Some(args.next().ok_or("--accounts needs FILE")?.into());
         } else if arg == "--discord-client-id" {
             let id = args.next().filter(|id| !id.is_empty());
-            discord_client_id = Some(id.ok_or("--discord-client-id needs ID")?);
+            flags.discord_client_id = Some(id.ok_or("--discord-client-id needs ID")?);
         } else if arg == "--public-url" {
             let url = args.next().filter(|url| url.starts_with("http"));
-            public_url = Some(url.ok_or("--public-url needs a URL such as https://example.org")?);
+            flags.public_url =
+                Some(url.ok_or("--public-url needs a URL such as https://example.org")?);
         } else if arg == "--usage" {
-            usage_dir = args.next().ok_or("--usage needs DIR")?.into();
+            flags.usage_dir = Some(args.next().ok_or("--usage needs DIR")?.into());
         } else if arg == "--stats-key" {
             let key = args.next().filter(|key| !key.is_empty());
-            stats_key = Some(key.ok_or("--stats-key needs KEY")?);
+            flags.stats_key = Some(key.ok_or("--stats-key needs KEY")?);
         } else if arg == "--admin-key" {
             let key = args.next().filter(|key| !key.is_empty());
-            admin_key = Some(key.ok_or("--admin-key needs KEY")?);
+            flags.admin_key = Some(key.ok_or("--admin-key needs KEY")?);
         } else if arg == "--slots" {
             let n = args.next().ok_or("--slots needs N")?;
-            slots = Some(
+            flags.slots = Some(
                 n.parse()
                     .map_err(|_| format!("--slots {n}: expected a number of matches"))?,
             );
         } else if arg == "--port-base" {
             let port = args.next().ok_or("--port-base needs PORT")?;
-            port_base = Some(
+            flags.port_base = Some(
                 port.parse()
                     .map_err(|_| format!("--port-base {port}: expected a port"))?,
             );
         } else if arg == "--max-observers" {
             let n = args.next().ok_or("--max-observers needs N")?;
-            max_observers = n
-                .parse()
-                .map_err(|_| format!("--max-observers {n}: expected a number of observers"))?;
+            flags.max_observers = Some(
+                n.parse()
+                    .map_err(|_| format!("--max-observers {n}: expected a number of observers"))?,
+            );
         } else if arg == "--observe" {
             let target = args.next().ok_or("--observe needs HOST:PORT")?;
-            let (host, port) = target
+            target
                 .rsplit_once(':')
                 .filter(|(host, port)| !host.is_empty() && port.parse::<u16>().is_ok())
                 .ok_or_else(|| format!("--observe {target}: expected HOST:PORT"))?;
-            observe = Some((host.to_string(), port.to_string()));
+            flags.observe = Some(target);
         } else if arg == "--play" || arg == "--play-port" {
             return Err(format!(
                 "{arg} is gone: hosting is on by default, --slots 0 turns it off"
             ));
-        } else if socket.is_none() && !arg.starts_with("--") {
-            socket = Some(arg);
+        } else if flags.socket.is_none() && !arg.starts_with("--") {
+            flags.socket = Some(arg);
         } else {
             return Err(format!("unexpected argument {arg}"));
         }
     }
     // Both would feed the one socket.
-    if observe.is_some() && (slots.is_some() || port_base.is_some()) {
+    if flags.observe.is_some() && (flags.slots.is_some() || flags.port_base.is_some()) {
         return Err("--observe excludes --slots and --port-base".to_string());
     }
-    let slots = if observe.is_some() {
-        0
-    } else {
-        slots.unwrap_or(config::DEFAULT_SLOTS)
+    Ok(flags)
+}
+
+impl Flags {
+    fn apply(self, file: &mut FileConfig) {
+        fn set<T>(field: &mut T, flag: Option<T>) {
+            if let Some(value) = flag {
+                *field = value;
+            }
+        }
+        set(&mut file.server.socket, self.socket);
+        set(&mut file.server.observe, self.observe);
+        set(&mut file.server.engine_dir, self.engine_dir);
+        set(&mut file.hosting.slots, self.slots);
+        set(&mut file.hosting.port_base, self.port_base);
+        set(&mut file.hosting.max_observers, self.max_observers);
+        set(&mut file.hosting.admin_key, self.admin_key);
+        set(&mut file.hosting.delay_secs, self.delay);
+        set(&mut file.hosting.wall_limit_minutes, self.wall_limit);
+        set(&mut file.hosting.game_limit_minutes, self.game_limit);
+        file.hosting.allow_ai_only |= self.ai_only;
+        file.demo.enabled |= self.demo;
+        set(&mut file.history.dir, self.history_dir);
+        set(&mut file.history.limit, self.history_limit);
+        set(&mut file.history.compress_workers, self.compress_workers);
+        set(&mut file.usage.dir, self.usage_dir);
+        set(&mut file.usage.stats_key, self.stats_key);
+        set(&mut file.accounts.db, self.accounts_db);
+        set(&mut file.accounts.discord_client_id, self.discord_client_id);
+        set(&mut file.accounts.public_url, self.public_url);
+    }
+}
+
+fn non_empty(text: &str) -> Option<String> {
+    (!text.is_empty()).then(|| text.to_string())
+}
+
+fn parse_args() -> Result<Launch, String> {
+    let mut flags = parse_flags()?;
+    if let Some(path) = flags.write_example.take() {
+        return Ok(Launch::WriteExample(path));
+    }
+    let mut file = match flags.config.take() {
+        Some(path) => {
+            println!("config {}", path.display());
+            FileConfig::load(&path)?
+        }
+        None if Path::new(config::DEFAULT_CONFIG_PATH).exists() => {
+            println!("config {}", config::DEFAULT_CONFIG_PATH);
+            FileConfig::load(Path::new(config::DEFAULT_CONFIG_PATH))?
+        }
+        None => FileConfig::default(),
     };
-    if demo && slots == 0 {
-        return Err("--demo needs a hosting slot, so not --observe or --slots 0".to_string());
-    }
-    let port_base = port_base.unwrap_or(config::DEFAULT_PORT_BASE);
-    if slots > 0 && u32::from(port_base) + u32::from(slots) - 1 > u32::from(u16::MAX) {
-        return Err(format!(
-            "--slots {slots} from --port-base {port_base} runs past port 65535"
-        ));
-    }
-    let accounts = match discord_client_id {
+    flags.apply(&mut file);
+    file.validate()?;
+    let accounts = match non_empty(&file.accounts.discord_client_id) {
         None => None,
         Some(client_id) => Some(accounts::Settings {
-            db: accounts_db,
+            db: file.accounts.db.clone(),
             client_id,
             secret: std::env::var(accounts::SECRET_ENV)
                 .ok()
                 .filter(|secret| !secret.is_empty())
+                .or_else(|| non_empty(&file.accounts.discord_secret))
                 .ok_or_else(|| {
                     format!(
-                        "--discord-client-id needs the app's secret in {}",
+                        "--discord-client-id needs the app's secret in {} or [accounts] discord_secret",
                         accounts::SECRET_ENV
                     )
                 })?,
-            public_url: public_url.ok_or("--discord-client-id needs --public-url")?,
+            public_url: non_empty(&file.accounts.public_url)
+                .ok_or("--discord-client-id needs --public-url")?,
         }),
     };
-    let engine_dir = std::path::absolute(&engine_dir)
-        .map_err(|error| format!("--engine-dir {}: {error}", engine_dir.display()))?;
-    Ok(Args {
-        socket: socket.unwrap_or_else(|| DEFAULT_SOCKET.to_string()),
-        observe,
+    let engine_dir = std::path::absolute(&file.server.engine_dir)
+        .map_err(|error| format!("--engine-dir {}: {error}", file.server.engine_dir.display()))?;
+    let hosting = &file.hosting;
+    let args = Args {
+        socket: file.server.socket.clone(),
+        observe: file.observe(),
         config: Config {
-            slots,
-            port_base,
-            max_observers,
-            admin_key,
+            slots: file.slots(),
+            port_base: hosting.port_base,
+            max_observers: hosting.max_observers,
+            admin_key: non_empty(&hosting.admin_key),
             engine_dir,
-            wall_limit: Duration::from_secs(u64::from(wall_limit) * 60),
-            game_limit: Duration::from_secs(u64::from(game_limit) * 60),
-            ai_only,
-            demo,
+            wall_limit: Duration::from_secs(u64::from(hosting.wall_limit_minutes) * 60),
+            game_limit: Duration::from_secs(u64::from(hosting.game_limit_minutes) * 60),
+            ai_only: hosting.allow_ai_only,
+            demo: file.demo.enabled,
         },
-        delay,
-        history_dir,
-        history_limit,
-        usage_dir,
-        stats_key,
-        compress_workers,
+        delay: Duration::from_secs(u64::from(hosting.delay_secs)),
+        history_dir: file.history.dir.clone(),
+        history_limit: history::parse_size(&file.history.limit).unwrap_or(0),
+        usage_dir: file.usage.dir.clone(),
+        stats_key: non_empty(&file.usage.stats_key),
+        compress_workers: file.history.compress_workers,
         accounts,
-    })
+    };
+    config::set_tuning(file);
+    Ok(Launch::Run(Box::new(args)))
 }
 
 // Only a socket is removed, so a mistyped path cannot delete a real file.

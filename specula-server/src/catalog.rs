@@ -9,9 +9,6 @@ use std::path::PathBuf;
 
 use serde_json::Value;
 
-/// As `scripts/play.sh` finds the engine, relative to the repository root
-/// the server runs from.
-const DEFAULT_PYROGENESIS: &str = "../0ad-specula/binaries/system/pyrogenesis";
 /// `MapFilters.prototype.HiddenFilesPrefix`: vanilla never lists these.
 const HIDDEN_PREFIX: &str = "_";
 const BIOMES_DIR: &str = "maps/random/rmbiome";
@@ -227,13 +224,10 @@ pub struct VictoryCondition {
     pub disabled_when_checked: Vec<String>,
 }
 
-/// The public mod of the engine the server runs: `PYROGENESIS` or
-/// `scripts/play.sh`'s default. The engine runs with the default mod list,
+/// The public mod of the engine the server runs (`config::pyrogenesis`). The engine runs with the default mod list,
 /// and of it only `public` holds setup data.
 pub fn data_dir() -> Result<PathBuf, String> {
-    let engine = std::env::var_os("PYROGENESIS")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(DEFAULT_PYROGENESIS));
+    let engine = crate::config::pyrogenesis();
     // A symlinked binary would put the data next to the link otherwise.
     let engine = std::fs::canonicalize(&engine)
         .map_err(|error| format!("engine {}: {error}", engine.display()))?;

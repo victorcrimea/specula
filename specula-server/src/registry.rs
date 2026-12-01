@@ -69,7 +69,6 @@ use crate::settings::ObserverMode;
 use crate::settings::Settings;
 use crate::setup::CLOSED_KEEP;
 use crate::setup::CloseReason;
-use crate::setup::LEAVE_GRACE;
 use crate::setup::Request;
 use crate::setup::SetupRoom;
 use crate::setup::catalog_json;
@@ -92,19 +91,6 @@ const FEED_SOCKET_ERROR: &str = "cannot open the feed socket";
 const STOPPING_ERROR: &str = "the server is stopping";
 const STOP_POLL: Duration = Duration::from_secs(1);
 const WATCH_POLL: Duration = Duration::from_secs(1);
-/// How long the host of an all-AI game may be away before it is shut down.
-const HOST_GRACE: Duration = Duration::from_secs(5 * 60);
-/// How long a decided game's engine runs on, so its final summary comes in
-/// and the seat's Continue watching shows a while of the rest.
-const DECIDED_GRACE: Duration = Duration::from_secs(60);
-/// How much game time a demo match may play, whatever `--game-limit` says:
-/// an AI game that never settles should not hold the demo slot all day.
-const DEMO_GAME_LIMIT: Duration = Duration::from_secs(90 * 60);
-/// The pause between two demos, so the last one's engine has let go of the
-/// slot's port and viewers see the match end.
-const DEMO_PAUSE: Duration = Duration::from_secs(10);
-/// How long the demo driver waits after a match it could not open or start.
-const DEMO_RETRY: Duration = Duration::from_secs(30);
 /// Owns every demo match; no browser holds this cookie.
 const DEMO_OWNER: &str = "specula-demo";
 const DEMO_NAME: &str = "Demo";
@@ -115,9 +101,6 @@ const LIMIT_WARNINGS: [Duration; 3] = [
     Duration::from_secs(5 * 60),
     Duration::from_secs(60),
 ];
-/// The lobby refreshes thumbnails every 15 s, so a drawing this old is
-/// current enough for every visitor.
-const THUMB_TTL: Duration = Duration::from_secs(10);
 
 /// `DEFAULT_TURN_LENGTH` (`TurnManager.h`), which a hosted game runs at.
 pub(crate) const TURN_LENGTH: Duration = Duration::from_millis(200);
@@ -219,7 +202,7 @@ pub struct Match {
     /// moment for the slot's previous engine, which only makes it stricter.
     launched: Mutex<Option<Instant>>,
     /// The lobby's thumbnail as last drawn (M41), so a lobby full of
-    /// visitors draws it once per `THUMB_TTL`.
+    /// visitors draws it once per `[thumbnails] ttl_secs`.
     thumb: Mutex<Option<(Instant, Arc<Vec<u8>>)>>,
     /// How many of `LIMIT_WARNINGS` were logged.
     warned: Mutex<usize>,
@@ -252,7 +235,7 @@ impl Match {
             && matches!(self.observers(), Some((ObserverMode::Hidden, _)))
     }
 
-    /// The thumbnail as WebP, at most `THUMB_TTL` old; None while the
+    /// The thumbnail as WebP, at most `[thumbnails] ttl_secs` old; None while the
     /// match is not running or has shown nothing yet. Blocks while it
     /// draws, so call it off the async threads.
     pub fn thumb_webp(&self) -> Option<Arc<Vec<u8>>> {
@@ -262,7 +245,7 @@ impl Match {
         }
         let mut cached = self.thumb.lock().unwrap();
         if let Some((drawn, bytes)) = &*cached
-            && drawn.elapsed() < THUMB_TTL
+            && drawn.elapsed() < crate::config::secs(crate::config::tuning().thumbnails.ttl_secs)
         {
             return Some(Arc::clone(bytes));
         }
@@ -295,7 +278,9 @@ impl Match {
 
     fn game_limit(&self, config: &Config) -> Duration {
         if self.demo {
-            config.game_limit.min(DEMO_GAME_LIMIT)
+            config.game_limit.min(crate::config::secs(
+                crate::config::tuning().demo.game_limit_minutes * 60,
+            ))
         } else {
             config.game_limit
         }
@@ -1284,7 +1269,9 @@ impl Registry {
                 .collect()
         };
         for (id, found) in &setups {
-            for cookie in found.seats.due_to_leave(LEAVE_GRACE) {
+            for cookie in found.seats.due_to_leave(crate::config::secs(
+                crate::config::tuning().game.leave_grace_secs,
+            )) {
                 let was_seated = found.seats.leave_setup(&cookie);
                 found.room.after_leave(catalog, &found.seats, was_seated);
             }
@@ -1424,7 +1411,9 @@ impl Registry {
                     let mut gone = found.host_gone.lock().unwrap();
                     if here {
                         *gone = None;
-                    } else if gone.get_or_insert_with(Instant::now).elapsed() >= HOST_GRACE {
+                    } else if gone.get_or_insert_with(Instant::now).elapsed()
+                        >= crate::config::secs(crate::config::tuning().game.host_grace_secs)
+                    {
                         drop(gone);
                         found.play.end_abandoned();
                     }
@@ -1435,7 +1424,9 @@ impl Registry {
                         .lock()
                         .unwrap()
                         .get_or_insert_with(Instant::now);
-                    if since.elapsed() >= DECIDED_GRACE {
+                    if since.elapsed()
+                        >= crate::config::secs(crate::config::tuning().game.decided_grace_secs)
+                    {
                         found.play.end_decided();
                     }
                 }
@@ -1462,11 +1453,15 @@ impl Registry {
                     while !self.stopping() && self.state_of(id) == Some(MatchState::Running) {
                         std::thread::sleep(WATCH_POLL);
                     }
-                    std::thread::sleep(DEMO_PAUSE);
+                    std::thread::sleep(crate::config::secs(
+                        crate::config::tuning().demo.pause_secs,
+                    ));
                 }
                 Err(error) => {
                     eprintln!("demo not started: {error}");
-                    std::thread::sleep(DEMO_RETRY);
+                    std::thread::sleep(crate::config::secs(
+                        crate::config::tuning().demo.retry_secs,
+                    ));
                 }
             }
         }

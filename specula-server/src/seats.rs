@@ -18,8 +18,10 @@ use crate::nickname::Nickname;
 use crate::nickname::suffix_duplicates;
 
 /// A seat with no game connection for this long counts as disconnected
-/// (D43); the setup gives a refresh longer (`setup::LEAVE_GRACE`).
-pub const DISCONNECT_GRACE: Duration = Duration::from_secs(5);
+/// (D43); the setup gives a refresh longer (`[match] leave_grace_secs`).
+pub fn disconnect_grace() -> Duration {
+    crate::config::secs(crate::config::tuning().game.disconnect_grace_secs)
+}
 
 pub struct Seats {
     inner: Mutex<Table>,
@@ -46,7 +48,7 @@ struct Member {
     /// Open setup sockets of this cookie.
     sockets: u32,
     /// When the last setup socket closed; a refresh reconnects within
-    /// `LEAVE_GRACE` and keeps the seat.
+    /// `[match] leave_grace_secs` and keeps the seat.
     away_since: Option<Instant>,
     /// The seat held when they left the setup, for D37.
     last_player: Option<u8>,

@@ -19,12 +19,6 @@ use std::collections::BTreeSet;
 use std::time::Duration;
 use std::time::Instant;
 
-/// Each human seat's pause time (D41).
-pub const BUDGET: Duration = Duration::from_secs(5 * 60);
-/// The least a voluntary pause costs, however short (D41).
-pub const MIN_CHARGE: Duration = Duration::from_secs(5);
-/// How long a pause lasts after its budget ran out (D41).
-pub const COUNTDOWN: Duration = Duration::from_secs(5);
 /// How often a ledger with a running charge or countdown is resent, so a
 /// viewer who joins mid-pause is at most this far off.
 pub const RESEND: Duration = Duration::from_secs(1);
@@ -109,7 +103,7 @@ impl Ledger {
                     (
                         *player,
                         Account {
-                            budget: BUDGET,
+                            budget: crate::config::secs(crate::config::tuning().pause.budget_secs),
                             hold: None,
                             connected: true,
                             active: true,
@@ -229,7 +223,9 @@ impl Ledger {
                     hold.charged += elapsed;
                 }
                 if account.budget.is_zero() {
-                    account.countdown = Some(now + COUNTDOWN);
+                    account.countdown = Some(
+                        now + crate::config::secs(crate::config::tuning().pause.countdown_secs),
+                    );
                     events.push(Event::Spent(player));
                 }
             }
@@ -308,9 +304,10 @@ impl Ledger {
             return;
         };
         if !hold.mutual {
-            account.budget = account
-                .budget
-                .saturating_sub(MIN_CHARGE.saturating_sub(hold.charged));
+            account.budget = account.budget.saturating_sub(
+                crate::config::secs(crate::config::tuning().pause.min_charge_secs)
+                    .saturating_sub(hold.charged),
+            );
         }
         account.countdown = None;
     }

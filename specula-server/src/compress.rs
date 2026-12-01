@@ -34,20 +34,11 @@ use std::time::SystemTime;
 
 use crate::history::History;
 
-const QUALITY: u32 = 11;
 /// Segments are decoded in the browser, one decoder per stream; a larger
 /// window would cost each 4 MiB more for little gain on 30 s of turns.
 const SEGMENT_WINDOW: u32 = 22;
 /// Only the server reads the pack, and its files repeat across the match.
 const PACK_WINDOW: u32 = 24;
-/// Decoded packs kept for `/data/<hash>`; a viewer of a stored match asks
-/// for many hashes of one match in a row.
-const PACK_CACHE: usize = 4;
-/// Captures served from a summary pack, compressed again: a viewer's stats
-/// panel asks for the same turn more than once.
-const SUMMARY_CACHE: usize = 8;
-/// Fast enough per request, as the live captures' own quality.
-const SERVE_QUALITY: u32 = 5;
 
 /// The matches waiting for a worker, in order; one match is worked on by
 /// one worker at a time.
@@ -444,7 +435,11 @@ fn invalid(message: &'static str) -> io::Error {
 }
 
 pub fn compress(bytes: &[u8], window: u32) -> Vec<u8> {
-    compress_at(bytes, QUALITY, window)
+    compress_at(
+        bytes,
+        crate::config::tuning().history.compress_quality,
+        window,
+    )
 }
 
 fn compress_at(bytes: &[u8], quality: u32, window: u32) -> Vec<u8> {
@@ -555,9 +550,14 @@ pub fn summary_entry(path: &Path, turn: u32) -> Option<Arc<[u8]>> {
     if raw.len() as u64 != length {
         return None;
     }
-    let bytes: Arc<[u8]> = compress_at(&raw, SERVE_QUALITY, SEGMENT_WINDOW).into();
+    let bytes: Arc<[u8]> = compress_at(
+        &raw,
+        crate::config::tuning().history.serve_quality,
+        SEGMENT_WINDOW,
+    )
+    .into();
     let mut cache = SUMMARIES.lock().unwrap();
-    if cache.len() >= SUMMARY_CACHE {
+    if cache.len() >= crate::config::tuning().history.summary_cache {
         cache.remove(0);
     }
     cache.push((key, Arc::clone(&bytes)));
@@ -624,7 +624,7 @@ pub fn pack_entry(path: &Path, hash: u64) -> Option<Arc<[u8]>> {
             let pack = Arc::new(Pack::parse(&decompress(&fs::read(path).ok()?).ok()?).ok()?);
             let mut packs = PACKS.lock().unwrap();
             packs.retain(|(known, _)| known.0 != key.0);
-            if packs.len() >= PACK_CACHE {
+            if packs.len() >= crate::config::tuning().history.pack_cache {
                 packs.remove(0);
             }
             packs.push((key, Arc::clone(&pack)));

@@ -35,22 +35,7 @@ use crate::view::Hub;
 
 /// Relative to the working directory, like the web root.
 const OBSERVE_SCRIPT: &str = "scripts/observe.sh";
-/// Until the feed connects. The engine's join loop ignores a refused or
-/// dropped connection, so this is what notices the host is not up yet.
-/// The feed connects as the game starts, before a late joiner downloads
-/// the game state, so a long-running game does not need longer.
-const JOIN_LIMIT: Duration = Duration::from_secs(30);
-/// Between turns once the feed is up. Long enough to download and catch up
-/// on a game that has run for hours; a game paused through the feed sends
-/// keepalives instead of turns.
-const SILENCE_LIMIT: Duration = Duration::from_secs(120);
-/// The restarted host refuses connections for a while; each failed join
-/// costs the engine's startup.
-const RESTART_DELAY: Duration = Duration::from_secs(5);
 const POLL: Duration = Duration::from_secs(1);
-
-/// Run log dirs kept under `<engine dir>/logs`, newest first.
-const KEEP_LOGS: usize = 20;
 
 /// Where one engine run writes. Each run has its own log dir, so a crash
 /// log or `system_info.txt` is never another engine's; each slot (and the
@@ -119,7 +104,7 @@ impl EngineDirs {
     }
 }
 
-/// Deletes run log dirs beyond the newest `KEEP_LOGS`, never one in
+/// Deletes run log dirs beyond the newest `[engine] keep_logs`, never one in
 /// `live`. Only dirs named by a UUID are touched, so nothing else a user
 /// put there is lost.
 pub fn prune_logs(root: &Path, live: &[MatchId]) {
@@ -138,7 +123,10 @@ pub fn prune_logs(root: &Path, live: &[MatchId]) {
         })
         .collect();
     runs.sort_by_key(|run| std::cmp::Reverse(run.0));
-    for (_, id, path) in runs.into_iter().skip(KEEP_LOGS) {
+    for (_, id, path) in runs
+        .into_iter()
+        .skip(crate::config::tuning().engine.keep_logs)
+    {
         if live.contains(&id) {
             continue;
         }
@@ -155,7 +143,9 @@ pub fn supervise(host: &str, port: &str, socket: &str, engine_dir: &Path, hub: &
             Ok(outcome) => println!("observer {outcome}"),
             Err(error) => eprintln!("cannot run the observer: {error}"),
         }
-        std::thread::sleep(RESTART_DELAY);
+        std::thread::sleep(crate::config::secs(
+            crate::config::tuning().engine.restart_delay_secs,
+        ));
     }
 }
 
@@ -198,6 +188,7 @@ pub fn run_engine(
         std::fs::create_dir_all(data)?;
         command.env("XDG_DATA_HOME", data);
     }
+    crate::config::pass_pyrogenesis(&mut command);
     let started = Instant::now();
     let mut child = command
         .stdin(Stdio::piped())
@@ -227,8 +218,14 @@ pub fn run_engine(
         // Covers both a join that never reaches the game and a game that
         // stopped sending turns without the engine noticing.
         let (active, limit) = match hub.feed_activity().filter(|at| *at > started) {
-            Some(at) => (at, SILENCE_LIMIT),
-            None => (started, JOIN_LIMIT),
+            Some(at) => (
+                at,
+                crate::config::secs(crate::config::tuning().engine.silence_limit_secs),
+            ),
+            None => (
+                started,
+                crate::config::secs(crate::config::tuning().engine.join_limit_secs),
+            ),
         };
         if active.elapsed() > limit {
             break Ok(format!("silent for {} s, killed", limit.as_secs()));

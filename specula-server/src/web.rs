@@ -53,7 +53,6 @@ use rocket::response::content::RawHtml;
 use specula_assets::files::file_list_name;
 use specula_assets::files::hash_of_name;
 
-use crate::WEB_ROOT;
 use crate::registry::MatchId;
 use crate::registry::Registry;
 use crate::usage::Referrer;
@@ -207,7 +206,7 @@ pub struct Pkg {
 
 impl Pkg {
     async fn get(&self, name: &str) -> Option<Arc<Build>> {
-        let path = Path::new(WEB_ROOT).join("pkg").join(name);
+        let path = crate::config::web_root().join("pkg").join(name);
         let metadata = rocket::tokio::fs::metadata(&path).await.ok()?;
         let stamp = stamp(&metadata)?;
         if let Some(build) = self.builds.lock().unwrap().get(name)
@@ -281,7 +280,7 @@ impl AssetsSize {
     /// Rereads only the pointer on each request, so a rebake under a
     /// running server is summed again.
     async fn get(&self) -> Option<u64> {
-        let pointer = Path::new(WEB_ROOT).join("assets.txt");
+        let pointer = crate::config::web_root().join("assets.txt");
         let pointer = rocket::tokio::fs::read_to_string(pointer).await.ok()?;
         let pointer = pointer.trim().to_string();
         if let Some((summed, size)) = &*self.last.lock().unwrap()
@@ -321,7 +320,7 @@ fn hex(hasher: DefaultHasher) -> String {
 impl AtlasVersions {
     /// Empty when the atlas is missing, as `Pkg::version`.
     async fn get(&self, name: &'static str) -> String {
-        let path = Path::new(WEB_ROOT).join(name);
+        let path = crate::config::web_root().join(name);
         let files = [brotli_path(&path), path];
         let mut stamps = Vec::new();
         for file in &files {
@@ -354,7 +353,7 @@ impl AtlasVersions {
 /// directory are not counted.
 fn bake_size(index: &str) -> Option<u64> {
     let hash = hash_of_name(index.rsplit('/').next()?)?;
-    let dir = Path::new(WEB_ROOT).join("assets");
+    let dir = crate::config::web_root().join("assets");
     let list = std::fs::read(dir.join(file_list_name(hash))).ok()?;
     let keep: HashSet<u64> = list
         .chunks_exact(8)
@@ -438,7 +437,7 @@ pub async fn render(
     cookies: &CookieJar<'_>,
     referrer: Referrer,
 ) -> Option<RawHtml<String>> {
-    let path = Path::new(WEB_ROOT).join(name);
+    let path = crate::config::web_root().join(name);
     let html = rocket::tokio::fs::read_to_string(path).await.ok()?;
     usage.page(cookies, name, &referrer);
     let glue = pkg.version(GLUE).await;
@@ -565,7 +564,7 @@ pub async fn asset(name: &str, accepts: AcceptsBrotli) -> Option<Encoded<NamedFi
         ContentType::Binary
     };
     with_brotli(
-        &Path::new(WEB_ROOT).join("assets").join(name),
+        &crate::config::web_root().join("assets").join(name),
         accepts,
         IMMUTABLE,
         content_type,
@@ -624,7 +623,7 @@ pub async fn gui_file(
         .and_then(|ext| ContentType::from_extension(&ext.to_string_lossy()))
         .unwrap_or(ContentType::Binary);
     with_brotli(
-        &Path::new(WEB_ROOT).join(GUI).join(name),
+        &crate::config::web_root().join(GUI).join(name),
         accepts,
         IMMUTABLE,
         content_type,
@@ -645,7 +644,7 @@ pub async fn lang_file(name: &str, accepts: AcceptsBrotli) -> Option<Encoded<Nam
         (IMMUTABLE, ContentType::JSON)
     };
     with_brotli(
-        &Path::new(WEB_ROOT).join(LANG).join(name),
+        &crate::config::web_root().join(LANG).join(name),
         accepts,
         cache,
         content_type,
@@ -669,7 +668,7 @@ async fn atlas(
         REVALIDATE
     };
     with_brotli(
-        &Path::new(WEB_ROOT).join(name),
+        &crate::config::web_root().join(name),
         accepts,
         cache,
         content_type,

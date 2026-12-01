@@ -38,21 +38,12 @@ use crate::usage::Referrer;
 use crate::usage::Usage;
 use crate::web;
 
-pub const DEFAULT_DB: &str = "accounts/accounts.db";
 /// Read from the environment, not a flag, so it stays out of `ps`.
 pub const SECRET_ENV: &str = "SPECULA_DISCORD_SECRET";
 
 const SESSION_COOKIE: &str = "ss";
 const STATE_COOKIE: &str = "so";
 const PENDING_COOKIE: &str = "sp";
-/// As the `sv` cookie: about as long as a browser keeps one anyway.
-const SESSION_DAYS: i64 = 400;
-const STATE_MINUTES: i64 = 10;
-const PENDING_MINUTES: i64 = 30;
-/// Sign-ins waiting for a nickname; each is a Discord round trip, so a
-/// flood is slow to make, but memory must not grow without bound.
-const PENDING_MAX: usize = 1000;
-const HTTP_TIMEOUT: Duration = Duration::from_secs(10);
 const DISCORD: &str = "discord";
 const AUTHORIZE_URL: &str = "https://discord.com/oauth2/authorize";
 const TOKEN_URL: &str = "https://discord.com/api/oauth2/token";
@@ -143,7 +134,9 @@ impl Accounts {
         .map_err(|error| error.to_string())?;
         let public_url = settings.public_url.trim_end_matches('/').to_string();
         let config = ureq::Agent::config_builder()
-            .timeout_global(Some(HTTP_TIMEOUT))
+            .timeout_global(Some(crate::config::secs(
+                crate::config::tuning().accounts.http_timeout_secs,
+            )))
             .build();
         Ok(Accounts {
             enabled: Some(Enabled {
@@ -174,7 +167,7 @@ impl Accounts {
         if !is_token(token) {
             return None;
         }
-        let since = now() - SESSION_DAYS * 86_400;
+        let since = now() - crate::config::tuning().accounts.session_days * 86_400;
         let db = enabled.db.lock().unwrap();
         let row = db
             .query_row(
@@ -320,7 +313,11 @@ impl Enabled {
 
     fn sign_in(&self, cookies: &CookieJar<'_>, account: i64) -> Result<(), rusqlite::Error> {
         let session = self.new_session(account)?;
-        cookies.add(self.cookie(SESSION_COOKIE, session, SESSION_DAYS * 24 * 60));
+        cookies.add(self.cookie(
+            SESSION_COOKIE,
+            session,
+            crate::config::tuning().accounts.session_days * 24 * 60,
+        ));
         Ok(())
     }
 
@@ -373,7 +370,8 @@ impl Enabled {
 
     fn pending(&self, token: &str) -> Option<(String, Option<String>)> {
         let mut pending = self.pending.lock().unwrap();
-        let limit = Duration::from_secs(PENDING_MINUTES as u64 * 60);
+        let limit =
+            Duration::from_secs(crate::config::tuning().accounts.pending_minutes as u64 * 60);
         pending.retain(|_, entry| entry.at.elapsed() < limit);
         let entry = pending.get(token)?;
         Some((entry.subject.clone(), entry.suggested.clone()))
@@ -381,9 +379,10 @@ impl Enabled {
 
     fn add_pending(&self, subject: String, suggested: Option<String>) -> Option<String> {
         let mut pending = self.pending.lock().unwrap();
-        let limit = Duration::from_secs(PENDING_MINUTES as u64 * 60);
+        let limit =
+            Duration::from_secs(crate::config::tuning().accounts.pending_minutes as u64 * 60);
         pending.retain(|_, entry| entry.at.elapsed() < limit);
-        if pending.len() >= PENDING_MAX {
+        if pending.len() >= crate::config::tuning().accounts.pending_max {
             return None;
         }
         let token = token();
@@ -429,7 +428,11 @@ impl<'r> FromRequest<'r> for Player {
 pub fn discord_start(accounts: &State<Arc<Accounts>>, cookies: &CookieJar<'_>) -> Option<Redirect> {
     let enabled = accounts.enabled.as_ref()?;
     let state = token();
-    cookies.add(enabled.cookie(STATE_COOKIE, state.clone(), STATE_MINUTES));
+    cookies.add(enabled.cookie(
+        STATE_COOKIE,
+        state.clone(),
+        crate::config::tuning().accounts.state_minutes,
+    ));
     Some(Redirect::to(enabled.authorize_url(&state)))
 }
 
@@ -488,7 +491,11 @@ pub async fn discord_callback(
             let Some(token) = enabled.add_pending(subject, suggested) else {
                 return Some(failed());
             };
-            cookies.add(enabled.cookie(PENDING_COOKIE, token, PENDING_MINUTES));
+            cookies.add(enabled.cookie(
+                PENDING_COOKIE,
+                token,
+                crate::config::tuning().accounts.pending_minutes,
+            ));
             Some(Redirect::to("/signup"))
         }
         Err(error) => {

@@ -498,9 +498,6 @@ const BACKLOG_MESSAGES: usize = 256;
 /// frames compress better, and a viewer joining replays at most this many
 /// deltas (`DATA_OPTIMIZATION.md`).
 const SEGMENT_TURNS: u32 = 150;
-/// Past 5 the ratio barely improves for several times the CPU
-/// (`DATA_OPTIMIZATION.md` 12).
-const BROTLI_QUALITY: u32 = 5;
 const BROTLI_WINDOW_BITS: u32 = 22;
 const ENVELOPE_JOIN: u8 = 1;
 const ENVELOPE_FRAME: u8 = 2;
@@ -922,9 +919,6 @@ pub struct Thumb {
     pub known: Option<Arc<Vec<bool>>>,
 }
 
-/// 10 s of game time; the lobby refreshes no faster.
-const THUMB_TURNS: u32 = 50;
-
 /// A terrain resource as served, and its brotli copy once made.
 #[derive(Clone)]
 pub struct TerrainFile {
@@ -1085,7 +1079,12 @@ impl Compressor {
             (self.finish(), compress(keyframe).into())
         });
         let frame = self.frame.get_or_insert_with(|| {
-            Frame::new(Vec::new(), 4096, BROTLI_QUALITY, BROTLI_WINDOW_BITS)
+            Frame::new(
+                Vec::new(),
+                4096,
+                crate::config::tuning().live.brotli_quality,
+                BROTLI_WINDOW_BITS,
+            )
         });
         let before = frame.get_ref().len();
         let mut entry = Vec::with_capacity(delta.len() + 5);
@@ -2407,7 +2406,9 @@ impl Hub {
                 meta_source: None,
                 uuids: Vec::new(),
                 retired: false,
-                flares: limit::Limiter::new(flare::SCOPE),
+                flares: limit::Limiter::new(crate::config::secs(
+                    crate::config::tuning().chat.flare_scope_secs,
+                )),
             }),
         }
     }
@@ -3020,7 +3021,10 @@ impl Hub {
         let mut state = self.state.lock().unwrap();
         check_flare(&state, x, z)?;
         if !state.flares.allow(
-            &[(flare::Sender::Seat(player), flare::MAXIMUM)],
+            &[(
+                flare::Sender::Seat(player),
+                crate::config::tuning().chat.flare_maximum,
+            )],
             Instant::now(),
         ) {
             return Err("too many flares");
@@ -3076,8 +3080,14 @@ impl Hub {
         check_flare(&state, x, z)?;
         if !state.flares.allow(
             &[
-                (flare::Sender::Observers, flare::MAXIMUM),
-                (flare::Sender::Visitor(visitor.to_string()), flare::MAXIMUM),
+                (
+                    flare::Sender::Observers,
+                    crate::config::tuning().chat.flare_maximum,
+                ),
+                (
+                    flare::Sender::Visitor(visitor.to_string()),
+                    crate::config::tuning().chat.flare_maximum,
+                ),
             ],
             Instant::now(),
         ) {
@@ -3747,7 +3757,7 @@ impl Hub {
             };
             self.queue(state, release);
         }
-        if start || turn.is_multiple_of(THUMB_TURNS) {
+        if start || turn.is_multiple_of(crate::config::tuning().thumbnails.every_turns) {
             let thumb = Arc::new(state.thumb());
             self.queue(state, Release::Thumb(thumb));
         }
@@ -4019,7 +4029,12 @@ fn encode_ended(match_id: u64, since_ms: u64) -> Vec<u8> {
 
 /// Keyframes are compressed on their own: a viewer starts at one.
 fn compress(bytes: &[u8]) -> Vec<u8> {
-    let mut writer = Frame::new(Vec::new(), 4096, BROTLI_QUALITY, BROTLI_WINDOW_BITS);
+    let mut writer = Frame::new(
+        Vec::new(),
+        4096,
+        crate::config::tuning().live.brotli_quality,
+        BROTLI_WINDOW_BITS,
+    );
     // Writing to a Vec cannot fail.
     writer.write_all(bytes).unwrap();
     writer.into_inner()

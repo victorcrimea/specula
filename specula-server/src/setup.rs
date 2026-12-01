@@ -9,7 +9,6 @@
 //! state (its `you`, the launch blocker) and sends all of it, never a diff.
 
 use std::sync::Mutex;
-use std::time::Duration;
 use std::time::Instant;
 
 use rocket::tokio::sync::watch;
@@ -44,17 +43,8 @@ use crate::settings::gamesetup::available_filters;
 use crate::settings::gamesetup::map_choices;
 use crate::settings::gamesetup::map_filter_names;
 
-/// D15: a setup nobody starts closes after this.
-pub const SETUP_LIMIT: Duration = Duration::from_secs(600);
-/// D16: a setup with no visitor left closes after this.
-pub const EMPTY_LIMIT: Duration = Duration::from_secs(15);
-/// U2: a member whose last setup socket closed counts as gone after this,
-/// so a refresh keeps the seat and the host powers.
-pub const LEAVE_GRACE: Duration = Duration::from_secs(5);
 /// Closed setups remembered, so their page can say why.
 pub const CLOSED_KEEP: usize = 256;
-/// D62: a rematch holds each old player's slot for this long.
-pub const RESERVE_FOR: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum CloseReason {
@@ -131,7 +121,8 @@ pub enum Request {
 
 impl SetupRoom {
     pub fn new(settings: Settings, reserved: Vec<(String, Nickname, u8)>, ai_only: bool) -> Self {
-        let until = Instant::now() + RESERVE_FOR;
+        let until =
+            Instant::now() + crate::config::secs(crate::config::tuning().game.reserve_for_secs);
         SetupRoom {
             inner: Mutex::new(RoomInner {
                 settings,
@@ -201,13 +192,16 @@ impl SetupRoom {
         if inner.phase != Phase::Open {
             return None;
         }
-        if inner.opened.elapsed() >= SETUP_LIMIT {
+        if inner.opened.elapsed()
+            >= crate::config::secs(crate::config::tuning().game.setup_limit_secs)
+        {
             return Some(CloseReason::Timeout);
         }
         if inner.sockets == 0
-            && inner
-                .empty_since
-                .is_some_and(|since| since.elapsed() >= EMPTY_LIMIT)
+            && inner.empty_since.is_some_and(|since| {
+                since.elapsed()
+                    >= crate::config::secs(crate::config::tuning().game.empty_limit_secs)
+            })
         {
             return Some(CloseReason::Empty);
         }
@@ -582,7 +576,7 @@ impl SetupRoom {
             "revision": *self.revision.borrow(),
             "you": viewer.and_then(|cookie| seats.index_of(cookie)),
             "host": host,
-            "closes_in_ms": u64::try_from(SETUP_LIMIT.saturating_sub(inner.opened.elapsed()).as_millis()).unwrap_or(0),
+            "closes_in_ms": u64::try_from(crate::config::secs(crate::config::tuning().game.setup_limit_secs).saturating_sub(inner.opened.elapsed()).as_millis()).unwrap_or(0),
             "members": members,
             "player_count": settings.player_count.players,
             "attributes": settings.to_init_attributes(),

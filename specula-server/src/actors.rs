@@ -4,15 +4,12 @@
 //! touched.
 
 use std::collections::HashMap;
-use std::path::Path;
 use std::sync::Arc;
 
 use specula_assets::files::FileRef;
 use specula_assets::files::Index;
 use specula_assets::files::Kind;
 use specula_assets::files::Manifest;
-
-use crate::WEB_ROOT;
 
 pub struct Actors {
     /// `None` until first asked; empty when there is no bake.
@@ -36,7 +33,7 @@ impl Actors {
         }
         let index = self.index.get_or_insert_with(read_index);
         let manifest = index.get(name).and_then(|file| {
-            let path = Path::new(WEB_ROOT)
+            let path = crate::config::web_root()
                 .join("assets")
                 .join(Kind::Actor.file_name(file.hash));
             let bytes = std::fs::read(&path)
@@ -58,9 +55,9 @@ impl Actors {
 /// The bake `assets.txt` points at, or nothing.
 fn read_index() -> HashMap<String, FileRef> {
     let read = || -> Result<HashMap<String, FileRef>, String> {
-        let pointer = Path::new(WEB_ROOT).join("assets.txt");
+        let pointer = crate::config::web_root().join("assets.txt");
         let name = std::fs::read_to_string(&pointer).map_err(|error| error.to_string())?;
-        let bytes = std::fs::read(Path::new(WEB_ROOT).join(name.trim()))
+        let bytes = std::fs::read(crate::config::web_root().join(name.trim()))
             .map_err(|error| error.to_string())?;
         let index = Index::decode(&bytes).map_err(str::to_string)?;
         Ok(index.actors.into_iter().collect())

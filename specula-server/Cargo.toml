@@ -16,3 +16,7 @@ flate2 = "1.1.10"
 crc32fast = "1.5.2"
 rusqlite = { version = "0.43.0", features = ["bundled"] }
 ureq = "3.4.2"
+serde = { version = "1", features = ["derive"] }
+toml = "0.8.23"
+toml_edit = "0.22.27"
+documented = "0.10.0"

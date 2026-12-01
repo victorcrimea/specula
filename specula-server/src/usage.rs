@@ -81,23 +81,9 @@ const DAILY_ROWS: u64 = 14;
 const MAX_FIELD: usize = 4096;
 const FEEDBACK_LOG: &str = "feedback.log";
 const SHOTS_DIR: &str = "shots";
-/// One feedback per visitor in this long.
-const FEEDBACK_GAP_SECS: u64 = 30;
 const FEEDBACK_TEXT_CHARS: usize = 2000;
 const FEEDBACK_SHARE_CHARS: usize = 200;
 pub const FEEDBACK_HEADER_MAX: usize = 8192;
-/// A 1080p detailed frame at JPEG quality 85 is about 0.4 to 0.9 MB; the
-/// page sends at most 1280 px wide at 70, far under this.
-pub const SHOT_MAX_BYTES: usize = 2_000_000;
-/// Screenshots are kept up to this many (so at most 4 GB); later feedback
-/// is text only.
-const SHOTS_MAX: usize = 2000;
-/// Feedback the whole server takes in this window: a visitor's cookie is
-/// free to get, so the per-visitor gap alone does not bound a flood.
-const FEEDBACK_GLOBAL_MAX: usize = 20;
-const FEEDBACK_GLOBAL_WINDOW_SECS: u64 = 600;
-const FEEDBACK_LOG_MAX: u64 = 20 << 20;
-const FEEDBACK_SHOWN: usize = 100;
 
 pub struct Usage {
     dir: PathBuf,
@@ -292,40 +278,41 @@ impl Usage {
             return Err("empty feedback");
         }
         let image = &body[4 + length..];
+        let limits = &crate::config::tuning().feedback;
         {
             let mut last = self.feedback_at.lock().unwrap();
             let now = Instant::now();
             if last
                 .get(&visitor)
-                .is_some_and(|at| at.elapsed().as_secs() < FEEDBACK_GAP_SECS)
+                .is_some_and(|at| at.elapsed().as_secs() < limits.gap_secs)
             {
                 return Err("wait a little before sending more");
             }
             let mut all = self.feedback_global.lock().unwrap();
             while all
                 .front()
-                .is_some_and(|at| at.elapsed().as_secs() >= FEEDBACK_GLOBAL_WINDOW_SECS)
+                .is_some_and(|at| at.elapsed().as_secs() >= limits.global_window_secs)
             {
                 all.pop_front();
             }
-            if all.len() >= FEEDBACK_GLOBAL_MAX {
+            if all.len() >= limits.global_max {
                 return Err("too much feedback just now, try again later");
             }
             all.push_back(now);
-            last.retain(|_, at| at.elapsed().as_secs() < FEEDBACK_GAP_SECS);
+            last.retain(|_, at| at.elapsed().as_secs() < limits.gap_secs);
             last.insert(visitor.clone(), now);
         }
         let log_path = self.dir.join(FEEDBACK_LOG);
-        if fs::metadata(&log_path).is_ok_and(|meta| meta.len() > FEEDBACK_LOG_MAX) {
+        if fs::metadata(&log_path).is_ok_and(|meta| meta.len() > limits.log_max_bytes) {
             return Err("feedback is full");
         }
         let at = unix_now();
         let mut shot = "-".to_string();
-        let jpeg = image.len() <= SHOT_MAX_BYTES && image.starts_with(&[0xff, 0xd8, 0xff]);
+        let jpeg = image.len() <= limits.shot_max_bytes && image.starts_with(&[0xff, 0xd8, 0xff]);
         let dir = self.dir.join(SHOTS_DIR);
         if jpeg
             && fs::create_dir_all(&dir).is_ok()
-            && fs::read_dir(&dir).is_ok_and(|entries| entries.count() < SHOTS_MAX)
+            && fs::read_dir(&dir).is_ok_and(|entries| entries.count() < limits.shots_max)
         {
             let name = format!("{at}-{}.jpg", new_id());
             if fs::write(dir.join(&name), image).is_ok() {
@@ -360,7 +347,11 @@ impl Usage {
         let mut out = String::new();
         let lines: Vec<&str> = text.lines().collect();
         let _ = writeln!(out, "{} feedback, newest first\n", lines.len());
-        for line in lines.iter().rev().take(FEEDBACK_SHOWN) {
+        for line in lines
+            .iter()
+            .rev()
+            .take(crate::config::tuning().feedback.shown)
+        {
             let parts: Vec<&str> = line.splitn(7, '\t').collect();
             let [at, visitor, page, match_id, contact, shot, text] = parts.as_slice() else {
                 continue;

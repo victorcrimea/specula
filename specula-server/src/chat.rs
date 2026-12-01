@@ -39,19 +39,11 @@ use crate::registry::MatchState;
 
 /// Vanilla's chat input `max_length` (session and gamesetup).
 pub const MAX_LENGTH: usize = 1024;
-/// D52; vanilla has no rate limit.
-pub const RATE_SCOPE: Duration = Duration::from_secs(5);
-pub const RATE_PER_MEMBER: usize = 5;
-/// Shared by every unseated sender of a match in game, since a visitor can
-/// open more cookies (private windows) than a per-member limit sees.
-pub const RATE_OBSERVERS: usize = 20;
 /// The largest websocket message the chat socket reads: `MAX_LENGTH`
 /// characters JSON-escaped as surrogate pairs (12 bytes each) and the
 /// envelope, so a valid message always fits and a huge one is cut off
 /// before it is buffered and parsed.
 pub const MAX_FRAME: usize = 16 * 1024;
-/// Entries kept for the backlog of a (re)connecting page.
-pub const LOG_KEEP: usize = 500;
 /// As `feed::Player::state` and `feed::Player::stances`.
 const PLAYER_ACTIVE: u8 = 0;
 pub(crate) const STANCE_ENEMY: u8 = 0;
@@ -166,7 +158,9 @@ impl Chat {
             inner: Mutex::new(Log {
                 entries: VecDeque::new(),
                 next_seq: 0,
-                limiter: Limiter::new(RATE_SCOPE),
+                limiter: Limiter::new(crate::config::secs(
+                    crate::config::tuning().chat.rate_scope_secs,
+                )),
                 closed: false,
                 online: HashMap::new(),
             }),
@@ -252,7 +246,7 @@ impl Chat {
             body["seq"] = json!(entry.seq);
             entry.json = body.to_string();
             log.entries.push_back(entry);
-            while log.entries.len() > LOG_KEEP {
+            while log.entries.len() > crate::config::tuning().chat.log_keep {
                 log.entries.pop_front();
             }
         }
@@ -571,9 +565,12 @@ pub fn send(
     };
 
     let delayed = in_game && player.is_some();
-    let mut keys = vec![(Key::Member(member), RATE_PER_MEMBER)];
+    let mut keys = vec![(
+        Key::Member(member),
+        crate::config::tuning().chat.rate_per_member,
+    )];
     if in_game && player.is_none() {
-        keys.push((Key::Observers, RATE_OBSERVERS));
+        keys.push((Key::Observers, crate::config::tuning().chat.rate_observers));
     }
 
     let mut body = json!({
