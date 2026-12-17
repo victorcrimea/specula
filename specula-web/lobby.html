@@ -60,6 +60,7 @@ h2 { font-size: 16px; font-weight: 600; margin: 28px 0 12px; }
 <p class="lang"><label data-i18n>Language <select id="language"><option value="">Default (browser)</option></select></label></p>
 <h1 data-i18n>New game</h1>
 <p id="stopping" hidden data-i18n>The server is shutting down. No new game can start; games in progress play on to their end.</p>
+<p id="signin" hidden data-i18n>The free game slots are kept for signed-in players. Sign in to start a game.</p>
 <p id="status" hidden>
 <span data-i18n>A game is in progress.</span>
 <a id="watch" href="/" data-i18n>Watch it</a>
@@ -105,6 +106,7 @@ let setup = null;
 
 const showStatus = () => {
   document.getElementById("stopping").hidden = !setup.stopping;
+  document.getElementById("signin").hidden = !setup.signin;
   document.getElementById("status").hidden = !setup.running;
   const watch = document.getElementById("watch");
   if (setup.latest) watch.href = "/g/" + setup.latest;
@@ -113,7 +115,7 @@ const showStatus = () => {
   if (setup.match) back.href = "/g/" + setup.match;
   back.hidden = !setup.mine;
   // Someone else's game is not this visitor's to end.
-  document.getElementById("start").disabled = (setup.running && !setup.mine) || setup.stopping;
+  document.getElementById("start").disabled = (setup.running && !setup.mine) || setup.signin || setup.stopping;
 };
 
 // Opens a setup, which the page then goes to (D13).
@@ -139,10 +141,16 @@ form.addEventListener("submit", async (event) => {
   error.hidden = false;
 });
 
-(async () => {
-  setup = await (await fetch("/new")).json();
-  showStatus();
-})();
+// Refreshed with the lists, so a slot freed meanwhile enables New game.
+const loadStatus = async () => {
+  try {
+    const response = await fetch("/new");
+    if (response.ok) {
+      setup = await response.json();
+      showStatus();
+    }
+  } catch {}
+};
 
 // The lists (D59), from the same JSON every five seconds.
 const REFRESH_MS = 5000;
@@ -321,6 +329,7 @@ const render = () => {
 
 const refresh = async () => {
   if (document.hidden) return;
+  loadStatus();
   try {
     const response = await fetch("/lobby.json?replays=" + replayCount + (unfinished.checked ? "&unfinished=true" : "") + (demo.checked ? "&demo=true" : ""));
     if (response.ok) {

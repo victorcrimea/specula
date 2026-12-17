@@ -89,6 +89,26 @@ const SOCKET_PATH_LIMIT: usize = 108;
 const ACCEPT_POLL: Duration = Duration::from_millis(100);
 const FEED_SOCKET_ERROR: &str = "cannot open the feed socket";
 const STOPPING_ERROR: &str = "the server is stopping";
+const SIGNED_IN_ERROR: &str = "the free slots are kept for signed-in players";
+
+/// Whether a visitor may open a game in a new slot.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum SlotFree {
+    Yes,
+    /// Only slots kept for signed-in hosts are free, and the visitor is
+    /// anonymous.
+    KeptForSignedIn,
+    No,
+}
+
+/// The slots other than the demo slot: how many are free, and how many of
+/// those are still kept for signed-in hosts.
+struct Pools {
+    free: u16,
+    kept: u16,
+    used: u16,
+    registered_used: u16,
+}
 const STOP_POLL: Duration = Duration::from_secs(1);
 const WATCH_POLL: Duration = Duration::from_secs(1);
 /// Owns every demo match; no browser holds this cookie.
@@ -181,6 +201,9 @@ pub struct Match {
     pub slot: u16,
     /// A `--demo` match: nobody hosts it, and it is stored as a demo.
     pub demo: bool,
+    /// Its host was signed in when the setup opened, so it fills a slot
+    /// kept for signed-in hosts first.
+    pub registered: bool,
     /// `<SOCKET>.<uuid>`; its pid file is `<socket>.observer`.
     pub socket: String,
     pub hub: Arc<Hub>,
@@ -809,13 +832,43 @@ impl Registry {
         .to_string()
     }
 
-    pub fn slot_free(&self) -> bool {
-        let inner = self.inner.lock().unwrap();
-        inner
-            .slots
-            .iter()
-            .enumerate()
-            .any(|(slot, held)| held.is_none() && inner.demo_slot != Some(slot as u16))
+    pub fn slot_free(&self, registered: bool) -> SlotFree {
+        let pools = self.pools_in(&self.inner.lock().unwrap());
+        if pools.free == 0 {
+            SlotFree::No
+        } else if registered || pools.free > pools.kept {
+            SlotFree::Yes
+        } else {
+            SlotFree::KeptForSignedIn
+        }
+    }
+
+    /// Counted rather than tied to slot numbers, so a signed-in host takes
+    /// whichever slot is free and fills the kept ones first.
+    fn pools_in(&self, inner: &Inner) -> Pools {
+        let (mut free, mut used, mut registered_used) = (0, 0, 0);
+        for (slot, held) in inner.slots.iter().enumerate() {
+            if inner.demo_slot == Some(slot as u16) {
+                continue;
+            }
+            match held {
+                None => free += 1,
+                Some(id) if inner.matches.get(id).is_some_and(|found| found.registered) => {
+                    registered_used += 1;
+                }
+                Some(_) => used += 1,
+            }
+        }
+        Pools {
+            free,
+            kept: self
+                .config
+                .registered_slots
+                .saturating_sub(registered_used)
+                .min(free),
+            used,
+            registered_used,
+        }
     }
 
     /// Opens a setup for `owner`, its host, seated as a player (vanilla's
@@ -831,8 +884,9 @@ impl Registry {
         nickname: Nickname,
         from: Option<(Settings, Option<u8>, Followers)>,
         batch: Option<&Value>,
+        registered: bool,
     ) -> Result<MatchId, &'static str> {
-        self.open_in(owner, nickname, from, batch, false)
+        self.open_in(owner, nickname, from, batch, registered, false)
     }
 
     /// `open_setup`, or with `demo` the demo slot's setup: owned by
@@ -843,6 +897,7 @@ impl Registry {
         nickname: Nickname,
         from: Option<(Settings, Option<u8>, Followers)>,
         batch: Option<&Value>,
+        registered: bool,
         demo: bool,
     ) -> Result<MatchId, &'static str> {
         let kind = match &from {
@@ -850,7 +905,7 @@ impl Registry {
             Some(_) => "rematch",
             None => "human",
         };
-        let opened = self.open_unmetered(owner, nickname, from, batch, demo);
+        let opened = self.open_unmetered(owner, nickname, from, batch, registered, demo);
         match opened {
             Ok(_) => crate::metrics::setup_opened(kind),
             Err(reason) => crate::metrics::setup_refused(reason),
@@ -864,6 +919,7 @@ impl Registry {
         nickname: Nickname,
         from: Option<(Settings, Option<u8>, Followers)>,
         batch: Option<&Value>,
+        registered: bool,
         demo: bool,
     ) -> Result<MatchId, &'static str> {
         let catalog = self.catalog.as_ref().ok_or("not hosting")?;
@@ -893,14 +949,20 @@ impl Registry {
         }
         let slot = match &old {
             Some((_, old)) => old.slot,
-            None => inner
-                .slots
-                .iter()
-                .enumerate()
-                .position(|(slot, held)| {
-                    held.is_none() && (inner.demo_slot == Some(slot as u16)) == demo
-                })
-                .ok_or("every match slot is in use")? as u16,
+            None => {
+                let pools = self.pools_in(&inner);
+                if !demo && !registered && pools.free > 0 && pools.free <= pools.kept {
+                    return Err(SIGNED_IN_ERROR);
+                }
+                inner
+                    .slots
+                    .iter()
+                    .enumerate()
+                    .position(|(slot, held)| {
+                        held.is_none() && (inner.demo_slot == Some(slot as u16)) == demo
+                    })
+                    .ok_or("every match slot is in use")? as u16
+            }
         };
         let seats = Arc::new(Seats::new());
         let nickname = seats.join(owner, nickname);
@@ -980,6 +1042,7 @@ impl Registry {
             Arc::new(Match {
                 slot,
                 demo,
+                registered: registered && !demo,
                 socket,
                 hub,
                 play,
@@ -1146,7 +1209,12 @@ impl Registry {
 
     /// A new setup from the settings of the game `owner` hosts in `id`,
     /// holding the other seated players' slots for them (M35).
-    pub fn rematch(self: &Arc<Self>, owner: &str, id: MatchId) -> Result<MatchId, &'static str> {
+    pub fn rematch(
+        self: &Arc<Self>,
+        owner: &str,
+        id: MatchId,
+        registered: bool,
+    ) -> Result<MatchId, &'static str> {
         let (settings, seat, nickname, followers) = {
             let inner = self.inner.lock().unwrap();
             match inner.matches.get(&id) {
@@ -1179,7 +1247,13 @@ impl Registry {
         }
         .ok_or("no game to repeat")?;
         // D62: a rematch repeats the old game, not the host's stored copy.
-        let new = self.open_setup(owner, nickname, Some((settings, seat, followers)), None)?;
+        let new = self.open_setup(
+            owner,
+            nickname,
+            Some((settings, seat, followers)),
+            None,
+            registered,
+        )?;
         let inner = &mut *self.inner.lock().unwrap();
         if let Some(found) = inner.matches.get(&id) {
             *found.rematch.lock().unwrap() = Some(new);
@@ -1388,19 +1462,19 @@ impl Registry {
     /// scrape asks, rather than at every change of it.
     pub fn refresh_metrics(&self) {
         let inner = self.inner.lock().unwrap();
-        let (mut free, mut used, mut demo_free, mut demo_used) = (0, 0, 0, 0);
-        for (slot, held) in inner.slots.iter().enumerate() {
-            let demo = inner.demo_slot == Some(slot as u16);
-            match (demo, held.is_some()) {
-                (false, false) => free += 1,
-                (false, true) => used += 1,
-                (true, false) => demo_free += 1,
-                (true, true) => demo_used += 1,
+        let pools = self.pools_in(&inner);
+        let (mut demo_free, mut demo_used) = (0, 0);
+        if let Some(slot) = inner.demo_slot {
+            match inner.slots[usize::from(slot)] {
+                None => demo_free += 1,
+                Some(_) => demo_used += 1,
             }
         }
         for (state, count) in [
-            ("free", free),
-            ("used", used),
+            ("free", i64::from(pools.free - pools.kept)),
+            ("used", i64::from(pools.used)),
+            ("registered_free", i64::from(pools.kept)),
+            ("registered_used", i64::from(pools.registered_used)),
             ("demo_free", demo_free),
             ("demo_used", demo_used),
         ] {
@@ -1531,7 +1605,7 @@ impl Registry {
         };
         while !self.stopping() {
             let started = self
-                .open_in(DEMO_OWNER, nickname.clone(), None, None, true)
+                .open_in(DEMO_OWNER, nickname.clone(), None, None, false, true)
                 .and_then(|id| self.launch_setup(id, DEMO_OWNER).map(|()| id));
             match started {
                 Ok(id) => {

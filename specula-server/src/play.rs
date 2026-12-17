@@ -140,6 +140,7 @@ pub fn setup_json(status: &Status) -> String {
 /// ids are UUIDs, empty for none.
 pub fn form_json(
     running: bool,
+    kept_for_signed_in: bool,
     own: Option<MatchId>,
     latest: Option<MatchId>,
     stopping: bool,
@@ -147,6 +148,7 @@ pub fn form_json(
     let mut json = Json::new();
     json.boolean("running", running);
     json.boolean("mine", own.is_some());
+    json.boolean("signin", kept_for_signed_in);
     json.boolean("stopping", stopping);
     json.text("match", &own.map(|id| id.to_string()).unwrap_or_default());
     json.text(

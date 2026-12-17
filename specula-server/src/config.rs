@@ -147,6 +147,12 @@ impl Default for ServerSection {
 pub struct HostingSection {
     /// Matches hosted at once; 0 hosts none (--slots).
     pub slots: u16,
+    /// Slots kept for hosts signed in with an account: an anonymous host
+    /// gets a slot only while more are free than these still unfilled ones.
+    /// -1 for half the slots other than the demo slot, rounded down
+    /// (--registered-slots). Without accounts (no discord_client_id) none
+    /// are kept.
+    pub registered_slots: i32,
     /// Slot i hosts its game on UDP port port_base + i (--port-base). The
     /// engine's default port is left to any 0 A.D. hosted on this machine.
     pub port_base: u16,
@@ -174,6 +180,7 @@ impl Default for HostingSection {
     fn default() -> Self {
         Self {
             slots: 1,
+            registered_slots: -1,
             port_base: 20777,
             max_observers: 100,
             admin_key: String::new(),
@@ -612,6 +619,13 @@ impl FileConfig {
         if self.demo.enabled && slots == 0 {
             return Err("--demo needs a hosting slot, so not --slots 0".to_string());
         }
+        let human = slots - u16::from(self.demo.enabled);
+        if hosting.registered_slots < -1 || hosting.registered_slots > i32::from(human) {
+            return Err(format!(
+                "registered slots {}: expected -1 (half) or 0 to {human}, the slots open to players",
+                hosting.registered_slots
+            ));
+        }
         if slots > 0 && u32::from(hosting.port_base) + u32::from(slots) - 1 > u32::from(u16::MAX) {
             return Err(format!(
                 "{slots} slots from port {} run past port 65535",
@@ -735,6 +749,16 @@ impl FileConfig {
             .map(|(host, port)| (host.to_string(), port.to_string()))
     }
 
+    /// The slots kept for signed-in hosts; `validate` has checked the
+    /// number fits.
+    pub fn registered_slots(&self) -> u16 {
+        if self.accounts.discord_client_id.is_empty() {
+            return 0;
+        }
+        let human = self.slots().saturating_sub(u16::from(self.demo.enabled));
+        u16::try_from(self.hosting.registered_slots).unwrap_or(human / 2)
+    }
+
     /// Both would feed the one socket, so observing hosts nothing.
     pub fn slots(&self) -> u16 {
         if self.server.observe.is_empty() {
@@ -817,6 +841,9 @@ pub struct Config {
     /// Matches hosted at once; 0 hosts none (`--observe`, or a feed
     /// started by hand).
     pub slots: u16,
+    /// Of the slots other than the demo slot, those kept for signed-in
+    /// hosts.
+    pub registered_slots: u16,
     /// Slot `i` hosts its game on UDP port `port_base + i`.
     pub port_base: u16,
     /// Observer connections summed over every match; 0 refuses them all.
@@ -853,6 +880,11 @@ impl Config {
                 self.port(slots - 1)
             ),
         };
+        let registered = match self.registered_slots {
+            0 => String::new(),
+            1 => ", 1 slot kept for signed-in players".to_string(),
+            n => format!(", {n} slots kept for signed-in players"),
+        };
         let admin = if self.admin_key.is_some() {
             "admin key set"
         } else {
@@ -869,7 +901,7 @@ impl Config {
             ""
         };
         format!(
-            "{hosting}, at most {} observers, {admin}, matches stop after {} min of wall time or {} min of game time{ai_only}{demo}",
+            "{hosting}{registered}, at most {} observers, {admin}, matches stop after {} min of wall time or {} min of game time{ai_only}{demo}",
             self.max_observers,
             self.wall_limit.as_secs() / 60,
             self.game_limit.as_secs() / 60

@@ -30,6 +30,12 @@ engine_dir = "engines"
 [hosting]
 # Matches hosted at once; 0 hosts none (--slots).
 slots = 1
+# Slots kept for hosts signed in with an account: an anonymous host
+# gets a slot only while more are free than these still unfilled ones.
+# -1 for half the slots other than the demo slot, rounded down
+# (--registered-slots). Without accounts (no discord_client_id) none
+# are kept.
+registered_slots = -1
 # Slot i hosts its game on UDP port port_base + i (--port-base). The
 # engine's default port is left to any 0 A.D. hosted on this machine.
 port_base = 20777

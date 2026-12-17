@@ -88,6 +88,7 @@ use crate::lease::Lease;
 use crate::play::Play;
 use crate::registry::MatchId;
 use crate::registry::Registry;
+use crate::registry::SlotFree;
 use crate::usage::Usage;
 use crate::view::Hub;
 use crate::view::Message;
@@ -96,7 +97,7 @@ use crate::view::View;
 
 const USAGE: &str = "usage: specula-server [SOCKET] [--config FILE] \
                      [--observe HOST:PORT | [--slots N] \
-                     [--port-base PORT]] [--max-observers N] [--admin-key KEY] \
+                     [--registered-slots N] [--port-base PORT]] [--max-observers N] [--admin-key KEY] \
                      [--delay SECONDS] [--history DIR] [--history-limit SIZE] [--usage DIR] \
                      [--engine-dir DIR] [--stats-key KEY] [--metrics-address IP] \
                      [--metrics-port PORT] [--wall-limit MINUTES] \
@@ -834,9 +835,11 @@ fn new_status(registry: &State<Arc<Registry>>, player: Player) -> Option<Json> {
         .id
         .clone()
         .and_then(|visitor| registry.own_hosted(&visitor));
+    let free = registry.slot_free(player.account.is_some());
     Some(Json(
         play::form_json(
-            own.is_some() || !registry.slot_free(),
+            own.is_some() || free == SlotFree::No,
+            own.is_none() && free == SlotFree::KeptForSignedIn,
             own,
             registry.latest_running(),
             registry.stopping(),
@@ -873,7 +876,13 @@ fn play_new(
         .and_then(|text| serde_json::from_str::<serde_json::Value>(text).ok())
         .filter(serde_json::Value::is_object);
     registry
-        .open_setup(&visitor, nickname, None, batch.as_ref())
+        .open_setup(
+            &visitor,
+            nickname,
+            None,
+            batch.as_ref(),
+            player.account.is_some(),
+        )
         .map(|id| {
             // The log keeps to the browser's id, which the consent is for.
             usage.setup(
@@ -905,7 +914,7 @@ fn play_action(
     // Also once the match is dropped, from the end screen left open.
     if action == "rematch" {
         return registry
-            .rematch(&visitor, id)
+            .rematch(&visitor, id, player.account.is_some())
             .map(|new| new.to_string())
             .map_err(refuse);
     }
@@ -2037,6 +2046,7 @@ struct Flags {
     socket: Option<String>,
     observe: Option<String>,
     slots: Option<u16>,
+    registered_slots: Option<i32>,
     port_base: Option<u16>,
     max_observers: Option<u32>,
     admin_key: Option<String>,
@@ -2159,6 +2169,11 @@ fn parse_flags() -> Result<Flags, String> {
                 n.parse()
                     .map_err(|_| format!("--slots {n}: expected a number of matches"))?,
             );
+        } else if arg == "--registered-slots" {
+            let n = args.next().ok_or("--registered-slots needs N")?;
+            flags.registered_slots = Some(n.parse().map_err(|_| {
+                format!("--registered-slots {n}: expected a number of slots, -1 for half")
+            })?);
         } else if arg == "--port-base" {
             let port = args.next().ok_or("--port-base needs PORT")?;
             flags.port_base = Some(
@@ -2189,8 +2204,10 @@ fn parse_flags() -> Result<Flags, String> {
         }
     }
     // Both would feed the one socket.
-    if flags.observe.is_some() && (flags.slots.is_some() || flags.port_base.is_some()) {
-        return Err("--observe excludes --slots and --port-base".to_string());
+    if flags.observe.is_some()
+        && (flags.slots.is_some() || flags.port_base.is_some() || flags.registered_slots.is_some())
+    {
+        return Err("--observe excludes --slots, --registered-slots and --port-base".to_string());
     }
     Ok(flags)
 }
@@ -2210,6 +2227,7 @@ impl Flags {
             (!self.mods.is_empty()).then_some(self.mods),
         );
         set(&mut file.hosting.slots, self.slots);
+        set(&mut file.hosting.registered_slots, self.registered_slots);
         set(&mut file.hosting.port_base, self.port_base);
         set(&mut file.hosting.max_observers, self.max_observers);
         set(&mut file.hosting.admin_key, self.admin_key);
@@ -2253,6 +2271,13 @@ fn parse_args() -> Result<Launch, String> {
     };
     flags.apply(&mut file);
     file.validate()?;
+    let human = file.slots().saturating_sub(u16::from(file.demo.enabled));
+    if file.accounts.discord_client_id.is_empty()
+        && (file.hosting.registered_slots > 0
+            || (file.hosting.registered_slots == -1 && human >= 2))
+    {
+        println!("no slots kept for signed-in players: accounts are off (no --discord-client-id)");
+    }
     let accounts = match non_empty(&file.accounts.discord_client_id) {
         None => None,
         Some(client_id) => Some(accounts::Settings {
@@ -2280,6 +2305,7 @@ fn parse_args() -> Result<Launch, String> {
         observe: file.observe(),
         config: Config {
             slots: file.slots(),
+            registered_slots: file.registered_slots(),
             port_base: hosting.port_base,
             max_observers: hosting.max_observers,
             admin_key: non_empty(&hosting.admin_key),

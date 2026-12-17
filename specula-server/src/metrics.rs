@@ -59,7 +59,14 @@ const SOCKET_KINDS: &[&str] = &[
     "chat",
 ];
 const PHASES: &[&str] = &["setup", "loading", "running", "ended"];
-const SLOT_STATES: &[&str] = &["free", "used", "demo_free", "demo_used"];
+const SLOT_STATES: &[&str] = &[
+    "free",
+    "used",
+    "registered_free",
+    "registered_used",
+    "demo_free",
+    "demo_used",
+];
 const RENDERERS: &[&str] = &["webgpu", "webgl2", "other"];
 
 // Matches and slots.
@@ -67,7 +74,7 @@ const RENDERERS: &[&str] = &["webgpu", "webgl2", "other"];
 pub static SLOTS: LazyLock<IntGaugeVec> = LazyLock::new(|| {
     register_int_gauge_vec!(
         "specula_slots",
-        "Hosting slots, by whether a match holds the slot and whether it is the demo slot",
+        "Hosting slots, by whether a match holds the slot and its pool: free and used are anonymous hosts' (free: open to anyone), registered_* those kept for or held by signed-in hosts, demo_* the demo slot",
         &["state"]
     )
     .unwrap()
