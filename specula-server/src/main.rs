@@ -202,7 +202,10 @@ async fn main() {
     let catalog = if config.slots == 0 {
         None
     } else {
-        match catalog::data_dir().and_then(|root| Ok((catalog::Catalog::load(&root)?, root))) {
+        match catalog::data_dir().and_then(|root| {
+            let mods = catalog::engine_mods()?;
+            Ok((catalog::Catalog::load(&root, &mods)?, root))
+        }) {
             Ok((catalog, root)) => {
                 println!("{}", catalog.summary(&root));
                 Some(catalog)
@@ -1962,6 +1965,7 @@ struct Flags {
     history_limit: Option<String>,
     usage_dir: Option<PathBuf>,
     engine_dir: Option<PathBuf>,
+    mods: Vec<PathBuf>,
     stats_key: Option<String>,
     wall_limit: Option<u32>,
     game_limit: Option<u32>,
@@ -2033,6 +2037,10 @@ fn parse_flags() -> Result<Flags, String> {
                 })?);
         } else if arg == "--engine-dir" {
             flags.engine_dir = Some(args.next().ok_or("--engine-dir needs DIR")?.into());
+        } else if arg == "--mod" {
+            flags
+                .mods
+                .push(args.next().ok_or("--mod needs DIR")?.into());
         } else if arg == "--accounts" {
             flags.accounts_db = Some(args.next().ok_or("--accounts needs FILE")?.into());
         } else if arg == "--discord-client-id" {
@@ -2102,6 +2110,10 @@ impl Flags {
         set(&mut file.server.socket, self.socket);
         set(&mut file.server.observe, self.observe);
         set(&mut file.server.engine_dir, self.engine_dir);
+        set(
+            &mut file.engine.mods,
+            (!self.mods.is_empty()).then_some(self.mods),
+        );
         set(&mut file.hosting.slots, self.slots);
         set(&mut file.hosting.port_base, self.port_base);
         set(&mut file.hosting.max_observers, self.max_observers);

@@ -9,7 +9,8 @@
 //! options: --time-limit MIN (game time, default 180), --ai-seed N,
 //!   --keep DIR (replays and logs), --jobs N (matches at once, default 8),
 //!   --results FILE (JSON lines, default target/harness/<dir>.jsonl),
-//!   --wall-limit MIN (per match, default 60)
+//!   --wall-limit MIN (per match, default 60), --mod DIR (a mod to load
+//!   after public, such as an AI; repeatable)
 //! pairs: --seeds N (map and AI seeds 1..=N, default 1, files <a>-<b>-<seed>
 //!   when above 1), --no-mirrors
 //! maps: --civ CODE (default athen), --seeds N (default 10), --keyword WORD
@@ -48,6 +49,7 @@ struct Config {
     seeds: Option<u32>,
     no_mirrors: bool,
     keyword: String,
+    mods: Vec<PathBuf>,
 }
 
 fn main() -> ExitCode {
@@ -63,6 +65,7 @@ fn main() -> ExitCode {
         seeds: None,
         no_mirrors: false,
         keyword: "multiplayer".to_string(),
+        mods: Vec::new(),
     };
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -99,6 +102,7 @@ fn main() -> ExitCode {
                 config.no_mirrors = true;
                 Ok(())
             }
+            "--mod" => value(&arg).map(|v| config.mods.push(PathBuf::from(v))),
             "--keep" => value(&arg).map(|v| config.keep = Some(PathBuf::from(v))),
             "--results" => value(&arg).map(|v| config.results = Some(PathBuf::from(v))),
             _ if arg.starts_with("--") => Err(format!("unknown option {arg}")),
@@ -162,6 +166,7 @@ fn run_test(mut setup: Setup, config: &Config, parallel: bool) -> Result<Value, 
         },
         cache_dir: Path::new(SCRATCH).join("cache"),
         keep: config.keep.is_some(),
+        mods: config.mods.clone(),
     };
     let (one, two) = (options(0), options(1));
     let mirror = setup.is_mirror();

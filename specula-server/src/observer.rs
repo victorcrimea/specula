@@ -78,6 +78,12 @@ impl EngineDirs {
         self
     }
 
+    /// Where the engine finds user mods (`Paths.cpp`: the data dir's
+    /// `0ad/mods`), so a hosted match's engine mods go here.
+    pub fn mods(&self) -> Option<PathBuf> {
+        Some(self.data.as_ref()?.join("0ad").join("mods"))
+    }
+
     /// The replay folders the engine writes, one per game it started
     /// (`VisualReplay::GetDirectoryPath`, `CReplayLogger::StartGame`).
     pub fn replays(&self) -> Option<PathBuf> {

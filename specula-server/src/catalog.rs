@@ -238,11 +238,38 @@ pub fn data_dir() -> Result<PathBuf, String> {
     Ok(binaries.join("data").join("mods").join("public"))
 }
 
+/// A mod the hosted games' engines load on top of `public` (`[engine]
+/// mods`).
+pub struct EngineMod {
+    /// What `-mod=` names: the engine finds a mod by its directory's name,
+    /// so the copy each game gets is named by the mod.json's "name".
+    pub name: String,
+    pub dir: PathBuf,
+}
+
+pub fn engine_mods() -> Result<Vec<EngineMod>, String> {
+    crate::config::tuning()
+        .engine
+        .mods
+        .iter()
+        .map(|dir| {
+            let json = read_json(&dir.join("mod.json"))?;
+            let name = text(&json, "name")
+                .filter(|name| !name.is_empty() && !name.contains(['/', '.']))
+                .ok_or_else(|| format!("{}: no usable \"name\" in mod.json", dir.display()))?;
+            Ok(EngineMod {
+                name,
+                dir: dir.clone(),
+            })
+        })
+        .collect()
+}
+
 impl Catalog {
     /// A map that cannot be read is left out with a warning, as vanilla's
     /// map list leaves it out; anything else missing is an error, since the
     /// setup cannot work without it.
-    pub fn load(root: &Path) -> Result<Catalog, String> {
+    pub fn load(root: &Path, mods: &[EngineMod]) -> Result<Catalog, String> {
         let mut maps = Vec::new();
         for kind in MapType::ALL {
             read_maps(root, kind, &mut maps)?;
@@ -278,7 +305,7 @@ impl Catalog {
             )?,
             victory_conditions: read_victory_conditions(&settings.join("victory_conditions"))?,
             previews: read_previews(root)?,
-            ais: read_ais(root)?,
+            ais: read_ais(root, mods)?,
         })
     }
 
@@ -684,11 +711,22 @@ fn read_previews(root: &Path) -> Result<Vec<String>, String> {
     Ok(names)
 }
 
-/// `ICmpAIManager::GetAIs`: every `*.json` below `simulation/ai/`.
-fn read_ais(root: &Path) -> Result<Vec<AiBot>, String> {
-    let dir = root.join(AIS_DIR);
+/// `ICmpAIManager::GetAIs`: every `*.json` below `simulation/ai/`, in
+/// public and in the engine mods, a later mod's AI replacing one of the
+/// same id as its files do in the VFS.
+fn read_ais(root: &Path, mods: &[EngineMod]) -> Result<Vec<AiBot>, String> {
     let mut ais = Vec::new();
-    collect_ais(&dir, None, &mut ais)?;
+    collect_ais(&root.join(AIS_DIR), None, &mut ais)?;
+    for engine_mod in mods {
+        let dir = engine_mod.dir.join(AIS_DIR);
+        if !dir.is_dir() {
+            continue;
+        }
+        let mut found = Vec::new();
+        collect_ais(&dir, None, &mut found)?;
+        ais.retain(|ai| found.iter().all(|new| new.id != ai.id));
+        ais.extend(found);
+    }
     ais.sort_by(|a, b| a.name.cmp(&b.name));
     Ok(ais)
 }

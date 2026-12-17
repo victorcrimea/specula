@@ -39,6 +39,8 @@ pub struct Options {
     pub work_dir: PathBuf,
     pub cache_dir: PathBuf,
     pub keep: bool,
+    /// Mod directories, each with its mod.json.
+    pub mods: Vec<PathBuf>,
 }
 
 #[derive(Clone)]
@@ -93,6 +95,17 @@ fn run(setup: &Setup, options: &Options) -> Result<MatchResult, String> {
         fs::create_dir_all(directory)
             .map_err(|error| format!("cannot create {}: {error}", directory.display()))?;
     }
+    let mut mod_args = Vec::new();
+    if !options.mods.is_empty() {
+        mod_args.push("-mod=public".to_string());
+    }
+    for source in &options.mods {
+        let name = mod_name(source)?;
+        // A copy, not a symlink: the engine lists the user mods directory
+        // itself, and every match gets the mod as it was at its start.
+        copy_dir(source, &data.join("0ad").join("mods").join(&name))?;
+        mod_args.push(format!("-mod={name}"));
+    }
     fs::write(
         settings_dir.join("matchsettings.json"),
         setup.value.to_string(),
@@ -116,6 +129,7 @@ fn run(setup: &Setup, options: &Options) -> Result<MatchResult, String> {
         .arg("-autostart-nonvisual")
         .arg("-autostart-player=-1")
         .arg("-unique-logs")
+        .args(&mod_args)
         .env("XDG_DATA_HOME", &data)
         .env("XDG_CONFIG_HOME", &config)
         .env("XDG_STATE_HOME", &state)
@@ -184,6 +198,36 @@ fn run(setup: &Setup, options: &Options) -> Result<MatchResult, String> {
         let _ = fs::remove_dir_all(&work);
     }
     Ok(result)
+}
+
+/// The name the engine enables a mod by is its directory's, so the copy
+/// is named by the mod.json's "name".
+fn mod_name(dir: &Path) -> Result<String, String> {
+    let path = dir.join("mod.json");
+    let text = fs::read_to_string(&path).map_err(|error| format!("{}: {error}", path.display()))?;
+    let value: Value =
+        serde_json::from_str(&text).map_err(|error| format!("{}: {error}", path.display()))?;
+    value["name"]
+        .as_str()
+        .filter(|name| !name.is_empty() && !name.contains(['/', '.']))
+        .map(str::to_string)
+        .ok_or_else(|| format!("{}: no usable \"name\"", path.display()))
+}
+
+fn copy_dir(from: &Path, to: &Path) -> Result<(), String> {
+    fs::create_dir_all(to).map_err(|error| format!("cannot create {}: {error}", to.display()))?;
+    let entries = fs::read_dir(from).map_err(|error| format!("{}: {error}", from.display()))?;
+    for entry in entries.flatten() {
+        let source = entry.path();
+        let target = to.join(entry.file_name());
+        if source.is_dir() {
+            copy_dir(&source, &target)?;
+        } else {
+            fs::copy(&source, &target)
+                .map_err(|error| format!("cannot copy {}: {error}", source.display()))?;
+        }
+    }
+    Ok(())
 }
 
 fn player_result(value: &Value) -> PlayerResult {

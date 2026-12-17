@@ -18,6 +18,7 @@ use std::collections::HashMap;
 use std::collections::HashSet;
 use std::io::Write;
 use std::os::unix::net::UnixStream;
+use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
 use std::sync::Condvar;
@@ -420,10 +421,11 @@ impl Play {
             eprintln!("cannot write the settings file {}: {error}", file.display());
             return Err("cannot write the settings file");
         }
-        let args = [
+        let mut args = vec![
             format!("-autostart={map}"),
             format!("-autostart-specula-settings={SETTINGS_VFS_PATH}"),
         ];
+        args.extend(self.install_mods()?);
         let previous = previous.lock().unwrap().take();
         self.generation.store(generation, Ordering::SeqCst);
         self.inner.lock().unwrap().game = Some(Game {
@@ -482,6 +484,36 @@ impl Play {
             }
             on_exit();
         }))
+    }
+
+    /// Copies the engine mods into the run's data dir and gives their
+    /// `-mod=` arguments. A copy, not a symlink: the engine lists the user
+    /// mods directory itself, and the game keeps the mod as it was at its
+    /// start while the source is being worked on.
+    fn install_mods(&self) -> Result<Vec<String>, &'static str> {
+        let mods = crate::catalog::engine_mods().map_err(|error| {
+            eprintln!("cannot read the engine mods: {error}");
+            "cannot read the engine mods"
+        })?;
+        if mods.is_empty() {
+            return Ok(Vec::new());
+        }
+        let root = self
+            .dirs
+            .mods()
+            .ok_or("the engine has no data dir for its mods")?;
+        // `-mod=` replaces the default list, which public was part of.
+        let mut args = vec!["-mod=public".to_string()];
+        for engine_mod in &mods {
+            let target = root.join(&engine_mod.name);
+            let _ = std::fs::remove_dir_all(&target);
+            if let Err(error) = copy_dir(&engine_mod.dir, &target) {
+                eprintln!("cannot copy the mod {}: {error}", engine_mod.dir.display());
+                return Err("cannot copy an engine mod");
+            }
+            args.push(format!("-mod={}", engine_mod.name));
+        }
+        Ok(args)
     }
 
     /// Compares what the engine reports it launched with to what was sent,
@@ -2427,4 +2459,18 @@ pub fn push_string(out: &mut String, text: &str) {
         }
     }
     out.push('"');
+}
+
+fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let target = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            copy_dir(&entry.path(), &target)?;
+        } else {
+            std::fs::copy(entry.path(), &target)?;
+        }
+    }
+    Ok(())
 }

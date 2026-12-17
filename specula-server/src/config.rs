@@ -501,6 +501,12 @@ pub struct EngineSection {
     pub restart_delay_secs: u64,
     /// Run log dirs kept under <engine_dir>/logs, newest first.
     pub keep_logs: usize,
+    /// Mods each hosted match's engine loads on top of public (--mod DIR,
+    /// repeatable): directories holding a mod.json, such as
+    /// ../atlas-specula/mod for the Atlas bot. The AIs they hold can be
+    /// picked in the setup. Each game gets a copy as the mod is when the
+    /// game starts.
+    pub mods: Vec<PathBuf>,
 }
 
 impl Default for EngineSection {
@@ -510,6 +516,7 @@ impl Default for EngineSection {
             silence_limit_secs: 120,
             restart_delay_secs: 5,
             keep_logs: 20,
+            mods: Vec::new(),
         }
     }
 }
