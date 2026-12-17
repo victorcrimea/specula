@@ -362,5 +362,6 @@
   "no such match": "没有这个游戏",
   "LIVE. Others see it %(delay)ss later": "直播。其他人晚 %(delay)s 秒看到",
   "Match over: the server administrator ended it.": "游戏结束：服务器管理员终止了游戏。",
-  "Ended by an administrator": "已被管理员终止"
+  "Ended by an administrator": "已被管理员终止",
+  "Terms and privacy": "条款与隐私"
 }

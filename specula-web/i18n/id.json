@@ -362,5 +362,6 @@
   "no such match": "permainan tidak ditemukan",
   "LIVE. Others see it %(delay)ss later": "LANGSUNG. Orang lain melihatnya %(delay)s dtk kemudian",
   "Match over: the server administrator ended it.": "Permainan selesai: administrator server mengakhirinya.",
-  "Ended by an administrator": "Diakhiri oleh administrator"
+  "Ended by an administrator": "Diakhiri oleh administrator",
+  "Terms and privacy": "Ketentuan dan privasi"
 }

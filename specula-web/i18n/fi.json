@@ -362,5 +362,6 @@
   "no such match": "peliä ei ole",
   "LIVE. Others see it %(delay)ss later": "SUORA. Muut näkevät sen %(delay)s s myöhemmin",
   "Match over: the server administrator ended it.": "Peli päättyi: palvelimen ylläpitäjä lopetti sen.",
-  "Ended by an administrator": "Ylläpitäjän lopettama"
+  "Ended by an administrator": "Ylläpitäjän lopettama",
+  "Terms and privacy": "Ehdot ja tietosuoja"
 }

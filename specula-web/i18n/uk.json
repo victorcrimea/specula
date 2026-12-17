@@ -362,5 +362,6 @@
   "no such match": "такої гри немає",
   "LIVE. Others see it %(delay)ss later": "НАЖИВО. Інші бачать це на %(delay)s с пізніше",
   "Match over: the server administrator ended it.": "Гру закінчено: її завершив адміністратор сервера.",
-  "Ended by an administrator": "Завершено адміністратором"
+  "Ended by an administrator": "Завершено адміністратором",
+  "Terms and privacy": "Умови та конфіденційність"
 }

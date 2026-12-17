@@ -52,6 +52,12 @@ admin_key = ""
 # request, like a Cloudflare Tunnel, makes it trustworthy. Empty takes
 # the connection's own address.
 ip_header = "CF-Connecting-IP"
+# Named on /terms.html as who runs the site; empty leaves a neutral
+# wording.
+operator_name = ""
+# How to reach the operator, shown on /terms.html; empty leaves the
+# address out.
+operator_email = ""
 # How late viewers see the game, in seconds; 0 for live (--delay).
 # Long enough that a player cannot scout the opponent through the
 # broadcast.

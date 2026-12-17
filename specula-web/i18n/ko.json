@@ -362,5 +362,6 @@
   "no such match": "해당 게임이 없습니다",
   "LIVE. Others see it %(delay)ss later": "실시간. 다른 사람에게는 %(delay)s초 늦게 보입니다",
   "Match over: the server administrator ended it.": "게임 종료: 서버 관리자가 게임을 끝냈습니다.",
-  "Ended by an administrator": "관리자가 종료함"
+  "Ended by an administrator": "관리자가 종료함",
+  "Terms and privacy": "이용 약관 및 개인정보"
 }

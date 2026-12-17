@@ -362,5 +362,6 @@
   "no such match": "no existeix aquesta partida",
   "LIVE. Others see it %(delay)ss later": "EN DIRECTE. Els altres ho veuen %(delay)s s més tard",
   "Match over: the server administrator ended it.": "Partida acabada: l'administrador del servidor l'ha finalitzada.",
-  "Ended by an administrator": "Finalitzada per un administrador"
+  "Ended by an administrator": "Finalitzada per un administrador",
+  "Terms and privacy": "Condicions i privadesa"
 }

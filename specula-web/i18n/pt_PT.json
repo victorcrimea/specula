@@ -362,5 +362,6 @@
   "no such match": "jogo não encontrado",
   "LIVE. Others see it %(delay)ss later": "EM DIRETO. Os outros veem %(delay)s s depois",
   "Match over: the server administrator ended it.": "Jogo terminado: o administrador do servidor terminou-o.",
-  "Ended by an administrator": "Terminado por um administrador"
+  "Ended by an administrator": "Terminado por um administrador",
+  "Terms and privacy": "Termos e privacidade"
 }

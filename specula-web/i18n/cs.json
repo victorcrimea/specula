@@ -362,5 +362,6 @@
   "no such match": "taková hra neexistuje",
   "LIVE. Others see it %(delay)ss later": "ŽIVĚ. Ostatní to vidí o %(delay)s s později",
   "Match over: the server administrator ended it.": "Hra skončila: ukončil ji správce serveru.",
-  "Ended by an administrator": "Ukončeno správcem"
+  "Ended by an administrator": "Ukončeno správcem",
+  "Terms and privacy": "Podmínky a soukromí"
 }

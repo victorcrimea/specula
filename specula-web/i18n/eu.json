@@ -362,5 +362,6 @@
   "no such match": "ez dago halako jokorik",
   "LIVE. Others see it %(delay)ss later": "ZUZENEAN. Besteek %(delay)s s geroago ikusten dute",
   "Match over: the server administrator ended it.": "Jokoa amaitu da: zerbitzariaren administratzaileak amaitu du.",
-  "Ended by an administrator": "Administratzaile batek amaitua"
+  "Ended by an administrator": "Administratzaile batek amaitua",
+  "Terms and privacy": "Baldintzak eta pribatutasuna"
 }

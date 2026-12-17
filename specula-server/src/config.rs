@@ -169,6 +169,12 @@ pub struct HostingSection {
     /// request, like a Cloudflare Tunnel, makes it trustworthy. Empty takes
     /// the connection's own address.
     pub ip_header: String,
+    /// Named on /terms.html as who runs the site; empty leaves a neutral
+    /// wording.
+    pub operator_name: String,
+    /// How to reach the operator, shown on /terms.html; empty leaves the
+    /// address out.
+    pub operator_email: String,
     /// How late viewers see the game, in seconds; 0 for live (--delay).
     /// Long enough that a player cannot scout the opponent through the
     /// broadcast.
@@ -193,6 +199,8 @@ impl Default for HostingSection {
             max_observers: 100,
             admin_key: String::new(),
             ip_header: "CF-Connecting-IP".to_string(),
+            operator_name: String::new(),
+            operator_email: String::new(),
             delay_secs: 120,
             wall_limit_minutes: 240,
             game_limit_minutes: 240,

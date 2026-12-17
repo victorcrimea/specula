@@ -129,6 +129,7 @@ impl<'r> FromParam<'r> for Page {
             "lobby.html",
             "setup.html",
             "signup.html",
+            "terms.html",
             // Served only to the admin, by `admin::page`.
             "admin.html",
         ]
@@ -425,10 +426,17 @@ pub async fn page(
     cookies: &CookieJar<'_>,
     referrer: Referrer,
 ) -> Option<RawHtml<String>> {
-    if page.0 != "unit.html" {
+    if page.0 != "unit.html" && page.0 != "terms.html" {
         return None;
     }
     render(page.0, pkg, assets, atlases, usage, cookies, referrer).await
+}
+
+fn escape_html(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
 }
 
 pub async fn render(
@@ -461,6 +469,23 @@ pub async fn render(
             .await
             .map_or_else(|| "a few GB".to_string(), format_size);
         html = html.replace(ASSETS_SIZE_PLACEHOLDER, &size);
+    }
+    if name == "terms.html" {
+        let hosting = &crate::config::tuning().hosting;
+        let operator = if hosting.operator_name.is_empty() {
+            "the operator of this site".to_string()
+        } else {
+            escape_html(&hosting.operator_name)
+        };
+        let email = escape_html(&hosting.operator_email);
+        let contact = if email.is_empty() {
+            String::new()
+        } else {
+            format!(" by email at <a href=\"mailto:{email}\">{email}</a>")
+        };
+        html = html
+            .replace("OPERATOR_NAME", &operator)
+            .replace("OPERATOR_EMAIL", &contact);
     }
     for (placeholder, name) in ATLAS_PLACEHOLDERS {
         if html.contains(placeholder) {

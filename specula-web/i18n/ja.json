@@ -362,5 +362,6 @@
   "no such match": "そのゲームはありません",
   "LIVE. Others see it %(delay)ss later": "ライブ。他の人には %(delay)s 秒遅れて表示されます",
   "Match over: the server administrator ended it.": "ゲーム終了: サーバー管理者が終了しました。",
-  "Ended by an administrator": "管理者により終了"
+  "Ended by an administrator": "管理者により終了",
+  "Terms and privacy": "利用規約とプライバシー"
 }

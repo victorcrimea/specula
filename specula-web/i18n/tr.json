@@ -362,5 +362,6 @@
   "no such match": "böyle bir oyun yok",
   "LIVE. Others see it %(delay)ss later": "CANLI. Diğerleri %(delay)s sn sonra görüyor",
   "Match over: the server administrator ended it.": "Oyun bitti: sunucu yöneticisi oyunu sonlandırdı.",
-  "Ended by an administrator": "Bir yönetici tarafından sonlandırıldı"
+  "Ended by an administrator": "Bir yönetici tarafından sonlandırıldı",
+  "Terms and privacy": "Koşullar ve gizlilik"
 }

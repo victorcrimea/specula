@@ -362,5 +362,6 @@
   "no such match": "dit spel bestaat niet",
   "LIVE. Others see it %(delay)ss later": "LIVE. Anderen zien het %(delay)s s later",
   "Match over: the server administrator ended it.": "Spel voorbij: de serverbeheerder heeft het beëindigd.",
-  "Ended by an administrator": "Beëindigd door een beheerder"
+  "Ended by an administrator": "Beëindigd door een beheerder",
+  "Terms and privacy": "Voorwaarden en privacy"
 }

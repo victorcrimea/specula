@@ -362,5 +362,6 @@
   "no such match": "沒有這個遊戲",
   "LIVE. Others see it %(delay)ss later": "直播。其他人晚 %(delay)s 秒看到",
   "Match over: the server administrator ended it.": "遊戲結束：伺服器管理員終止了遊戲。",
-  "Ended by an administrator": "已被管理員終止"
+  "Ended by an administrator": "已被管理員終止",
+  "Terms and privacy": "條款與隱私"
 }

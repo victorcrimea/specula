@@ -362,5 +362,6 @@
   "no such match": "admin page refusal: the match is not on this server any more",
   "LIVE. Others see it %(delay)ss later": "chip at the top right of the match page for the server admin, who watches without the delay; delay is the observers' delay in seconds, and the s after it stands for seconds",
   "Match over: the server administrator ended it.": "text of the match-over panel when the server admin ended the game",
-  "Ended by an administrator": "badge on a lobby card of a stored match that the server admin ended"
+  "Ended by an administrator": "badge on a lobby card of a stored match that the server admin ended",
+  "Terms and privacy": "link in the lobby footer and the game page's settings credits to the site's Terms of Service and Privacy Policy page"
 }

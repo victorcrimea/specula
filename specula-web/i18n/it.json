@@ -362,5 +362,6 @@
   "no such match": "partita inesistente",
   "LIVE. Others see it %(delay)ss later": "IN DIRETTA. Gli altri la vedono %(delay)s s dopo",
   "Match over: the server administrator ended it.": "Partita finita: l'amministratore del server l'ha terminata.",
-  "Ended by an administrator": "Terminata da un amministratore"
+  "Ended by an administrator": "Terminata da un amministratore",
+  "Terms and privacy": "Termini e privacy"
 }

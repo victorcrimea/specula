@@ -362,5 +362,6 @@
   "no such match": "spelet finns inte",
   "LIVE. Others see it %(delay)ss later": "LIVE. Andra ser det %(delay)s s senare",
   "Match over: the server administrator ended it.": "Spelet är slut: serveradministratören avslutade det.",
-  "Ended by an administrator": "Avslutat av en administratör"
+  "Ended by an administrator": "Avslutat av en administratör",
+  "Terms and privacy": "Villkor och integritet"
 }

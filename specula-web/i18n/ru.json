@@ -362,5 +362,6 @@
   "no such match": "такой игры нет",
   "LIVE. Others see it %(delay)ss later": "ВЖИВУЮ. Остальные видят это на %(delay)s с позже",
   "Match over: the server administrator ended it.": "Игра окончена: её завершил администратор сервера.",
-  "Ended by an administrator": "Завершена администратором"
+  "Ended by an administrator": "Завершена администратором",
+  "Terms and privacy": "Условия и конфиденциальность"
 }

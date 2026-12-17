@@ -362,5 +362,6 @@
   "no such match": "nie ma takiej gry",
   "LIVE. Others see it %(delay)ss later": "NA ŻYWO. Inni widzą to %(delay)s s później",
   "Match over: the server administrator ended it.": "Koniec gry: administrator serwera ją zakończył.",
-  "Ended by an administrator": "Zakończona przez administratora"
+  "Ended by an administrator": "Zakończona przez administratora",
+  "Terms and privacy": "Regulamin i prywatność"
 }

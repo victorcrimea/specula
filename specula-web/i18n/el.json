@@ -362,5 +362,6 @@
   "no such match": "δεν υπάρχει τέτοιο παιχνίδι",
   "LIVE. Others see it %(delay)ss later": "ΖΩΝΤΑΝΑ. Οι άλλοι το βλέπουν %(delay)s δ. αργότερα",
   "Match over: the server administrator ended it.": "Το παιχνίδι τελείωσε: το τερμάτισε ο διαχειριστής του διακομιστή.",
-  "Ended by an administrator": "Τερματίστηκε από διαχειριστή"
+  "Ended by an administrator": "Τερματίστηκε από διαχειριστή",
+  "Terms and privacy": "Όροι και απόρρητο"
 }

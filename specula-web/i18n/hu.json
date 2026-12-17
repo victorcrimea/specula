@@ -362,5 +362,6 @@
   "no such match": "nincs ilyen játék",
   "LIVE. Others see it %(delay)ss later": "ÉLŐ. Mások %(delay)s mp késéssel látják",
   "Match over: the server administrator ended it.": "A játéknak vége: a szerver adminisztrátora befejezte.",
-  "Ended by an administrator": "Adminisztrátor fejezte be"
+  "Ended by an administrator": "Adminisztrátor fejezte be",
+  "Terms and privacy": "Feltételek és adatvédelem"
 }
