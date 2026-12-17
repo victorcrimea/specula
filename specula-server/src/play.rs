@@ -414,7 +414,7 @@ impl Play {
     /// `port` and `engine_dirs` are the slot's.
     pub fn start(
         self: &Arc<Self>,
-        launch: Launch,
+        mut launch: Launch,
         previous: &Mutex<Option<JoinHandle<()>>>,
         generation: u64,
         port: u16,
@@ -428,6 +428,11 @@ impl Play {
             Some(Choice::Fixed(path)) => path.strip_prefix("maps/").unwrap_or(path).to_string(),
             _ => return Err("the settings name no map"),
         };
+        let mods = crate::catalog::engine_mods().map_err(|error| {
+            eprintln!("cannot read the engine mods: {error}");
+            "cannot read the engine mods"
+        })?;
+        mark_baked(&mut launch.attributes, &mods);
         let file = self
             .dirs
             .settings_file()
@@ -444,7 +449,7 @@ impl Play {
             format!("-autostart={map}"),
             format!("-autostart-specula-settings={SETTINGS_VFS_PATH}"),
         ];
-        args.extend(self.install_mods()?);
+        args.extend(self.install_mods(&mods)?);
         // With nobody's orders to wait for, a longer delay lets the host
         // run turns ahead of its own network round trip, which otherwise
         // caps a fast game at a few times real speed. AI orders are local
@@ -516,11 +521,10 @@ impl Play {
     /// `-mod=` arguments. A copy, not a symlink: the engine lists the user
     /// mods directory itself, and the game keeps the mod as it was at its
     /// start while the source is being worked on.
-    fn install_mods(&self) -> Result<Vec<String>, &'static str> {
-        let mods = crate::catalog::engine_mods().map_err(|error| {
-            eprintln!("cannot read the engine mods: {error}");
-            "cannot read the engine mods"
-        })?;
+    fn install_mods(
+        &self,
+        mods: &[crate::catalog::EngineMod],
+    ) -> Result<Vec<String>, &'static str> {
         if mods.is_empty() {
             return Ok(Vec::new());
         }
@@ -530,7 +534,7 @@ impl Play {
             .ok_or("the engine has no data dir for its mods")?;
         // `-mod=` replaces the default list, which public was part of.
         let mut args = vec!["-mod=public".to_string()];
-        for engine_mod in &mods {
+        for engine_mod in mods {
             let target = root.join(&engine_mod.name);
             let _ = std::fs::remove_dir_all(&target);
             if let Err(error) = copy_dir(&engine_mod.dir, &target) {
@@ -1676,7 +1680,9 @@ impl Play {
         if let Ok(metadata) = std::fs::read(folder.join(history::REPLAY_METADATA)) {
             files.push((history::REPLAY_METADATA, metadata));
         }
-        self.hub.store_replay(&files);
+        // Kept out of the zip: only a re-run with the baked mod plays it.
+        let commands_ai = std::fs::read(folder.join(history::REPLAY_COMMANDS_AI)).ok();
+        self.hub.store_replay(&files, commands_ai.as_deref());
     }
 
     /// Stops the engine of the host's game that a new setup replaces (D14),
@@ -2543,6 +2549,37 @@ pub fn push_string(out: &mut String, text: &str) {
         }
     }
     out.push('"');
+}
+
+/// Marks the slots whose AI comes from an engine mod (`SpeculaBake`) and
+/// names the mods the replay must not list (`SpeculaReplayDropMods`). The
+/// engine writes those AIs' commands into `commands.txt` as a human's, so
+/// vanilla plays the replay with no mod; Petra stays an AI there. The keys
+/// travel in the init attributes so the host and every observer agree.
+fn mark_baked(attributes: &mut Value, mods: &[crate::catalog::EngineMod]) {
+    if mods.is_empty() {
+        return;
+    }
+    let Some(settings) = attributes.get_mut("settings") else {
+        return;
+    };
+    if let Some(players) = settings.get_mut("PlayerData").and_then(Value::as_array_mut) {
+        for player in players {
+            let from_mod = player["AI"].as_str().is_some_and(|ai| {
+                !ai.is_empty()
+                    && mods
+                        .iter()
+                        .any(|engine_mod| engine_mod.dir.join("simulation/ai").join(ai).is_dir())
+            });
+            if from_mod && let Some(player) = player.as_object_mut() {
+                player.insert("SpeculaBake".into(), true.into());
+            }
+        }
+    }
+    settings["SpeculaReplayDropMods"] = mods
+        .iter()
+        .map(|engine_mod| Value::from(engine_mod.name.clone()))
+        .collect();
 }
 
 fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {

@@ -1,7 +1,7 @@
 From 990d3e9bc34990755468450aba371bbecc6eb2e5 Mon Sep 17 00:00:00 2001
 From: Viktor Semenov <suit.uanic@gmail.com>
 Date: Thu, 26 Nov 2026 18:45:04 +0000
-Subject: [PATCH 45/45] Add the Specula match autostart and the bot test
+Subject: [PATCH 45/46] Add the Specula match autostart and the bot test
  harness script
 
 ---

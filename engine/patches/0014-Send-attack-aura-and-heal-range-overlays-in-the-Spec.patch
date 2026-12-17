@@ -1,7 +1,7 @@
 From 04612a84d49a829151e842fa22e9f334825513d5 Mon Sep 17 00:00:00 2001
 From: Viktor Semenov <suit.uanic@gmail.com>
 Date: Tue, 20 Oct 2026 13:55:05 +0000
-Subject: [PATCH 14/45] Send attack, aura and heal range overlays in the
+Subject: [PATCH 14/46] Send attack, aura and heal range overlays in the
  Specula feed
 
 ---

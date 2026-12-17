@@ -1,7 +1,7 @@
 From b8b8bf6fa9193f43c096417730c1617fffb24851 Mon Sep 17 00:00:00 2001
 From: Viktor Semenov <suit.uanic@gmail.com>
 Date: Thu, 19 Nov 2026 16:35:29 +0000
-Subject: [PATCH 32/45] Pause the game from the Specula feed
+Subject: [PATCH 32/46] Pause the game from the Specula feed
 
 Uplink kind 3 pauses or resumes for a seat, record kind 26 reports who
 has the game paused and kind 27 is a keepalive every 10 s while paused.

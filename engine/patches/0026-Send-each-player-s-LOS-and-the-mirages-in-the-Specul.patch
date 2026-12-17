@@ -1,7 +1,7 @@
 From 887be98a6861998a63b5c04c6b24f807d1f1478b Mon Sep 17 00:00:00 2001
 From: Viktor Semenov <suit.uanic@gmail.com>
 Date: Tue, 10 Nov 2026 20:48:47 +0000
-Subject: [PATCH 26/45] Send each player's LOS and the mirages in the Specula
+Subject: [PATCH 26/46] Send each player's LOS and the mirages in the Specula
  feed
 
 Feed v15. An entity's visibility is GetLosVisibility for every player,

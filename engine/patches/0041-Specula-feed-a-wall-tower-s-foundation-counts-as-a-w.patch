@@ -1,7 +1,7 @@
 From 877ea058a318c79952c41cc635645b1cb5380713 Mon Sep 17 00:00:00 2001
 From: Viktor Semenov <suit.uanic@gmail.com>
 Date: Tue, 24 Nov 2026 18:12:07 +0000
-Subject: [PATCH 41/45] Specula feed: a wall tower's foundation counts as a
+Subject: [PATCH 41/46] Specula feed: a wall tower's foundation counts as a
  wall piece
 
 ---

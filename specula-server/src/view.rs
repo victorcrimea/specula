@@ -3363,7 +3363,7 @@ impl Hub {
     /// Zipped here, once, as every download is sent; the zip is the only
     /// copy stored. The deflate takes a moment, which the hub's lock must
     /// not wait for.
-    pub fn store_replay(&self, files: &[(&str, Vec<u8>)]) {
+    pub fn store_replay(&self, files: &[(&str, Vec<u8>)], commands_ai: Option<&[u8]>) {
         if self.history.is_none() {
             return;
         }
@@ -3384,6 +3384,12 @@ impl Hub {
         self.store(&state, |history, protect| {
             history.write_replay_zip(match_id, &zip, protect)
         });
+        if let Some(log) = commands_ai {
+            let packed = crate::compress::compress(log, 22);
+            self.store(&state, |history, protect| {
+                history.write_commands_ai(match_id, &packed, protect)
+            });
+        }
     }
 
     /// A keepalive: the engine is up while the game is paused.

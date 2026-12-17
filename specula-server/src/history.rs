@@ -20,6 +20,9 @@
 //!   vanilla 0 A.D. plays, zipped once when the engine hands it over.
 //!   Older matches have `replay/commands.txt` and `replay/metadata.json`
 //!   until packed.
+//! - `commands-ai.txt.br`: the engine's un-baked replay log of a match whose
+//!   engine-mod AI was baked into `replay.zip` as a human's commands; only
+//!   a re-run with that mod reproduces it. Brotli, never served.
 //! - `timeline.jsonl`: the public chat, flares and observer notifications
 //!   by turn (M43), served; `timeline.jsonl.br` once packed.
 //! - `chat-log.jsonl`: every chat line of every channel, for the operator to
@@ -59,6 +62,9 @@ pub const SUMMARY_DIR: &str = "summary";
 pub const SUMMARY_PACK_FILE: &str = "summary.pack.br";
 pub const REPLAY_DIR: &str = "replay";
 const REPLAY_ZIP: &str = "replay.zip";
+const COMMANDS_AI_FILE: &str = "commands-ai.txt.br";
+/// What the engine writes it as, beside `commands.txt`.
+pub const REPLAY_COMMANDS_AI: &str = "commands-ai.txt";
 /// The allocation unit sizes are rounded to before a write.
 const BLOCK: u64 = 4096;
 /// Vanilla lists a replay folder only with this file in it.
@@ -802,6 +808,20 @@ impl History {
             stored.replay_zip = true;
         }
         Ok(())
+    }
+
+    /// The un-baked command log, brotli compressed by the caller.
+    pub fn write_commands_ai(
+        &mut self,
+        match_id: u64,
+        packed: &[u8],
+        protect: &[u64],
+    ) -> io::Result<()> {
+        let path = self
+            .match_dir(match_id)
+            .ok_or_else(not_stored)?
+            .join(COMMANDS_AI_FILE);
+        self.write(match_id, &path, packed, protect)
     }
 
     /// None without a replay.

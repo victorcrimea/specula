@@ -1,7 +1,7 @@
 From aa0baa3288bbdcc252b7064bf3ee582cfb820bdc Mon Sep 17 00:00:00 2001
 From: Viktor Semenov <suit.uanic@gmail.com>
 Date: Sat, 21 Nov 2026 18:00:11 +0000
-Subject: [PATCH 33/45] Launch the Specula host from the server's settings file
+Subject: [PATCH 33/46] Launch the Specula host from the server's settings file
 
 The script reads the finalized initAttributes from the JSON file named
 by -autostart-specula-settings (a VFS path; the server writes it as

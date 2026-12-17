@@ -1,0 +1,1113 @@
+From b21feb42e154efdb1d784828053d8f00813d7aea Mon Sep 17 00:00:00 2001
+From: Viktor Semenov <suit.uanic@gmail.com>
+Date: Thu, 17 Dec 2026 17:22:59 +0000
+Subject: [PATCH 46/46] Bake engine-mod AIs into the replay as human commands
+
+An AI slot marked SpeculaBake gets its own RNG and shared script, runs by
+human rules, and its commands go to a baked queue that commands.txt logs
+as a human's. commands-ai.txt keeps the full log; commands.txt drops the
+engine mods, the AI keys and the full hashes.
+---
+ .../autostart/autostart_specula_match.js      |  27 ++
+ .../autostart/autostart_specula_play.js       |  27 +-
+ .../public/simulation/helpers/InitGame.js     |  23 +-
+ source/ps/Replay.cpp                          | 112 +++++++-
+ source/ps/Replay.h                            |  11 +-
+ source/scriptinterface/ScriptInterface.cpp    |   5 +
+ source/scriptinterface/ScriptInterface.h      |   6 +
+ .../simulation2/components/CCmpAIManager.cpp  | 272 ++++++++++++++++--
+ .../components/CCmpCommandQueue.cpp           |  47 +++
+ .../simulation2/components/ICmpAIManager.cpp  |   1 +
+ source/simulation2/components/ICmpAIManager.h |   6 +
+ .../components/ICmpCommandQueue.cpp           |   1 +
+ .../simulation2/components/ICmpCommandQueue.h |  16 +-
+ source/simulation2/system/TurnManager.cpp     |  20 +-
+ source/simulation2/system/TurnManager.h       |   5 +
+ 15 files changed, 548 insertions(+), 31 deletions(-)
+
+diff --git a/binaries/data/mods/public/autostart/autostart_specula_match.js b/binaries/data/mods/public/autostart/autostart_specula_match.js
+index eae0b937e1..6b2ef4f201 100644
+--- a/binaries/data/mods/public/autostart/autostart_specula_match.js
++++ b/binaries/data/mods/public/autostart/autostart_specula_match.js
+@@ -26,10 +26,37 @@ class AutoStartSpeculaMatch
+ 
+ 		this.settings = new GameSettings().init();
+ 		this.settings.fromInitAttributes(attribs, false);
++		const finalize = this.settings.matchID.onFinalizeAttributes.bind(this.settings.matchID);
++		this.settings.matchID.onFinalizeAttributes = a => {
++			finalize(a);
++			this.keepPlayerKeys(attribs, a);
++		};
+ 		this.settings.launchGame(this.playerAssignments, !('autostart-disable-replay' in cmdLineArgs));
+ 		this.onLaunch();
+ 	}
+ 
++	/**
++	 * Per-player keys no GameSettings class knows, so fromInitAttributes and
++	 * launchGame drop them: an attack-waves AI's settings, which it reads
++	 * from the init attributes, and its population limit, which the engine
++	 * reads in InitGame (the Population class only takes a scenario's).
++	 * Also the baked AI slots and the mods the replay leaves out, which
++	 * Specula's server sets (see CReplayLogger and InitGame.js).
++	 */
++	keepPlayerKeys(from, to)
++	{
++		const source = from.settings && from.settings.PlayerData;
++		const target = to.settings && to.settings.PlayerData;
++		if (!source || !target)
++			return;
++		if (from.settings.SpeculaReplayDropMods)
++			to.settings.SpeculaReplayDropMods = from.settings.SpeculaReplayDropMods;
++		for (let i = 0; i < source.length && i < target.length; ++i)
++			for (const key of ["AttackWaves", "PopulationLimit", "SpeculaBake"])
++				if (source[i] && source[i][key] !== undefined && target[i])
++					target[i][key] = source[i][key];
++	}
++
+ 	onTick()
+ 	{
+ 	}
+diff --git a/binaries/data/mods/public/autostart/autostart_specula_play.js b/binaries/data/mods/public/autostart/autostart_specula_play.js
+index 4bb2029b4e..2a042dcd3d 100644
+--- a/binaries/data/mods/public/autostart/autostart_specula_play.js
++++ b/binaries/data/mods/public/autostart/autostart_specula_play.js
+@@ -60,6 +60,28 @@ class AutoStartSpeculaPlay
+ 		return false;
+ 	}
+ 
++	/**
++	 * Per-player keys no GameSettings class knows, so fromInitAttributes and
++	 * launchGame drop them: an attack-waves AI's settings, which it reads
++	 * from the init attributes, and its population limit, which the engine
++	 * reads in InitGame (the Population class only takes a scenario's).
++	 * Also the baked AI slots and the mods the replay leaves out, which
++	 * Specula's server sets (see CReplayLogger and InitGame.js).
++	 */
++	keepPlayerKeys(from, to)
++	{
++		const source = from.settings && from.settings.PlayerData;
++		const target = to.settings && to.settings.PlayerData;
++		if (!source || !target)
++			return;
++		if (from.settings.SpeculaReplayDropMods)
++			to.settings.SpeculaReplayDropMods = from.settings.SpeculaReplayDropMods;
++		for (let i = 0; i < source.length && i < target.length; ++i)
++			for (const key of ["AttackWaves", "PopulationLimit", "SpeculaBake"])
++				if (source[i] && source[i][key] !== undefined && target[i])
++					target[i][key] = source[i][key];
++	}
++
+ 	onLaunch()
+ 	{
+ 		this.launched = true;
+@@ -76,7 +98,10 @@ class AutoStartSpeculaPlay
+ 		this.settings.fromInitAttributes(attribs, false);
+ 		// MatchID.onFinalizeAttributes would replace the server's id with
+ 		// Engine.GetMatchID(), and the server already names the match by it.
+-		this.settings.matchID.onFinalizeAttributes = a => { a.matchID = attribs.matchID; };
++		this.settings.matchID.onFinalizeAttributes = a => {
++			a.matchID = attribs.matchID;
++			this.keepPlayerKeys(attribs, a);
++		};
+ 
+ 		this.settings.launchGame(this.playerAssignments, !('autostart-disable-replay' in this.cmdLineArgs));
+ 		Engine.SwitchGuiPage("page_loading.xml", {
+diff --git a/binaries/data/mods/public/simulation/helpers/InitGame.js b/binaries/data/mods/public/simulation/helpers/InitGame.js
+index 1af2bd9645..7475481c9d 100644
+--- a/binaries/data/mods/public/simulation/helpers/InitGame.js
++++ b/binaries/data/mods/public/simulation/helpers/InitGame.js
+@@ -55,8 +55,14 @@ function InitGame(settings)
+ 			}
+ 			else if (settings.PlayerData[i].AI)
+ 			{
++				// A baked AI plays by a human's rules, since the replay
++				// has its commands as a human's.
++				const baked = !!settings.PlayerData[i].SpeculaBake;
++				if (baked)
++					cmpAIManager.SetBaked(i);
+ 				cmpAIManager.AddPlayer(settings.PlayerData[i].AI, i, +settings.PlayerData[i].AIDiff, settings.PlayerData[i].AIBehavior || "random");
+-				cmpPlayer.SetAI(true);
++				if (!baked)
++					cmpPlayer.SetAI(true);
+ 			}
+ 		}
+ 
+@@ -91,5 +97,20 @@ function InitGame(settings)
+ 	cmpAIManager.RunGamestateInit();
+ }
+ 
++/**
++ * A baked AI's command as the replay records it: a human sends no AI
++ * metadata, and without it vanilla's Petra, whose shared script has no
++ * metadata for another player's units, sees what it saw in the match.
++ */
++function SpeculaReplayCommand(cmd)
++{
++	if (cmd.metadata === undefined)
++		return cmd;
++	const copy = Object.assign({}, cmd);
++	delete copy.metadata;
++	return copy;
++}
++
++Engine.RegisterGlobal("SpeculaReplayCommand", SpeculaReplayCommand);
+ Engine.RegisterGlobal("PreInitGame", PreInitGame);
+ Engine.RegisterGlobal("InitGame", InitGame);
+diff --git a/source/ps/Replay.cpp b/source/ps/Replay.cpp
+index 19aadb4088..747ab9b027 100644
+--- a/source/ps/Replay.cpp
++++ b/source/ps/Replay.cpp
+@@ -40,6 +40,7 @@
+ #include "ps/Util.h"
+ #include "ps/VisualReplay.h"
+ #include "scriptinterface/JSON.h"
++#include "scriptinterface/ScriptExceptions.h"
+ #include "scriptinterface/Object.h"
+ #include "scriptinterface/ScriptContext.h"
+ #include "scriptinterface/ScriptInterface.h"
+@@ -52,9 +53,13 @@
+ #include "simulation2/system/Component.h"
+ #include "simulation2/system/Entity.h"
+ 
++#include <js/CallAndConstruct.h>
++#include <js/GCVector.h>
+ #include <ctime>
+ #include <fstream>
+ #include <memory>
++#include <string>
++#include <tuple>
+ 
+ /**
+  * Number of turns between two saved profiler snapshots.
+@@ -70,6 +75,53 @@ CReplayLogger::CReplayLogger(const ScriptInterface& scriptInterface) :
+ CReplayLogger::~CReplayLogger()
+ {
+ 	delete m_Stream;
++	delete m_StreamAI;
++}
++
++namespace
++{
++/**
++ * The game attributes as vanilla 0 A.D. plays them, when any slot is baked: the mods
++ * Specula adds are not listed, and a baked AI's slot is a human's, because its commands
++ * are in the log. Leaves @p out undefined when no slot is baked.
++ */
++bool PlayableAttributes(const ScriptRequest& rq, JS::HandleValue attribs, JS::MutableHandleValue out)
++{
++	JS::RootedValue function(rq.cx);
++	const bool ok = rq.GetScriptInterface().Eval(R"JS((function(attribs)
++	{
++		const players = attribs.settings && attribs.settings.PlayerData;
++		if (!players || !players.some(player => player && player.SpeculaBake))
++			return undefined;
++
++		// A copy, so that the full log keeps the attributes as the game has them.
++		const copy = JSON.parse(JSON.stringify(attribs));
++		const drop = copy.settings.SpeculaReplayDropMods || [];
++		delete copy.settings.SpeculaReplayDropMods;
++		if (copy.mods)
++			copy.mods = copy.mods.filter(mod => !drop.includes(mod.mod));
++		for (const player of copy.settings.PlayerData)
++		{
++			if (!player || !player.SpeculaBake)
++				continue;
++			for (const key of ["SpeculaBake", "AIDiff", "AIBehavior", "AttackWaves"])
++				delete player[key];
++			player.AI = false;
++		}
++		return copy;
++	}))JS", &function);
++	if (!ok)
++		return false;
++
++	JS::RootedValueVector argv(rq.cx);
++	std::ignore = argv.append(attribs.get());
++	if (!JS::Call(rq.cx, JS::UndefinedHandleValue, function, argv, out))
++	{
++		ScriptException::CatchPending(rq);
++		return false;
++	}
++	return true;
++}
+ }
+ 
+ void CReplayLogger::StartGame(JS::MutableHandleValue attribs)
+@@ -88,28 +140,66 @@ void CReplayLogger::StartGame(JS::MutableHandleValue attribs)
+ 	m_Directory = createDateIndexSubdirectory(VisualReplay::GetDirectoryPath());
+ 	debug_printf("FILES| Replay written to '%s'\n", m_Directory.string8().c_str());
+ 
++	const std::string fullStart = "start " + Script::StringifyJSON(rq, attribs, false) + "\n";
++
++	JS::RootedValue playable(rq.cx);
++	if (PlayableAttributes(rq, attribs, &playable) && playable.isObject())
++	{
++		// A baked AI's commands are in commands.txt as a human's, so vanilla plays it with
++		// no mod; the log as the engine got it, for a re-run with the AI, is the other.
++		m_StreamAI = new std::ofstream(OsString(m_Directory / L"commands-ai.txt"), std::ofstream::out | std::ofstream::trunc);
++		*m_StreamAI << fullStart;
++		m_Stream = new std::ofstream(OsString(m_Directory / L"commands.txt"), std::ofstream::out | std::ofstream::trunc);
++		*m_Stream << "start " << Script::StringifyJSON(rq, &playable, false) << "\n";
++		return;
++	}
++
+ 	m_Stream = new std::ofstream(OsString(m_Directory / L"commands.txt"), std::ofstream::out | std::ofstream::trunc);
+-	*m_Stream << "start " << Script::StringifyJSON(rq, attribs, false) << "\n";
++	*m_Stream << fullStart;
+ }
+ 
+-void CReplayLogger::Turn(u32 n, u32 turnLength, std::vector<SimulationCommand>& commands)
++void CReplayLogger::Turn(u32 n, u32 turnLength, std::vector<SimulationCommand>& commands,
++	const std::vector<SimulationCommand>& baked)
+ {
+ 	ScriptRequest rq(m_ScriptInterface);
+ 
+ 	*m_Stream << "turn " << n << " " << turnLength << "\n";
++	if (m_StreamAI)
++		*m_StreamAI << "turn " << n << " " << turnLength << "\n";
++
++	// The baked ones first: that is where they ran, before the network commands.
++	for (const SimulationCommand& command : baked)
++	{
++		JS::RootedValue data(rq.cx, command.data);
++		*m_Stream << "cmd " << command.player << " " << Script::StringifyJSON(rq, &data, false) << "\n";
++	}
+ 
+ 	for (SimulationCommand& command : commands)
+-		*m_Stream << "cmd " << command.player << " " << Script::StringifyJSON(rq, &command.data, false) << "\n";
++	{
++		const std::string line = "cmd " + std::to_string(command.player) + " " + Script::StringifyJSON(rq, &command.data, false) + "\n";
++		*m_Stream << line;
++		if (m_StreamAI)
++			*m_StreamAI << line;
++	}
+ 
+ 	*m_Stream << "end\n";
+ 	m_Stream->flush();
++	if (m_StreamAI)
++	{
++		*m_StreamAI << "end\n";
++		m_StreamAI->flush();
++	}
+ }
+ 
+ void CReplayLogger::Hash(const std::string& hash, bool quick)
+ {
++	if (m_StreamAI)
++		*m_StreamAI << (quick ? "hash-quick " : "hash ") << Hexify(hash) << "\n";
++
++	// The full hash holds the AI's state, which vanilla does not have.
+ 	if (quick)
+ 		*m_Stream << "hash-quick " << Hexify(hash) << "\n";
+-	else
++	else if (!m_StreamAI)
+ 		*m_Stream << "hash " << Hexify(hash) << "\n";
+ }
+ 
+@@ -129,6 +219,20 @@ void CReplayLogger::SaveMetadata(const CSimulation2& simulation)
+ 	JS::RootedValue metadata(rq.cx);
+ 	cmpGuiInterface->ScriptCall(INVALID_PLAYER, L"GetReplayMetadata", arg, &metadata);
+ 
++	// The metadata of commands.txt names the players as vanilla plays them.
++	if (m_StreamAI)
++	{
++		JS::RootedValue mapSettings(rq.cx);
++		JS::RootedValue wrapper(rq.cx);
++		JS::RootedValue playable(rq.cx);
++		Script::CreateObject(rq, &wrapper);
++		if (Script::GetProperty(rq, metadata, "mapSettings", &mapSettings) &&
++			Script::SetProperty(rq, wrapper, "settings", mapSettings) &&
++			PlayableAttributes(rq, wrapper, &playable) && playable.isObject() &&
++			Script::GetProperty(rq, playable, "settings", &mapSettings))
++			Script::SetProperty(rq, metadata, "mapSettings", mapSettings);
++	}
++
+ 	const OsPath fileName = g_Game->GetReplayLogger().GetDirectory() / L"metadata.json";
+ 	CreateDirectories(fileName.Parent(), 0700);
+ 
+diff --git a/source/ps/Replay.h b/source/ps/Replay.h
+index cb7034386b..039402db5d 100644
+--- a/source/ps/Replay.h
++++ b/source/ps/Replay.h
+@@ -50,8 +50,10 @@ public:
+ 
+ 	/**
+ 	 * Run the given turn with the given collection of player commands.
++	 * @p baked are the commands of the AIs that the replay records as a human's.
+ 	 */
+-	virtual void Turn(u32 n, u32 turnLength, std::vector<SimulationCommand>& commands) = 0;
++	virtual void Turn(u32 n, u32 turnLength, std::vector<SimulationCommand>& commands,
++		const std::vector<SimulationCommand>& baked) = 0;
+ 
+ 	/**
+ 	 * Optional hash of simulation state (for sync checking).
+@@ -76,7 +78,7 @@ class CDummyReplayLogger : public IReplayLogger
+ {
+ public:
+ 	virtual void StartGame(JS::MutableHandleValue /*attribs*/) { }
+-	virtual void Turn(u32 /*n*/, u32 /*turnLength*/, std::vector<SimulationCommand>&) { }
++	virtual void Turn(u32 /*n*/, u32 /*turnLength*/, std::vector<SimulationCommand>&, const std::vector<SimulationCommand>&) { }
+ 	virtual void Hash(const std::string& /*hash*/, bool /*quick*/) { }
+ 	virtual void SaveMetadata(const CSimulation2&) { };
+ 	virtual OsPath GetDirectory() const { return OsPath(); }
+@@ -93,7 +95,8 @@ public:
+ 	~CReplayLogger();
+ 
+ 	virtual void StartGame(JS::MutableHandleValue attribs);
+-	virtual void Turn(u32 n, u32 turnLength, std::vector<SimulationCommand>& commands);
++	virtual void Turn(u32 n, u32 turnLength, std::vector<SimulationCommand>& commands,
++		const std::vector<SimulationCommand>& baked);
+ 	virtual void Hash(const std::string& hash, bool quick);
+ 	virtual void SaveMetadata(const CSimulation2& simulation);
+ 	virtual OsPath GetDirectory() const;
+@@ -101,6 +104,8 @@ public:
+ private:
+ 	const ScriptInterface& m_ScriptInterface;
+ 	std::ostream* m_Stream;
++	// With a baked AI, m_Stream is the replay vanilla plays and this the full log.
++	std::ostream* m_StreamAI = nullptr;
+ 	OsPath m_Directory;
+ };
+ 
+diff --git a/source/scriptinterface/ScriptInterface.cpp b/source/scriptinterface/ScriptInterface.cpp
+index 0ca2a0e2ab..c23e848374 100644
+--- a/source/scriptinterface/ScriptInterface.cpp
++++ b/source/scriptinterface/ScriptInterface.cpp
+@@ -466,6 +466,11 @@ bool ScriptInterface::LoadGlobalScripts()
+ 	return true;
+ }
+ 
++void ScriptInterface::SetNondeterministicRNG(boost::rand48& rng)
++{
++	m->m_rng = &rng;
++}
++
+ bool ScriptInterface::ReplaceNondeterministicRNG(boost::rand48& rng)
+ {
+ 	ScriptRequest rq(this);
+diff --git a/source/scriptinterface/ScriptInterface.h b/source/scriptinterface/ScriptInterface.h
+index 290af11389..155671956b 100644
+--- a/source/scriptinterface/ScriptInterface.h
++++ b/source/scriptinterface/ScriptInterface.h
+@@ -181,6 +181,12 @@ public:
+ 	 */
+ 	bool ReplaceNondeterministicRNG(boost::random::rand48& rng);
+ 
++	/**
++	 * Points the replaced Math.random at another generator. Redefining it
++	 * would fail, since it is read-only and permanent.
++	 */
++	void SetNondeterministicRNG(boost::random::rand48& rng);
++
+ 	/**
+ 	 * Call a constructor function, equivalent to JS "new ctor(arg)".
+ 	 * @param ctor An object that can be used as constructor
+diff --git a/source/simulation2/components/CCmpAIManager.cpp b/source/simulation2/components/CCmpAIManager.cpp
+index 1cc2b51642..a1ecb7974d 100644
+--- a/source/simulation2/components/CCmpAIManager.cpp
++++ b/source/simulation2/components/CCmpAIManager.cpp
+@@ -46,6 +46,7 @@
+ #include "scriptinterface/ScriptContext.h"
+ #include "scriptinterface/ScriptConversions.h"
+ #include "scriptinterface/ScriptInterface.h"
++#include "scriptinterface/ScriptExceptions.h"
+ #include "scriptinterface/ScriptRequest.h"
+ #include "scriptinterface/StructuredClone.h"
+ #include "simulation2/components/ICmpAIInterface.h"
+@@ -70,6 +71,7 @@
+ #include <boost/random/linear_congruential.hpp>
+ #include <cstring>
+ #include <js/Array.h>
++#include <js/CallAndConstruct.h>
+ #include <js/GCAPI.h>
+ #include <js/GCVector.h>
+ #include <js/PropertyAndElement.h>
+@@ -122,14 +124,40 @@ private:
+ 		NONCOPYABLE(CAIPlayer);
+ 	public:
+ 		CAIPlayer(CAIWorker& worker, const std::wstring& aiName, player_id_t player, u8 difficulty, const std::wstring& behavior,
+-			std::shared_ptr<ScriptInterface> scriptInterface) :
++			bool baked, std::shared_ptr<ScriptInterface> scriptInterface) :
+ 			m_Worker(worker), m_AIName(aiName), m_Player(player), m_Difficulty(difficulty), m_Behavior(behavior),
+-			m_ScriptInterface(scriptInterface), m_Obj(scriptInterface->GetGeneralJSContext())
++			m_Baked(baked), m_ScriptInterface(scriptInterface), m_Obj(scriptInterface->GetGeneralJSContext()),
++			m_SharedObj(scriptInterface->GetGeneralJSContext())
+ 		{
+ 		}
+ 
++		/**
++		 * A baked player draws from its own generator, so that the AIs that
++		 * stay in the replay see the random numbers they would see without it.
++		 */
++		class RNGScope
++		{
++			NONCOPYABLE(RNGScope);
++		public:
++			explicit RNGScope(CAIPlayer& player) : m_Player(player)
++			{
++				if (m_Player.m_Baked)
++					m_Player.m_Worker.m_ScriptInterface->SetNondeterministicRNG(m_Player.m_RNG);
++			}
++
++			~RNGScope()
++			{
++				if (m_Player.m_Baked)
++					m_Player.m_Worker.m_ScriptInterface->SetNondeterministicRNG(m_Player.m_Worker.m_RNG);
++			}
++
++		private:
++			CAIPlayer& m_Player;
++		};
++
+ 		bool Initialise()
+ 		{
++			RNGScope rngScope(*this);
+ 			ScriptRequest rq(m_ScriptInterface);
+ 
+ 			OsPath path = L"simulation/ai/" + m_AIName + L"/data.json";
+@@ -206,6 +234,7 @@ private:
+ 		void Run(JS::HandleValue state, int playerID)
+ 		{
+ 			m_Commands.clear();
++			RNGScope rngScope(*this);
+ 			ScriptRequest rq(m_ScriptInterface);
+ 			ScriptFunction::CallVoid(rq, m_Obj, "HandleMessage", state, playerID);
+ 		}
+@@ -214,12 +243,14 @@ private:
+ 		void Run(JS::HandleValue state, int playerID, JS::HandleValue SharedAI)
+ 		{
+ 			m_Commands.clear();
++			RNGScope rngScope(*this);
+ 			ScriptRequest rq(m_ScriptInterface);
+ 			ScriptFunction::CallVoid(rq, m_Obj, "HandleMessage", state, playerID, SharedAI);
+ 		}
+ 		void InitAI(JS::HandleValue state, JS::HandleValue SharedAI)
+ 		{
+ 			m_Commands.clear();
++			RNGScope rngScope(*this);
+ 			ScriptRequest rq(m_ScriptInterface);
+ 			ScriptFunction::CallVoid(rq, m_Obj, "Init", state, m_Player, SharedAI);
+ 		}
+@@ -231,11 +262,17 @@ private:
+ 		std::wstring m_Behavior;
+ 		bool m_UseSharedComponent;
+ 
++		// Baked players are written into the replay as human commands.
++		bool m_Baked;
++		boost::rand48 m_RNG;
++
+ 		// Take care to keep this declaration before heap rooted members. Destructors of heap rooted
+ 		// members have to be called before the context destructor.
+ 		std::shared_ptr<ScriptInterface> m_ScriptInterface;
+ 
+ 		JS::PersistentRootedValue m_Obj;
++		// A baked player's own shared script, so that it never changes what the others' sees.
++		JS::PersistentRootedValue m_SharedObj;
+ 		std::vector<Script::StructuredClone> m_Commands;
+ 	};
+ 
+@@ -402,19 +439,27 @@ public:
+ 		tex_write(&t, filename);
+ 	}
+ 
++	void SetBaked(player_id_t player)
++	{
++		m_BakedPlayers.insert(player);
++	}
++
+ 	void SetRNGSeed(u32 seed)
+ 	{
++		m_Seed = seed;
+ 		m_RNG.seed(seed);
++		for (const std::shared_ptr<CAIPlayer>& player : m_Players)
++			if (player->m_Baked)
++				player->m_RNG.seed(BakedSeed(player->m_Player));
+ 	}
+ 
+-	bool TryLoadSharedComponent()
++	/**
++	 * Builds a SharedScript for @p players into @p out.
++	 */
++	bool CreateSharedScript(const std::vector<player_id_t>& players, JS::MutableHandleValue out)
+ 	{
+ 		ScriptRequest rq(m_ScriptInterface);
+ 
+-		// we don't need to load it.
+-		if (!std::exchange(m_HasSharedComponent, true))
+-			return false;
+-
+ 		auto result = m_ScriptInterface->GetModuleLoader().LoadModule(rq,
+ 			"simulation/ai/common-api/shared.js");
+ 
+@@ -439,10 +484,10 @@ public:
+ 		JS::RootedValue playersID(rq.cx);
+ 		Script::CreateObject(rq, &playersID);
+ 
+-		for (size_t i = 0; i < m_Players.size(); ++i)
++		for (size_t i = 0; i < players.size(); ++i)
+ 		{
+ 			JS::RootedValue val(rq.cx);
+-			Script::ToJSVal(rq, &val, m_Players[i]->m_Player);
++			Script::ToJSVal(rq, &val, players[i]);
+ 			Script::SetPropertyInt(rq, playersID, i, val, true);
+ 		}
+ 
+@@ -457,9 +502,9 @@ public:
+ 
+ 		JS::RootedValueVector argv(rq.cx);
+ 		std::ignore = argv.append(settings);
+-		m_ScriptInterface->CallConstructor(ctor, argv, &m_SharedAIObj);
++		m_ScriptInterface->CallConstructor(ctor, argv, out);
+ 
+-		if (m_SharedAIObj.get().isNull())
++		if (out.get().isNull())
+ 		{
+ 			LOGERROR("Failed to create shared AI component: %s: error calling constructor '%s'", path.string8(), "SharedScript");
+ 			return false;
+@@ -468,14 +513,42 @@ public:
+ 		return true;
+ 	}
+ 
++	bool CreatePrivateSharedScript(CAIPlayer& player)
++	{
++		CAIPlayer::RNGScope rngScope(player);
++		return CreateSharedScript({ player.m_Player }, &player.m_SharedObj);
++	}
++
++	bool TryLoadSharedComponent()
++	{
++		for (const std::shared_ptr<CAIPlayer>& player : m_Players)
++			if (player->m_Baked && player->m_UseSharedComponent && !CreatePrivateSharedScript(*player))
++				return false;
++
++		// we don't need to load it.
++		if (!m_HasSharedComponent)
++			return false;
++
++		// Baked players are left out, so the shared script draws what it would without them.
++		std::vector<player_id_t> players;
++		for (const std::shared_ptr<CAIPlayer>& player : m_Players)
++			if (!player->m_Baked)
++				players.push_back(player->m_Player);
++
++		return CreateSharedScript(players, &m_SharedAIObj);
++	}
++
+ 	bool AddPlayer(const std::wstring& aiName, player_id_t player, u8 difficulty, const std::wstring& behavior)
+ 	{
+-		std::shared_ptr<CAIPlayer> ai = std::make_shared<CAIPlayer>(*this, aiName, player, difficulty, behavior, m_ScriptInterface);
++		const bool baked = m_BakedPlayers.count(player) != 0;
++		std::shared_ptr<CAIPlayer> ai = std::make_shared<CAIPlayer>(*this, aiName, player, difficulty, behavior, baked, m_ScriptInterface);
++		if (baked)
++			ai->m_RNG.seed(BakedSeed(player));
+ 		if (!ai->Initialise())
+ 			return false;
+ 
+ 		// this will be set to true if we need to load the shared Component.
+-		if (!m_HasSharedComponent)
++		if (!baked && !m_HasSharedComponent)
+ 			m_HasSharedComponent = ai->m_UseSharedComponent;
+ 
+ 		m_Players.push_back(ai);
+@@ -511,11 +584,28 @@ public:
+ 
+ 			for (size_t i = 0; i < m_Players.size(); ++i)
+ 			{
+-				if (m_HasSharedComponent && m_Players[i]->m_UseSharedComponent)
++				if (!m_Players[i]->m_Baked && m_Players[i]->m_UseSharedComponent)
+ 					m_Players[i]->InitAI(state, m_SharedAIObj);
+ 			}
+ 		}
+ 
++		// Each baked player gets a state of its own, untouched by the others' shared script.
++		for (const std::shared_ptr<CAIPlayer>& player : m_Players)
++		{
++			if (!player->m_Baked || !player->m_UseSharedComponent)
++				continue;
++
++			JS::RootedValue ownState(rq.cx);
++			Script::ReadStructuredClone(rq, gameState, &ownState);
++			Script::SetProperty(rq, ownState, "passabilityMap", m_PassabilityMapVal, true);
++			Script::SetProperty(rq, ownState, "territoryMap", m_TerritoryMapVal, true);
++			{
++				CAIPlayer::RNGScope rngScope(*player);
++				ScriptFunction::CallVoid(rq, player->m_SharedObj, "init", ownState);
++			}
++			player->InitAI(ownState, player->m_SharedObj);
++		}
++
+ 		return true;
+ 	}
+ 
+@@ -676,6 +766,17 @@ public:
+ 			serializer.NumberU8_Unbounded("difficulty", m_Players[i]->m_Difficulty);
+ 			serializer.String("behavior", m_Players[i]->m_Behavior, 1, 256);
+ 
++			serializer.Bool("baked", m_Players[i]->m_Baked);
++			if (m_Players[i]->m_Baked)
++			{
++				std::stringstream bakedRng;
++				bakedRng << m_Players[i]->m_RNG;
++				serializer.StringASCII("baked rng", bakedRng.str(), 0, 32);
++				serializer.Bool("baked shared", m_Players[i]->m_UseSharedComponent);
++				if (m_Players[i]->m_UseSharedComponent)
++					serializer.ScriptVal("baked shared data", &m_Players[i]->m_SharedObj);
++			}
++
+ 			serializer.NumberU32_Unbounded("num commands", (u32)m_Players[i]->m_Commands.size());
+ 			for (size_t j = 0; j < m_Players[i]->m_Commands.size(); ++j)
+ 			{
+@@ -700,6 +801,7 @@ public:
+ 	{
+ 		m_PlayerMetadata.clear();
+ 		m_Players.clear();
++		m_BakedPlayers.clear();
+ 
+ 		if (numAis == 0)
+ 			return;
+@@ -735,9 +837,31 @@ public:
+ 			deserializer.NumberI32_Unbounded("player", player);
+ 			deserializer.NumberU8_Unbounded("difficulty",difficulty);
+ 			deserializer.String("behavior", behavior, 1, 256);
++			bool baked;
++			deserializer.Bool("baked", baked);
++			if (baked)
++				m_BakedPlayers.insert(player);
+ 			if (!AddPlayer(name, player, difficulty, behavior))
+ 				throw PSERROR_Deserialize_ScriptError();
+ 
++			if (baked)
++			{
++				std::string bakedRngString;
++				std::stringstream bakedRng;
++				deserializer.StringASCII("baked rng", bakedRngString, 0, 32);
++				bakedRng << bakedRngString;
++				bakedRng >> m_Players.back()->m_RNG;
++
++				bool bakedShared;
++				deserializer.Bool("baked shared", bakedShared);
++				if (bakedShared)
++				{
++					if (!CreatePrivateSharedScript(*m_Players.back()))
++						throw PSERROR_Deserialize_ScriptError();
++					deserializer.ScriptObjectAssign("baked shared data", m_Players.back()->m_SharedObj);
++				}
++			}
++
+ 			u32 numCommands;
+ 			deserializer.NumberU32_Unbounded("num commands", numCommands);
+ 			m_Players.back()->m_Commands.reserve(numCommands);
+@@ -763,6 +887,11 @@ public:
+ 		m_HierarchicalPathfinder.Recompute(&m_PassabilityMap, m_NonPathfindingPassClasses, m_PathfindingPassClasses);
+ 	}
+ 
++	bool IsBaked(player_id_t player) const
++	{
++		return m_BakedPlayers.count(player) != 0;
++	}
++
+ 	int getPlayerSize()
+ 	{
+ 		return m_Players.size();
+@@ -796,6 +925,25 @@ private:
+ 	{
+ 		// Deserialize the game state, to pass to the AI's HandleMessage
+ 		ScriptRequest rq(m_ScriptInterface);
++
++		// Taken before the shared script touches the state, so that a baked player
++		// sees what it would see alone.
++		bool hasBaked = false;
++		for (const std::shared_ptr<CAIPlayer>& player : m_Players)
++			hasBaked = hasBaked || player->m_Baked;
++		Script::StructuredClone pristineState;
++		if (hasBaked)
++			pristineState = Script::WriteStructuredClone(rq, m_GameState);
++
++		if (hasBaked)
++		{
++			std::vector<player_id_t> unbaked;
++			for (const std::shared_ptr<CAIPlayer>& player : m_Players)
++				if (!player->m_Baked)
++					unbaked.push_back(player->m_Player);
++			HideForeignMetadata(rq, m_GameState, unbaked);
++		}
++
+ 		{
+ 			PROFILE3("AI compute read state");
+ 			Script::SetProperty(rq, m_GameState, "passabilityMap", m_PassabilityMapVal, true);
+@@ -817,6 +965,9 @@ private:
+ 
+ 		for (size_t i = 0; i < m_Players.size(); ++i)
+ 		{
++			if (m_Players[i]->m_Baked)
++				continue;
++
+ 			PROFILE3("AI script");
+ 			PROFILE2_ATTR("player: %d", m_Players[i]->m_Player);
+ 			PROFILE2_ATTR("script: %ls", m_Players[i]->m_AIName.c_str());
+@@ -826,10 +977,74 @@ private:
+ 			else
+ 				m_Players[i]->Run(m_GameState, m_Players[i]->m_Player);
+ 		}
++
++		for (size_t i = 0; i < m_Players.size(); ++i)
++		{
++			CAIPlayer& player = *m_Players[i];
++			if (!player.m_Baked)
++				continue;
++
++			PROFILE3("AI script");
++			PROFILE2_ATTR("player: %d", player.m_Player);
++			PROFILE2_ATTR("script: %ls", player.m_AIName.c_str());
++
++			JS::RootedValue ownState(rq.cx);
++			Script::ReadStructuredClone(rq, pristineState, &ownState);
++			HideForeignMetadata(rq, ownState, { player.m_Player });
++			Script::SetProperty(rq, ownState, "passabilityMap", m_PassabilityMapVal, true);
++			Script::SetProperty(rq, ownState, "territoryMap", m_TerritoryMapVal, true);
++
++			if (player.m_UseSharedComponent)
++			{
++				{
++					CAIPlayer::RNGScope rngScope(player);
++					ScriptFunction::CallVoid(rq, player.m_SharedObj, "onUpdate", ownState);
++				}
++				player.Run(ownState, player.m_Player, player.m_SharedObj);
++			}
++			else
++				player.Run(ownState, player.m_Player);
++		}
++	}
++
++	/**
++	 * A shared script has AI metadata only for its own players and throws on any other
++	 * owner's. A human sends none, so the events of the others carry none.
++	 */
++	void HideForeignMetadata(const ScriptRequest& rq, JS::HandleValue state, const std::vector<player_id_t>& own)
++	{
++		JS::RootedValue function(rq.cx);
++		if (!m_ScriptInterface->Eval(R"JS((function(state, own)
++		{
++			const events = state.events;
++			if (events.AIMetadata)
++				events.AIMetadata = events.AIMetadata.filter(evt => own.includes(evt.owner));
++			for (const evt of events.TrainingFinished || [])
++				if (!own.includes(evt.owner))
++					delete evt.metadata;
++		}))JS", &function))
++			return;
++
++		JS::RootedValue ownVal(rq.cx);
++		Script::ToJSVal(rq, &ownVal, own);
++
++		JS::RootedValueVector argv(rq.cx);
++		std::ignore = argv.append(state.get());
++		std::ignore = argv.append(ownVal.get());
++		JS::RootedValue ret(rq.cx);
++		if (!JS::Call(rq.cx, JS::UndefinedHandleValue, function, argv, &ret))
++			ScriptException::CatchPending(rq);
++	}
++
++	u32 BakedSeed(player_id_t player) const
++	{
++		return m_Seed ^ (0x9E3779B9u * static_cast<u32>(player));
+ 	}
+ 
+ 	std::shared_ptr<ScriptInterface> m_ScriptInterface;
+ 	boost::rand48 m_RNG;
++	u32 m_Seed = 0;
++	std::set<player_id_t> m_BakedPlayers;
+ 	u32 m_TurnNum;
+ 
+ 	JS::PersistentRootedValue m_EntityTemplates;
+@@ -926,11 +1141,17 @@ public:
+ 		// AI players can cheat and see through FoW/SoD, since that greatly simplifies
+ 		// their implementation.
+ 		// (TODO: maybe cleverer AIs should be able to optionally retain FoW/SoD)
++		// A baked player is a human in the replay, so it keeps them.
+ 		CmpPtr<ICmpRangeManager> cmpRangeManager(GetSystemEntity());
+-		if (cmpRangeManager)
++		if (cmpRangeManager && !m_Worker.IsBaked(player))
+ 			cmpRangeManager->SetLosRevealAll(player, true);
+ 	}
+ 
++	void SetBaked(player_id_t player) override
++	{
++		m_Worker.SetBaked(player);
++	}
++
+ 	void SetRNGSeed(u32 seed) override
+ 	{
+ 		m_Worker.SetRNGSeed(seed);
+@@ -1049,13 +1270,32 @@ public:
+ 		const ScriptInterface& scriptInterface = GetSimContext().GetScriptInterface();
+ 		ScriptRequest rq(scriptInterface);
+ 		JS::RootedValue clonedCommandVal(rq.cx);
++		JS::RootedValue global(rq.cx, rq.globalValue());
+ 
+ 		for (size_t i = 0; i < commands.size(); ++i)
+ 		{
++			const bool baked = m_Worker.IsBaked(commands[i].player);
+ 			for (size_t j = 0; j < commands[i].commands.size(); ++j)
+ 			{
+ 				Script::ReadStructuredClone(rq, commands[i].commands[j], &clonedCommandVal);
+-				cmpCommandQueue->PushLocalCommand(commands[i].player, clonedCommandVal);
++				if (!baked)
++				{
++					cmpCommandQueue->PushLocalCommand(commands[i].player, clonedCommandVal);
++					continue;
++				}
++
++				// Commands.js upgrades the template only for an AI player, which a baked
++				// one no longer is, and the replay then has the upgraded name.
++				std::string type;
++				JS::RootedValue templateName(rq.cx);
++				if (Script::GetProperty(rq, clonedCommandVal, "type", type) && type == "train" &&
++					Script::GetProperty(rq, clonedCommandVal, "template", &templateName))
++				{
++					JS::RootedValue upgraded(rq.cx);
++					if (ScriptFunction::Call(rq, global, "GetUpgradedTemplate", &upgraded, commands[i].player, templateName))
++						Script::SetProperty(rq, clonedCommandVal, "template", upgraded);
++				}
++				cmpCommandQueue->PushBakedCommand(commands[i].player, clonedCommandVal);
+ 			}
+ 		}
+ 	}
+diff --git a/source/simulation2/components/CCmpCommandQueue.cpp b/source/simulation2/components/CCmpCommandQueue.cpp
+index 54631abc2b..796c65180c 100644
+--- a/source/simulation2/components/CCmpCommandQueue.cpp
++++ b/source/simulation2/components/CCmpCommandQueue.cpp
+@@ -50,6 +50,10 @@ public:
+ 	DEFAULT_COMPONENT_ALLOCATOR(CommandQueue)
+ 
+ 	std::vector<SimulationCommand> m_LocalQueue;
++	std::vector<SimulationCommand> m_BakedQueue;
++	// What the last FlushTurn ran from the baked queue. Not serialized: it is
++	// only read by the replay logger right after the turn.
++	std::vector<SimulationCommand> m_FlushedBaked;
+ 
+ 	static std::string GetSchema()
+ 	{
+@@ -74,6 +78,13 @@ public:
+ 			serialize.NumberI32_Unbounded("player", m_LocalQueue[i].player);
+ 			serialize.ScriptVal("data", &m_LocalQueue[i].data);
+ 		}
++
++		serialize.NumberU32_Unbounded("num baked commands", (u32)m_BakedQueue.size());
++		for (size_t i = 0; i < m_BakedQueue.size(); ++i)
++		{
++			serialize.NumberI32_Unbounded("player", m_BakedQueue[i].player);
++			serialize.ScriptVal("data", &m_BakedQueue[i].data);
++		}
+ 	}
+ 
+ 	void Deserialize(const CParamNode&, IDeserializer& deserialize) override
+@@ -90,6 +101,27 @@ public:
+ 			deserialize.ScriptVal("data", &data);
+ 			m_LocalQueue.emplace_back(SimulationCommand(player, rq.cx, data));
+ 		}
++
++		deserialize.NumberU32_Unbounded("num baked commands", numCmds);
++		for (size_t i = 0; i < numCmds; ++i)
++		{
++			i32 player;
++			JS::RootedValue data(rq.cx);
++			deserialize.NumberI32_Unbounded("player", player);
++			deserialize.ScriptVal("data", &data);
++			m_BakedQueue.emplace_back(SimulationCommand(player, rq.cx, data));
++		}
++	}
++
++	void PushBakedCommand(player_id_t player, JS::HandleValue cmd) override
++	{
++		ScriptRequest rq(GetSimContext().GetScriptInterface());
++		m_BakedQueue.emplace_back(SimulationCommand(player, rq.cx, cmd));
++	}
++
++	const std::vector<SimulationCommand>& GetBakedCommands() const override
++	{
++		return m_FlushedBaked;
+ 	}
+ 
+ 	void PushLocalCommand(player_id_t player, JS::HandleValue cmd) override
+@@ -129,6 +161,21 @@ public:
+ 				LOGERROR("Failed to call ProcessCommand() global script function");
+ 		}
+ 
++		m_FlushedBaked.clear();
++		std::vector<SimulationCommand> bakedCommands;
++		m_BakedQueue.swap(bakedCommands);
++		for (const SimulationCommand& command : bakedCommands)
++		{
++			bool ok = ScriptFunction::CallVoid(rq, global, "ProcessCommand", command.player, command.data);
++			if (!ok)
++				LOGERROR("Failed to call ProcessCommand() global script function");
++
++			// What the replay logs is what a human could have sent.
++			JS::RootedValue logged(rq.cx);
++			if (ScriptFunction::Call(rq, global, "SpeculaReplayCommand", &logged, command.data))
++				m_FlushedBaked.emplace_back(SimulationCommand(command.player, rq.cx, logged));
++		}
++
+ 		for (size_t i = 0; i < commands.size(); ++i)
+ 		{
+ 			bool ok = ScriptFunction::CallVoid(rq, global, "ProcessCommand", commands[i].player, commands[i].data);
+diff --git a/source/simulation2/components/ICmpAIManager.cpp b/source/simulation2/components/ICmpAIManager.cpp
+index 17820a5252..efd436adf0 100644
+--- a/source/simulation2/components/ICmpAIManager.cpp
++++ b/source/simulation2/components/ICmpAIManager.cpp
+@@ -41,6 +41,7 @@
+ class CFileInfo;
+ 
+ BEGIN_INTERFACE_WRAPPER(AIManager)
++DEFINE_INTERFACE_METHOD("SetBaked", ICmpAIManager, SetBaked)
+ DEFINE_INTERFACE_METHOD("AddPlayer", ICmpAIManager, AddPlayer)
+ DEFINE_INTERFACE_METHOD("TryLoadSharedComponent", ICmpAIManager, TryLoadSharedComponent)
+ DEFINE_INTERFACE_METHOD("RunGamestateInit", ICmpAIManager, RunGamestateInit)
+diff --git a/source/simulation2/components/ICmpAIManager.h b/source/simulation2/components/ICmpAIManager.h
+index 2cc9feecf0..b02d0365a8 100644
+--- a/source/simulation2/components/ICmpAIManager.h
++++ b/source/simulation2/components/ICmpAIManager.h
+@@ -37,6 +37,12 @@ public:
+ 	 * to control player @p player.
+ 	 */
+ 	virtual void AddPlayer(const std::wstring& id, player_id_t player, uint8_t difficulty, const std::wstring&) = 0;
++	/**
++	 * Marks @p player, before AddPlayer, as an AI whose commands the replay
++	 * records as a human's: it gets its own random numbers and shared script,
++	 * and its commands are queued like a human's.
++	 */
++	virtual void SetBaked(player_id_t player) = 0;
+ 	virtual void SetRNGSeed(uint32_t seed) = 0;
+ 	virtual void TryLoadSharedComponent() = 0;
+ 	virtual void RunGamestateInit() = 0;
+diff --git a/source/simulation2/components/ICmpCommandQueue.cpp b/source/simulation2/components/ICmpCommandQueue.cpp
+index 1637da66e7..bf80697241 100644
+--- a/source/simulation2/components/ICmpCommandQueue.cpp
++++ b/source/simulation2/components/ICmpCommandQueue.cpp
+@@ -23,6 +23,7 @@
+ 
+ BEGIN_INTERFACE_WRAPPER(CommandQueue)
+ DEFINE_INTERFACE_METHOD("PushLocalCommand", ICmpCommandQueue, PushLocalCommand)
++DEFINE_INTERFACE_METHOD("PushBakedCommand", ICmpCommandQueue, PushBakedCommand)
+ DEFINE_INTERFACE_METHOD("PostNetworkCommand", ICmpCommandQueue, PostNetworkCommand)
+ // Excluded: FlushTurn (doesn't make sense for scripts to call it)
+ END_INTERFACE_WRAPPER(CommandQueue)
+diff --git a/source/simulation2/components/ICmpCommandQueue.h b/source/simulation2/components/ICmpCommandQueue.h
+index 230909b568..75da5381d1 100644
+--- a/source/simulation2/components/ICmpCommandQueue.h
++++ b/source/simulation2/components/ICmpCommandQueue.h
+@@ -26,7 +26,7 @@
+ #include <js/Value.h>
+ #include <vector>
+ 
+-struct SimulationCommand;
++#include "simulation2/helpers/SimulationCommand.h"
+ 
+ /**
+  * Command queue, for sending orders to entities.
+@@ -48,6 +48,18 @@ public:
+ 	 */
+ 	virtual void PushLocalCommand(player_id_t player, JS::HandleValue cmd) = 0;
+ 
++	/**
++	 * Pushes a command of an AI that is baked into the replay: it runs after
++	 * the local queue and before the network commands, as a human's would
++	 * when the replay is played back, and is logged as one.
++	 */
++	virtual void PushBakedCommand(player_id_t player, JS::HandleValue cmd) = 0;
++
++	/**
++	 * The baked commands the last FlushTurn ran, in order, for the replay log.
++	 */
++	virtual const std::vector<SimulationCommand>& GetBakedCommands() const = 0;
++
+ 	/**
+ 	 * Send a command associated with the current player to the networking system.
+ 	 */
+@@ -55,7 +67,7 @@ public:
+ 
+ 	/**
+ 	 * Calls the ProcessCommand(player, cmd) global script function for each command in the
+-	 * local queue and in @p commands, and empties the local queue.
++	 * local queue, the baked queue and @p commands, and empties the local queue.
+ 	 */
+ 	virtual void FlushTurn(const std::vector<SimulationCommand>& commands) = 0;
+ 
+diff --git a/source/simulation2/system/TurnManager.cpp b/source/simulation2/system/TurnManager.cpp
+index 325f9a09c0..246b55ca3b 100644
+--- a/source/simulation2/system/TurnManager.cpp
++++ b/source/simulation2/system/TurnManager.cpp
+@@ -32,6 +32,8 @@
+ #include "scriptinterface/ScriptRequest.h"
+ #include "scriptinterface/StructuredClone.h"
+ #include "simulation2/Simulation2.h"
++#include "simulation2/components/ICmpCommandQueue.h"
++#include "simulation2/system/Component.h"
+ 
+ #include <algorithm>
+ #include <iterator>
+@@ -79,6 +81,15 @@ void CTurnManager::SetPlayerID(int playerId)
+ 	m_PlayerId = playerId;
+ }
+ 
++void CTurnManager::LogTurn(u32 turn, std::vector<SimulationCommand>& commands)
++{
++	CmpPtr<ICmpCommandQueue> cmpCommandQueue(m_Simulation2, SYSTEM_ENTITY);
++	if (cmpCommandQueue)
++		m_Replay.Turn(turn, m_TurnLength, commands, cmpCommandQueue->GetBakedCommands());
++	else
++		m_Replay.Turn(turn, m_TurnLength, commands, {});
++}
++
+ bool CTurnManager::Update(float simFrameLength, size_t maxTurns)
+ {
+ 	if (m_CurrentTurn > m_FinalTurn)
+@@ -169,14 +180,15 @@ bool CTurnManager::Update(float simFrameLength, size_t maxTurns)
+ 		m_QueuedCommands.pop_front();
+ 		m_QueuedCommands.resize(m_QueuedCommands.size() + 1);
+ 
+-		m_Replay.Turn(m_CurrentTurn-1, m_TurnLength, commands);
+-
+ 		NETTURN_LOG("Running %d cmds\n", commands.size());
+ 
+ 		const double updateStart = timer_Time();
+ 		m_Simulation2.Update(m_TurnLength, commands);
+ 		m_LastUpdateSeconds = timer_Time() - updateStart;
+ 
++		// Logged after the update: a baked AI's commands are only known then.
++		LogTurn(m_CurrentTurn-1, commands);
++
+ 		NotifyFinishedUpdate(m_CurrentTurn);
+ 
+ 		// Set the time for the next turn update
+@@ -214,11 +226,11 @@ bool CTurnManager::UpdateFastForward()
+ 		m_QueuedCommands.pop_front();
+ 		m_QueuedCommands.resize(m_QueuedCommands.size() + 1);
+ 
+-		m_Replay.Turn(m_CurrentTurn-1, m_TurnLength, commands);
+-
+ 		NETTURN_LOG("Running %d cmds\n", commands.size());
+ 
+ 		m_Simulation2.Update(m_TurnLength, commands);
++
++		LogTurn(m_CurrentTurn-1, commands);
+ 	}
+ 
+ 	return true;
+diff --git a/source/simulation2/system/TurnManager.h b/source/simulation2/system/TurnManager.h
+index e87aa0851e..9cf5d8b677 100644
+--- a/source/simulation2/system/TurnManager.h
++++ b/source/simulation2/system/TurnManager.h
+@@ -174,6 +174,11 @@ public:
+ 	u32 GetPendingTurns() const { return m_ReadyTurn - m_CurrentTurn; }
+ 
+ protected:
++	/**
++	 * Writes the turn just run to the replay, with the commands of the AIs baked into it.
++	 */
++	void LogTurn(u32 turn, std::vector<SimulationCommand>& commands);
++
+ 	/**
+ 	 * Store a command to be executed at a given turn.
+ 	 */
