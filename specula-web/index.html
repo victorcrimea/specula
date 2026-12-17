@@ -809,6 +809,16 @@ body:not([data-debug="storage"]) #stats-storage { display: none; }
   font: 600 13px system-ui, sans-serif; color: #e6e9eb;
   background: rgba(15, 18, 20, 0.9); border: 1px solid #3a4248; border-radius: 4px; }
 #ai-only-note[hidden] { display: none; }
+/* A phone has no room for it over the match, the same width as the
+   compact layout above. */
+@media (max-width: 700px) { #ai-only-note { display: none; } }
+/* The host's only way to end the game, so it stays on a phone too. */
+@media (max-width: 700px) {
+  #ai-only-note:has(#ai-only-end:not([hidden])):not([hidden]) { display: block; } }
+#ai-only-end { display: block; margin: 6px auto 0; font: inherit; color: #e6e9eb;
+  background: rgba(15, 18, 20, 0.85); border: 1px solid #3a4248; border-radius: 4px;
+  padding: 4px 8px; cursor: pointer; }
+#ai-only-end[hidden] { display: none; }
 /* The last seconds before an attack wave, over the middle of the match so
    nobody misses them; clicks go through to the map. */
 #wave-countdown { position: fixed; z-index: 6; left: 0; right: 0; top: 28%; text-align: center;
@@ -1412,7 +1422,8 @@ body:not([data-debug="storage"]) #stats-storage { display: none; }
 </div>
 </div>
 <div id="time-limit" role="status" aria-live="polite" hidden></div>
-<div id="ai-only-note" role="status" hidden data-i18n>This is an AI-only match. When the match host leaves, the match is shut down after 5 minutes.</div>
+<div id="ai-only-note" role="status" hidden data-i18n>This is an AI-only match. When the match host leaves, the match is shut down after 5 minutes.
+<button id="ai-only-end" type="button" hidden data-i18n>End game</button></div>
 <div id="notification-text" role="status" aria-live="polite" hidden></div>
 <div id="wave-countdown" aria-hidden="true" hidden></div>
 <div id="match-over" role="status" hidden>

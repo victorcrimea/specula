@@ -78,6 +78,8 @@ use crate::wire::Writer;
 const PLAY_SCRIPT: &str = "scripts/play.sh";
 /// Where the engine finds the settings file (`EngineDirs::settings_file`).
 const SETTINGS_VFS_PATH: &str = "config/matchsettings.mp.json";
+/// Turns an all-AI host may run ahead of its round trip (`start`).
+const AI_ONLY_COMMAND_DELAY: u32 = 8;
 const UPLINK_COMMAND: u8 = 1;
 const UPLINK_PAUSE: u8 = 3;
 const UPLINK_SUMMARY: u8 = 4;
@@ -1086,6 +1088,9 @@ impl Play {
     pub fn may_end(&self, owner: &str) -> bool {
         if !self.game_running() {
             return false;
+        }
+        if self.ai_only() {
+            return self.seats.is_host(owner);
         }
         let Some(seat) = self.seats.player_of(owner) else {
             return false;

@@ -3129,6 +3129,20 @@ async fn run(
     {
         note.set_hidden(false);
     }
+    // The host of an all-AI game holds no seat, so has no game menu; the
+    // note carries their End game instead. `rematch` is the visitor being
+    // the host.
+    let ai_host = status
+        .as_ref()
+        .is_some_and(|status| status.ai_only && status.rematch);
+    let ai_end = if ai_host {
+        element::<HtmlElement>(&document, "ai-only-end").ok()
+    } else {
+        None
+    };
+    if let Some(button) = &ai_end {
+        button.set_hidden(false);
+    }
     if watch {
         status = None;
     }
@@ -3147,7 +3161,7 @@ async fn run(
     }
     // An older page has no message box; Delete then does nothing without
     // Shift.
-    let message_box = if owner {
+    let message_box = if owner || ai_end.is_some() {
         MessageBox::new(&document)
             .inspect_err(|error| web_sys::console::error_1(&format!("message box: {error}").into()))
             .ok()
@@ -3404,6 +3418,17 @@ async fn run(
     wire_chat_window(&app, &window);
     wire_message_box(&app, &window);
     wire_game_menu(&app);
+    if let Some(button) = &ai_end {
+        let target = Rc::clone(&app);
+        on_click(button, move || {
+            if let Ok(mut app) = target.try_borrow_mut()
+                && let Some(message_box) = &mut app.message_box
+                && !message_box.is_open()
+            {
+                message_box.confirm_end_game();
+            }
+        });
+    }
     wire_pause(&app, &window);
     wire_flare(&app, &window);
     wire_summary(&app, &window);
