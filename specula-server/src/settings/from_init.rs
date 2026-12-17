@@ -9,6 +9,8 @@ use super::Choice;
 use super::LandscapeChoice;
 use super::RANDOM;
 use super::Settings;
+use super::WAVES_BOT;
+use super::Waves;
 use super::gamesetup;
 use super::js_number;
 use super::rules::ai_by_id;
@@ -204,10 +206,14 @@ impl Settings {
                             .and_then(Value::as_str)
                             .filter(|behavior| AI_BEHAVIORS.contains(behavior))
                             .unwrap_or(DEFAULT_AI_BEHAVIOR);
+                        let waves = player_field(index, "AttackWaves")
+                            .filter(|_| bot.id == WAVES_BOT)
+                            .and_then(Waves::from_value);
                         Ai {
                             bot: bot.id.clone(),
                             difficulty,
                             behavior: behavior.to_string(),
+                            waves,
                         }
                     });
                 self.set_player_ai(index, ai);

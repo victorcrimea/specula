@@ -292,5 +292,16 @@
   "Map seed": "Térkép magja",
   "AI seed": "MI magja",
   "The number the random map is generated from. Empty: a random one.": "A szám, amelyből a véletlen térkép készül. Üres: véletlenszerű.",
-  "The number the AIs draw their random choices from. Empty: a random one.": "A szám, amelyből a gépi játékosok véletlen döntései indulnak. Üres: véletlenszerű."
+  "The number the AIs draw their random choices from. Empty: a random one.": "A szám, amelyből a gépi játékosok véletlen döntései indulnak. Üres: véletlenszerű.",
+  "Attack waves": "Támadási hullámok",
+  "First wave at": "Első hullám",
+  "Wave interval": "Hullámok közötti idő",
+  "Survive for": "Túlélés",
+  "Light waves": "Könnyű hullámok",
+  "Normal waves": "Normál hullámok",
+  "Heavy waves": "Nehéz hullámok",
+  "Wave %(wave)s in %(time)s": "%(wave)s. hullám: %(time)s",
+  "%(_player_)s: wave %(wave)s in %(time)s": "%(_player_)s: %(wave)s. hullám: %(time)s",
+  "Wave %(wave)s!": "%(wave)s. hullám!",
+  "Wave %(wave)s started": "Elindult a(z) %(wave)s. hullám"
 }

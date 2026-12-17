@@ -292,5 +292,16 @@
   "Map seed": "Seed peta",
   "AI seed": "Seed AI",
   "The number the random map is generated from. Empty: a random one.": "Angka yang menjadi dasar pembuatan peta acak. Kosong: angka acak.",
-  "The number the AIs draw their random choices from. Empty: a random one.": "Angka yang menjadi dasar pilihan acak AI. Kosong: angka acak."
+  "The number the AIs draw their random choices from. Empty: a random one.": "Angka yang menjadi dasar pilihan acak AI. Kosong: angka acak.",
+  "Attack waves": "Gelombang serangan",
+  "First wave at": "Gelombang pertama pada",
+  "Wave interval": "Jeda antargelombang",
+  "Survive for": "Bertahan selama",
+  "Light waves": "Gelombang ringan",
+  "Normal waves": "Gelombang normal",
+  "Heavy waves": "Gelombang berat",
+  "Wave %(wave)s in %(time)s": "Gelombang %(wave)s dalam %(time)s",
+  "%(_player_)s: wave %(wave)s in %(time)s": "%(_player_)s: gelombang %(wave)s dalam %(time)s",
+  "Wave %(wave)s!": "Gelombang %(wave)s!",
+  "Wave %(wave)s started": "Gelombang %(wave)s dimulai"
 }

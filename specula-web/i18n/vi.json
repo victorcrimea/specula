@@ -292,5 +292,16 @@
   "Map seed": "Hạt giống bản đồ",
   "AI seed": "Hạt giống AI",
   "The number the random map is generated from. Empty: a random one.": "Số dùng để tạo bản đồ ngẫu nhiên. Để trống: một số ngẫu nhiên.",
-  "The number the AIs draw their random choices from. Empty: a random one.": "Số mà các AI dùng cho các lựa chọn ngẫu nhiên. Để trống: một số ngẫu nhiên."
+  "The number the AIs draw their random choices from. Empty: a random one.": "Số mà các AI dùng cho các lựa chọn ngẫu nhiên. Để trống: một số ngẫu nhiên.",
+  "Attack waves": "Đợt tấn công",
+  "First wave at": "Đợt đầu tiên lúc",
+  "Wave interval": "Khoảng cách giữa các đợt",
+  "Survive for": "Sống sót trong",
+  "Light waves": "Đợt nhẹ",
+  "Normal waves": "Đợt bình thường",
+  "Heavy waves": "Đợt nặng",
+  "Wave %(wave)s in %(time)s": "Đợt %(wave)s sau %(time)s",
+  "%(_player_)s: wave %(wave)s in %(time)s": "%(_player_)s: đợt %(wave)s sau %(time)s",
+  "Wave %(wave)s!": "Đợt %(wave)s!",
+  "Wave %(wave)s started": "Đợt %(wave)s đã bắt đầu"
 }

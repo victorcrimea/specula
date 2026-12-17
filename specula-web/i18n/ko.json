@@ -292,5 +292,16 @@
   "Map seed": "맵 시드",
   "AI seed": "AI 시드",
   "The number the random map is generated from. Empty: a random one.": "무작위 맵을 생성하는 숫자입니다. 비워 두면 무작위입니다.",
-  "The number the AIs draw their random choices from. Empty: a random one.": "AI가 무작위 선택에 사용하는 숫자입니다. 비워 두면 무작위입니다."
+  "The number the AIs draw their random choices from. Empty: a random one.": "AI가 무작위 선택에 사용하는 숫자입니다. 비워 두면 무작위입니다.",
+  "Attack waves": "공격 웨이브",
+  "First wave at": "첫 웨이브",
+  "Wave interval": "웨이브 간격",
+  "Survive for": "생존 시간",
+  "Light waves": "약한 웨이브",
+  "Normal waves": "보통 웨이브",
+  "Heavy waves": "강한 웨이브",
+  "Wave %(wave)s in %(time)s": "웨이브 %(wave)s까지 %(time)s",
+  "%(_player_)s: wave %(wave)s in %(time)s": "%(_player_)s: 웨이브 %(wave)s까지 %(time)s",
+  "Wave %(wave)s!": "웨이브 %(wave)s!",
+  "Wave %(wave)s started": "웨이브 %(wave)s 시작"
 }

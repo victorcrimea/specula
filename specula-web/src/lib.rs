@@ -1198,9 +1198,86 @@ struct TimeNotifications {
     /// What the element was last written for: the lines and the whole
     /// seconds left, so it is rewritten only when it would read differently.
     shown: String,
+    /// The big countdown to the next attack wave; None on an older page.
+    wave_countdown: Option<HtmlElement>,
+    /// What it last showed, so each second gets one new pulse.
+    wave_shown: String,
+}
+
+/// Seconds before a wave that the big countdown shows, and how long its
+/// "Wave N!" stays once the wave starts.
+const WAVE_COUNTDOWN_MS: f64 = 10_000.0;
+const WAVE_STARTED_MS: f64 = 2_000.0;
+
+/// A time note for an attack-waves AI's next wave, in the engine's form so
+/// `notices::time_line` writes it like the others. With several wave AIs
+/// each line names its player.
+fn wave_note(wave: u32, player: u32, several: bool) -> JsValue {
+    let note = js_sys::Object::new();
+    let parameters = js_sys::Object::new();
+    let message = if several {
+        let _ = js_sys::Reflect::set(&parameters, &"_player_".into(), &f64::from(player).into());
+        "%(_player_)s: wave %(wave)s in %(time)s"
+    } else {
+        "Wave %(wave)s in %(time)s"
+    };
+    let _ = js_sys::Reflect::set(&parameters, &"wave".into(), &f64::from(wave).into());
+    let _ = js_sys::Reflect::set(&note, &"message".into(), &message.into());
+    let _ = js_sys::Reflect::set(&note, &"translateMessage".into(), &true.into());
+    let _ = js_sys::Reflect::set(&note, &"translateParameters".into(), &js_sys::Array::new());
+    let _ = js_sys::Reflect::set(&note, &"parameters".into(), &parameters);
+    note.into()
 }
 
 impl TimeNotifications {
+    /// The big countdown: digits for the last seconds before any wave AI's
+    /// next wave, then "Wave N!" as it starts.
+    fn frame_wave_countdown(&mut self, scene: &Scene) {
+        let Some(element) = &self.wave_countdown else {
+            return;
+        };
+        let now = diplomacy_window::scene_ms(scene);
+        let mut shown = String::new();
+        let mut started = false;
+        for waves in &scene.waves {
+            let (first, interval) = (f64::from(waves.first_ms), f64::from(waves.interval_ms));
+            if now >= first && interval > 0.0 {
+                let index = ((now - first) / interval).floor();
+                let start = first + index * interval;
+                if now - start < WAVE_STARTED_MS && start < f64::from(waves.end_ms) {
+                    shown = lang::format(
+                        &lang::translate("Wave %(wave)s!"),
+                        &[("wave", &(index as u32 + 1).to_string())],
+                    );
+                    started = true;
+                    break;
+                }
+            }
+            if let Some((_, start)) = waves.next(now)
+                && start - now <= WAVE_COUNTDOWN_MS
+            {
+                shown = ((start - now) / 1000.0).ceil().to_string();
+            }
+        }
+        if shown == self.wave_shown {
+            return;
+        }
+        self.wave_shown = shown.clone();
+        element.set_text_content(None);
+        element.set_hidden(shown.is_empty());
+        let Some(document) = element.owner_document() else {
+            return;
+        };
+        // A new span each time, so its CSS pulse starts over.
+        if let Ok(span) = document.create_element("span") {
+            span.set_text_content(Some(&shown));
+            if started {
+                span.set_class_name("started");
+            }
+            let _ = element.append_child(&span);
+        }
+    }
+
     fn frame(&mut self, scene: &Scene, viewed: i32, ctx: &notices::Context) {
         let Some(element) = &self.element else {
             return;
@@ -1229,10 +1306,18 @@ impl TimeNotifications {
             .filter(|(note, _)| note.players.contains(&viewed) && f64::from(note.end_ms) > now)
             .collect();
         shown.sort_by_key(|(note, _)| std::cmp::Reverse(note.end_ms));
-        let lines: Vec<Vec<notices::Piece>> = shown
+        let mut lines: Vec<Vec<notices::Piece>> = shown
             .iter()
             .map(|(note, json)| notices::time_line(json, f64::from(note.end_ms) - now, ctx))
             .collect();
+        // Everyone sees the waves coming, players and observers alike.
+        let several = scene.waves.len() > 1;
+        for waves in &scene.waves {
+            if let Some((wave, start)) = waves.next(now) {
+                let note = wave_note(wave, waves.player, several);
+                lines.push(notices::time_line(&note, start - now, ctx));
+            }
+        }
         let key = lines
             .iter()
             .map(|pieces| {
@@ -1487,6 +1572,7 @@ impl App {
                 seat.and_then(|seat| u8::try_from(seat).ok()),
             );
             self.time_notifications.frame(&self.scene, viewed, &ctx);
+            self.time_notifications.frame_wave_countdown(&self.scene);
         }
         if let Some(warmup) = &mut self.warmup {
             let index_loaded = self
@@ -3251,6 +3337,8 @@ async fn run(
             element: element(&document, "notification-text").ok(),
             parsed: Vec::new(),
             shown: String::new(),
+            wave_countdown: element(&document, "wave-countdown").ok(),
+            wave_shown: String::new(),
         },
         last_attack: None,
         sound,

@@ -292,5 +292,16 @@
   "Map seed": "Kaartseed",
   "AI seed": "AI-seed",
   "The number the random map is generated from. Empty: a random one.": "Het getal waaruit de willekeurige kaart wordt gemaakt. Leeg: een willekeurig getal.",
-  "The number the AIs draw their random choices from. Empty: a random one.": "Het getal waaruit de AI's hun willekeurige keuzes afleiden. Leeg: een willekeurig getal."
+  "The number the AIs draw their random choices from. Empty: a random one.": "Het getal waaruit de AI's hun willekeurige keuzes afleiden. Leeg: een willekeurig getal.",
+  "Attack waves": "Aanvalsgolven",
+  "First wave at": "Eerste golf na",
+  "Wave interval": "Tijd tussen golven",
+  "Survive for": "Overleef",
+  "Light waves": "Lichte golven",
+  "Normal waves": "Normale golven",
+  "Heavy waves": "Zware golven",
+  "Wave %(wave)s in %(time)s": "Golf %(wave)s over %(time)s",
+  "%(_player_)s: wave %(wave)s in %(time)s": "%(_player_)s: golf %(wave)s over %(time)s",
+  "Wave %(wave)s!": "Golf %(wave)s!",
+  "Wave %(wave)s started": "Golf %(wave)s is begonnen"
 }

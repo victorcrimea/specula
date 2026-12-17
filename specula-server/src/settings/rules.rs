@@ -985,9 +985,30 @@ impl Settings {
         };
         match (bot, slot.as_mut()) {
             (None, _) => *slot = None,
-            (Some(bot), Some(ai)) => ai.bot = bot,
+            (Some(bot), Some(ai)) => {
+                // Another bot would ignore the waves but still get the cheats.
+                if bot != super::WAVES_BOT {
+                    ai.waves = None;
+                }
+                ai.bot = bot;
+            }
             (Some(_), None) => {}
         }
+    }
+
+    /// Attack waves for the slot's AI; only `WAVES_BOT` plays them.
+    pub fn set_ai_waves(&mut self, index: usize, waves: Option<super::Waves>) {
+        if let Some(Some(ai)) = self.player_ai.get_mut(index)
+            && ai.bot == super::WAVES_BOT
+        {
+            ai.waves = waves;
+        }
+    }
+
+    pub fn has_waves(&self) -> bool {
+        self.player_ai
+            .iter()
+            .any(|ai| ai.as_ref().is_some_and(|ai| ai.waves.is_some()))
     }
 
     /// `PlayerAI.setDifficulty`.

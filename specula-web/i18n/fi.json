@@ -292,5 +292,16 @@
   "Map seed": "Kartan siemen",
   "AI seed": "Tekoälyn siemen",
   "The number the random map is generated from. Empty: a random one.": "Luku, josta satunnainen kartta luodaan. Tyhjä: satunnainen.",
-  "The number the AIs draw their random choices from. Empty: a random one.": "Luku, josta tekoälyt johtavat satunnaiset valintansa. Tyhjä: satunnainen."
+  "The number the AIs draw their random choices from. Empty: a random one.": "Luku, josta tekoälyt johtavat satunnaiset valintansa. Tyhjä: satunnainen.",
+  "Attack waves": "Hyökkäysaallot",
+  "First wave at": "Ensimmäinen aalto",
+  "Wave interval": "Aaltojen väli",
+  "Survive for": "Selviydy",
+  "Light waves": "Kevyet aallot",
+  "Normal waves": "Normaalit aallot",
+  "Heavy waves": "Raskaat aallot",
+  "Wave %(wave)s in %(time)s": "Aalto %(wave)s: %(time)s",
+  "%(_player_)s: wave %(wave)s in %(time)s": "%(_player_)s: aalto %(wave)s: %(time)s",
+  "Wave %(wave)s!": "Aalto %(wave)s!",
+  "Wave %(wave)s started": "Aalto %(wave)s alkoi"
 }

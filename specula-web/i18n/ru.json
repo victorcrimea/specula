@@ -292,5 +292,16 @@
   "Map seed": "Сид карты",
   "AI seed": "Сид ИИ",
   "The number the random map is generated from. Empty: a random one.": "Число, из которого генерируется случайная карта. Пусто: случайное.",
-  "The number the AIs draw their random choices from. Empty: a random one.": "Число, из которого ИИ берут свои случайные решения. Пусто: случайное."
+  "The number the AIs draw their random choices from. Empty: a random one.": "Число, из которого ИИ берут свои случайные решения. Пусто: случайное.",
+  "Attack waves": "Волны атак",
+  "First wave at": "Первая волна через",
+  "Wave interval": "Интервал волн",
+  "Survive for": "Продержаться",
+  "Light waves": "Лёгкие волны",
+  "Normal waves": "Обычные волны",
+  "Heavy waves": "Тяжёлые волны",
+  "Wave %(wave)s in %(time)s": "Волна %(wave)s через %(time)s",
+  "%(_player_)s: wave %(wave)s in %(time)s": "%(_player_)s: волна %(wave)s через %(time)s",
+  "Wave %(wave)s!": "Волна %(wave)s!",
+  "Wave %(wave)s started": "Волна %(wave)s началась"
 }

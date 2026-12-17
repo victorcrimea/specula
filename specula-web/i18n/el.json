@@ -292,5 +292,16 @@
   "Map seed": "Σπόρος χάρτη",
   "AI seed": "Σπόρος ΤΝ",
   "The number the random map is generated from. Empty: a random one.": "Ο αριθμός από τον οποίο δημιουργείται ο τυχαίος χάρτης. Κενό: ένας τυχαίος.",
-  "The number the AIs draw their random choices from. Empty: a random one.": "Ο αριθμός από τον οποίο οι ΤΝ αντλούν τις τυχαίες επιλογές τους. Κενό: ένας τυχαίος."
+  "The number the AIs draw their random choices from. Empty: a random one.": "Ο αριθμός από τον οποίο οι ΤΝ αντλούν τις τυχαίες επιλογές τους. Κενό: ένας τυχαίος.",
+  "Attack waves": "Κύματα επίθεσης",
+  "First wave at": "Πρώτο κύμα στα",
+  "Wave interval": "Διάστημα κυμάτων",
+  "Survive for": "Επιβίωση για",
+  "Light waves": "Ελαφριά κύματα",
+  "Normal waves": "Κανονικά κύματα",
+  "Heavy waves": "Βαριά κύματα",
+  "Wave %(wave)s in %(time)s": "Κύμα %(wave)s σε %(time)s",
+  "%(_player_)s: wave %(wave)s in %(time)s": "%(_player_)s: κύμα %(wave)s σε %(time)s",
+  "Wave %(wave)s!": "Κύμα %(wave)s!",
+  "Wave %(wave)s started": "Το κύμα %(wave)s ξεκίνησε"
 }

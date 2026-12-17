@@ -412,6 +412,7 @@ use crate::feed::TemplateDetails;
 use crate::feed::Terrain;
 use crate::feed::Territory;
 use crate::feed::TimeNote;
+use crate::feed::WaveSchedule;
 use crate::flare;
 use crate::history::CHAT_LOG_FILE;
 use crate::history::DataSource;
@@ -2040,6 +2041,8 @@ struct State {
     has_turn: bool,
     /// `settings.LockTeams` of the running match.
     lock_teams: bool,
+    /// The running match's attack-waves schedules, from its init attributes.
+    waves: Vec<WaveSchedule>,
     /// No players record of the running match has had its active players'
     /// alliances differ from their teams, so the summary may group by team
     /// even with the teams unlocked.
@@ -2397,6 +2400,7 @@ impl Hub {
                 los: Los::default(),
                 has_turn: false,
                 lock_teams: false,
+                waves: Vec::new(),
                 teams_held: true,
                 new_feed: true,
                 ended: false,
@@ -2565,6 +2569,7 @@ impl Hub {
     pub fn set_players(&self, mut players: Players) {
         let mut state = self.state.lock().unwrap();
         players.lock_teams = state.lock_teams;
+        players.waves = state.waves.clone();
         if !seat::alliances_follow_teams(&players) {
             state.teams_held = false;
         }
@@ -2607,6 +2612,21 @@ impl Hub {
         if state.observer.players.lock_teams != locked {
             let mut players = state.observer.players.clone();
             players.lock_teams = locked;
+            state.observer.set_players(players);
+        }
+    }
+
+    /// The attack-waves AIs' schedules of the match these init attributes
+    /// start, for the pages' countdown to the next wave.
+    pub fn set_waves(&self, json: &[u8]) {
+        let waves = serde_json::from_slice::<serde_json::Value>(json)
+            .map(|value| WaveSchedule::from_attributes(&value))
+            .unwrap_or_default();
+        let mut state = self.state.lock().unwrap();
+        state.waves = waves.clone();
+        if state.observer.players.waves != waves {
+            let mut players = state.observer.players.clone();
+            players.waves = waves;
             state.observer.set_players(players);
         }
     }
@@ -4766,6 +4786,13 @@ fn write_players(out: &mut Writer, players: &Players) {
     out.u8(u8::from(players.lock_teams));
     for player in &players.players {
         out.u8(u8::from(player.shared_los));
+    }
+    out.varint(players.waves.len() as u64);
+    for waves in &players.waves {
+        out.varint(u64::from(waves.player));
+        out.varint(u64::from(waves.first_ms));
+        out.varint(u64::from(waves.interval_ms));
+        out.varint(u64::from(waves.end_ms));
     }
 }
 

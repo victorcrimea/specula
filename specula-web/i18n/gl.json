@@ -292,5 +292,16 @@
   "Map seed": "Semente do mapa",
   "AI seed": "Semente da IA",
   "The number the random map is generated from. Empty: a random one.": "O número a partir do que se xera o mapa aleatorio. Baleiro: un aleatorio.",
-  "The number the AIs draw their random choices from. Empty: a random one.": "O número a partir do que as IA fan as súas eleccións aleatorias. Baleiro: un aleatorio."
+  "The number the AIs draw their random choices from. Empty: a random one.": "O número a partir do que as IA fan as súas eleccións aleatorias. Baleiro: un aleatorio.",
+  "Attack waves": "Vagas de ataque",
+  "First wave at": "Primeira vaga aos",
+  "Wave interval": "Intervalo entre vagas",
+  "Survive for": "Sobrevivir durante",
+  "Light waves": "Vagas lixeiras",
+  "Normal waves": "Vagas normais",
+  "Heavy waves": "Vagas fortes",
+  "Wave %(wave)s in %(time)s": "Vaga %(wave)s en %(time)s",
+  "%(_player_)s: wave %(wave)s in %(time)s": "%(_player_)s: vaga %(wave)s en %(time)s",
+  "Wave %(wave)s!": "Vaga %(wave)s!",
+  "Wave %(wave)s started": "Comezou a vaga %(wave)s"
 }

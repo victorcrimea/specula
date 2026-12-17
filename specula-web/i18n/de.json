@@ -292,5 +292,16 @@
   "Map seed": "Karten-Seed",
   "AI seed": "KI-Seed",
   "The number the random map is generated from. Empty: a random one.": "Die Zahl, aus der die Zufallskarte erzeugt wird. Leer: eine zufällige.",
-  "The number the AIs draw their random choices from. Empty: a random one.": "Die Zahl, aus der die KIs ihre Zufallsentscheidungen ableiten. Leer: eine zufällige."
+  "The number the AIs draw their random choices from. Empty: a random one.": "Die Zahl, aus der die KIs ihre Zufallsentscheidungen ableiten. Leer: eine zufällige.",
+  "Attack waves": "Angriffswellen",
+  "First wave at": "Erste Welle nach",
+  "Wave interval": "Wellenabstand",
+  "Survive for": "Überleben für",
+  "Light waves": "Leichte Wellen",
+  "Normal waves": "Normale Wellen",
+  "Heavy waves": "Schwere Wellen",
+  "Wave %(wave)s in %(time)s": "Welle %(wave)s in %(time)s",
+  "%(_player_)s: wave %(wave)s in %(time)s": "%(_player_)s: Welle %(wave)s in %(time)s",
+  "Wave %(wave)s!": "Welle %(wave)s!",
+  "Wave %(wave)s started": "Welle %(wave)s hat begonnen"
 }

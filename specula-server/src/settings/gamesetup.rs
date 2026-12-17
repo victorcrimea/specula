@@ -13,6 +13,8 @@ use super::MAX_PLAYERS;
 use super::ObserverMode;
 use super::RANDOM;
 use super::Settings;
+use super::WAVES_BOT;
+use super::Waves;
 use super::rules::ai_by_id;
 use crate::catalog::AI_BEHAVIORS;
 use crate::catalog::AI_DIFFICULTIES;
@@ -447,6 +449,11 @@ pub enum Change {
         index: usize,
         behavior: String,
     },
+    /// `None` turns attack waves off for the slot.
+    AiWaves {
+        index: usize,
+        waves: Option<Waves>,
+    },
     /// `PlayerAssignmentItem.Unassigned`.
     Unassign {
         index: usize,
@@ -630,6 +637,12 @@ impl Settings {
                     && valid_ai_behavior(behavior),
                 "ai behavior",
             ),
+            Change::AiWaves { index, .. } => ok(
+                self.player_ai
+                    .get(*index)
+                    .is_some_and(|ai| ai.as_ref().is_some_and(|ai| ai.bot == WAVES_BOT)),
+                "ai waves",
+            ),
             Change::Unassign { index } | Change::Remove { index } => ok(*index < count, "slot"),
         }
     }
@@ -705,6 +718,7 @@ impl Settings {
                         bot,
                         difficulty: DEFAULT_AI_DIFFICULTY,
                         behavior: DEFAULT_AI_BEHAVIOR.to_string(),
+                        waves: None,
                     }),
                 );
                 self.set_removed(index, false);
@@ -712,6 +726,7 @@ impl Settings {
             Change::AiBot { index, bot } => self.set_ai_bot(index, bot),
             Change::AiDifficulty { index, difficulty } => self.set_ai_difficulty(index, difficulty),
             Change::AiBehavior { index, behavior } => self.set_ai_behavior(index, behavior),
+            Change::AiWaves { index, waves } => self.set_ai_waves(index, waves),
             Change::Unassign { index } => {
                 self.set_ai_bot(index, None);
                 self.set_removed(index, false);
@@ -815,6 +830,7 @@ impl Settings {
                     bot: default.ai.clone(),
                     difficulty: DEFAULT_AI_DIFFICULTY,
                     behavior: DEFAULT_AI_BEHAVIOR.to_string(),
+                    waves: None,
                 }),
             );
         }

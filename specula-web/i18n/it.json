@@ -292,5 +292,16 @@
   "Map seed": "Seme della mappa",
   "AI seed": "Seme dell'IA",
   "The number the random map is generated from. Empty: a random one.": "Il numero da cui viene generata la mappa casuale. Vuoto: uno casuale.",
-  "The number the AIs draw their random choices from. Empty: a random one.": "Il numero da cui le IA traggono le loro scelte casuali. Vuoto: uno casuale."
+  "The number the AIs draw their random choices from. Empty: a random one.": "Il numero da cui le IA traggono le loro scelte casuali. Vuoto: uno casuale.",
+  "Attack waves": "Ondate d'attacco",
+  "First wave at": "Prima ondata a",
+  "Wave interval": "Intervallo tra ondate",
+  "Survive for": "Sopravvivi per",
+  "Light waves": "Ondate leggere",
+  "Normal waves": "Ondate normali",
+  "Heavy waves": "Ondate pesanti",
+  "Wave %(wave)s in %(time)s": "Ondata %(wave)s tra %(time)s",
+  "%(_player_)s: wave %(wave)s in %(time)s": "%(_player_)s: ondata %(wave)s tra %(time)s",
+  "Wave %(wave)s!": "Ondata %(wave)s!",
+  "Wave %(wave)s started": "L'ondata %(wave)s è iniziata"
 }

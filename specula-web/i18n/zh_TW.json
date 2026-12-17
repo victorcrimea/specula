@@ -292,5 +292,16 @@
   "Map seed": "地圖種子",
   "AI seed": "AI 種子",
   "The number the random map is generated from. Empty: a random one.": "產生隨機地圖所用的數字。留空：隨機。",
-  "The number the AIs draw their random choices from. Empty: a random one.": "AI 做隨機選擇所用的數字。留空：隨機。"
+  "The number the AIs draw their random choices from. Empty: a random one.": "AI 做隨機選擇所用的數字。留空：隨機。",
+  "Attack waves": "進攻波次",
+  "First wave at": "首波時間",
+  "Wave interval": "波次間隔",
+  "Survive for": "堅守時長",
+  "Light waves": "輕度波次",
+  "Normal waves": "普通波次",
+  "Heavy waves": "重度波次",
+  "Wave %(wave)s in %(time)s": "第 %(wave)s 波：%(time)s 後",
+  "%(_player_)s: wave %(wave)s in %(time)s": "%(_player_)s：第 %(wave)s 波，%(time)s 後",
+  "Wave %(wave)s!": "第 %(wave)s 波！",
+  "Wave %(wave)s started": "第 %(wave)s 波進攻開始"
 }

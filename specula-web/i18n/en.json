@@ -292,5 +292,16 @@
   "Map seed": "label of the setup field for the number the random map is generated from; the same number makes the same map",
   "AI seed": "label of the setup field for the number the computer players' random choices start from; with the same map, settings and AI seed the AIs play the same game",
   "The number the random map is generated from. Empty: a random one.": "tooltip of the Map seed setup field; leaving it empty lets the game pick a random number",
-  "The number the AIs draw their random choices from. Empty: a random one.": "tooltip of the AI seed setup field; leaving it empty lets the game pick a random number"
+  "The number the AIs draw their random choices from. Empty: a random one.": "tooltip of the AI seed setup field; leaving it empty lets the game pick a random number",
+  "Attack waves": "label of the AI setup list that turns on attack waves for this computer player: every few minutes it gets a wave of free soldiers that attacks; Off or the wave size",
+  "First wave at": "label of the AI setup list: the game time in minutes at which the first attack wave comes",
+  "Wave interval": "label of the AI setup list: the minutes between two attack waves",
+  "Survive for": "label of the AI setup list: the game minutes the player must hold out against the attack waves; then the computer player gives up and the player wins",
+  "Light waves": "option of the Attack waves list: small waves",
+  "Normal waves": "option of the Attack waves list: medium waves",
+  "Heavy waves": "option of the Attack waves list: large waves that also bring stronger units sooner",
+  "Wave %(wave)s in %(time)s": "countdown line at the top of the game screen: the next attack wave of the computer player and the time left as m:ss; wave is a number",
+  "%(_player_)s: wave %(wave)s in %(time)s": "the same countdown line when several computer players send attack waves; _player_ is that player's name, wave a number, time m:ss",
+  "Wave %(wave)s!": "big text in the middle of the game screen for 2 seconds as an attack wave starts; wave is its number",
+  "Wave %(wave)s started": "chat message from a computer player as its attack wave starts; wave is its number"
 }

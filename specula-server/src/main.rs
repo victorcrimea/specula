@@ -2284,6 +2284,7 @@ pub(crate) fn serve(
             }
             Record::InitAttributes(json) => {
                 hub.set_lock_teams(&json);
+                hub.set_waves(&json);
                 // The broadcast has no game to compare with.
                 if let Some(play) = play {
                     play.check_attributes(&json);

@@ -292,5 +292,16 @@
   "Map seed": "Llavor del mapa",
   "AI seed": "Llavor de la IA",
   "The number the random map is generated from. Empty: a random one.": "El nombre a partir del qual es genera el mapa aleatori. Buit: un d'aleatori.",
-  "The number the AIs draw their random choices from. Empty: a random one.": "El nombre a partir del qual les IA fan les seves eleccions aleatòries. Buit: un d'aleatori."
+  "The number the AIs draw their random choices from. Empty: a random one.": "El nombre a partir del qual les IA fan les seves eleccions aleatòries. Buit: un d'aleatori.",
+  "Attack waves": "Onades d'atac",
+  "First wave at": "Primera onada als",
+  "Wave interval": "Interval entre onades",
+  "Survive for": "Sobreviu durant",
+  "Light waves": "Onades lleugeres",
+  "Normal waves": "Onades normals",
+  "Heavy waves": "Onades fortes",
+  "Wave %(wave)s in %(time)s": "Onada %(wave)s en %(time)s",
+  "%(_player_)s: wave %(wave)s in %(time)s": "%(_player_)s: onada %(wave)s en %(time)s",
+  "Wave %(wave)s!": "Onada %(wave)s!",
+  "Wave %(wave)s started": "Ha començat l'onada %(wave)s"
 }

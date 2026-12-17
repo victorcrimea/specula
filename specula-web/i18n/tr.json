@@ -292,5 +292,16 @@
   "Map seed": "Harita tohumu",
   "AI seed": "YZ tohumu",
   "The number the random map is generated from. Empty: a random one.": "Rastgele haritanın üretildiği sayı. Boş: rastgele bir sayı.",
-  "The number the AIs draw their random choices from. Empty: a random one.": "YZ'lerin rastgele seçimlerini türettiği sayı. Boş: rastgele bir sayı."
+  "The number the AIs draw their random choices from. Empty: a random one.": "YZ'lerin rastgele seçimlerini türettiği sayı. Boş: rastgele bir sayı.",
+  "Attack waves": "Saldırı dalgaları",
+  "First wave at": "İlk dalga",
+  "Wave interval": "Dalga aralığı",
+  "Survive for": "Hayatta kal",
+  "Light waves": "Hafif dalgalar",
+  "Normal waves": "Normal dalgalar",
+  "Heavy waves": "Ağır dalgalar",
+  "Wave %(wave)s in %(time)s": "%(wave)s. dalgaya %(time)s",
+  "%(_player_)s: wave %(wave)s in %(time)s": "%(_player_)s: %(wave)s. dalgaya %(time)s",
+  "Wave %(wave)s!": "%(wave)s. dalga!",
+  "Wave %(wave)s started": "%(wave)s. dalga başladı"
 }

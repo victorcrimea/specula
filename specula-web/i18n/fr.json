@@ -292,5 +292,16 @@
   "Map seed": "Graine de la carte",
   "AI seed": "Graine de l'IA",
   "The number the random map is generated from. Empty: a random one.": "Le nombre à partir duquel la carte aléatoire est générée. Vide : un nombre aléatoire.",
-  "The number the AIs draw their random choices from. Empty: a random one.": "Le nombre à partir duquel les IA tirent leurs choix aléatoires. Vide : un nombre aléatoire."
+  "The number the AIs draw their random choices from. Empty: a random one.": "Le nombre à partir duquel les IA tirent leurs choix aléatoires. Vide : un nombre aléatoire.",
+  "Attack waves": "Vagues d'assaut",
+  "First wave at": "Première vague à",
+  "Wave interval": "Intervalle entre vagues",
+  "Survive for": "Survivre pendant",
+  "Light waves": "Vagues légères",
+  "Normal waves": "Vagues normales",
+  "Heavy waves": "Vagues lourdes",
+  "Wave %(wave)s in %(time)s": "Vague %(wave)s dans %(time)s",
+  "%(_player_)s: wave %(wave)s in %(time)s": "%(_player_)s : vague %(wave)s dans %(time)s",
+  "Wave %(wave)s!": "Vague %(wave)s !",
+  "Wave %(wave)s started": "La vague %(wave)s a commencé"
 }

@@ -330,6 +330,66 @@ pub struct Ai {
     pub bot: String,
     pub difficulty: u8,
     pub behavior: String,
+    /// Only for `WAVES_BOT`, which reads it from the init attributes.
+    pub waves: Option<Waves>,
+}
+
+/// The AI that plays attack waves: the game mode lives in its code, the
+/// setup only passes the settings (`PlayerData[i].AttackWaves`).
+pub const WAVES_BOT: &str = "atlas";
+pub const WAVE_PRESETS: [&str; 3] = ["light", "normal", "heavy"];
+/// Minutes the setup offers for each wave setting.
+pub const WAVE_FIRST_CHOICES: [u32; 9] = [5, 10, 15, 20, 25, 30, 40, 50, 60];
+pub const WAVE_INTERVAL_CHOICES: [u32; 9] = [1, 2, 3, 4, 5, 6, 8, 10, 15];
+pub const WAVE_SURVIVE_CHOICES: [u32; 10] = [20, 30, 40, 45, 60, 75, 90, 120, 180, 240];
+/// What a slot gets when the host turns waves on.
+pub const DEFAULT_WAVES: Waves = Waves {
+    preset: "normal",
+    first: 15,
+    interval: 5,
+    survive: 60,
+};
+/// A wave AI's population limit: the waves grow without bound and the
+/// cheats can add only 500 to a cap.
+pub const WAVES_POPULATION_LIMIT: u32 = 10000;
+
+/// Attack waves: every `interval` minutes from `first` on the AI gives
+/// itself a wave of free units, until it resigns at `survive`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Waves {
+    /// One of `WAVE_PRESETS`.
+    pub preset: &'static str,
+    pub first: u32,
+    pub interval: u32,
+    pub survive: u32,
+}
+
+impl Waves {
+    /// Parses the setup's and the init attributes' form, keeping only the
+    /// offered values.
+    pub fn from_value(value: &Value) -> Option<Waves> {
+        let preset = value.get("preset")?.as_str()?;
+        let preset = WAVE_PRESETS.into_iter().find(|known| *known == preset)?;
+        let minutes = |key: &str, choices: &[u32]| {
+            let minutes = u32::try_from(value.get(key)?.as_u64()?).ok()?;
+            choices.contains(&minutes).then_some(minutes)
+        };
+        Some(Waves {
+            preset,
+            first: minutes("first", &WAVE_FIRST_CHOICES)?,
+            interval: minutes("interval", &WAVE_INTERVAL_CHOICES)?,
+            survive: minutes("survive", &WAVE_SURVIVE_CHOICES)?,
+        })
+    }
+
+    pub fn to_value(self) -> Value {
+        json!({
+            "preset": self.preset,
+            "first": self.first,
+            "interval": self.interval,
+            "survive": self.survive,
+        })
+    }
 }
 
 /// A per-player list whose entries a map can fix.
@@ -675,7 +735,11 @@ impl Settings {
             top.insert("campaignData".into(), data.clone());
         }
         settings.insert("Ceasefire".into(), self.ceasefire.into());
-        settings.insert("CheatsEnabled".into(), self.cheats.into());
+        // Wave AIs spawn their waves with the vanilla cheats.
+        settings.insert(
+            "CheatsEnabled".into(),
+            (self.cheats || self.has_waves()).into(),
+        );
         settings.insert("CircularMap".into(), self.circular_map.into());
         if let Some(daytime) = &self.daytime.value {
             settings.insert("Daytime".into(), daytime.to_value());
@@ -720,6 +784,9 @@ impl Settings {
                     player.insert("AI".into(), ai.bot.as_str().into());
                     player.insert("AIDiff".into(), ai.difficulty.into());
                     player.insert("AIBehavior".into(), ai.behavior.as_str().into());
+                    if let Some(waves) = ai.waves {
+                        player.insert("AttackWaves".into(), waves.to_value());
+                    }
                 }
                 None => {
                     player.insert("AI".into(), false.into());
@@ -758,6 +825,14 @@ impl Settings {
             Some(limits) => per_player(&mut players, limits, "PopulationLimit"),
             None => {
                 settings.insert("PopulationCap".into(), self.population.cap.into());
+            }
+        }
+        // A per-player limit makes the engine give every other player
+        // PopulationCap (InitGame.js), so only the wave AI's own changes.
+        for (index, ai) in self.player_ai.iter().enumerate() {
+            if ai.as_ref().is_some_and(|ai| ai.waves.is_some()) {
+                player_data(&mut players, index)
+                    .insert("PopulationLimit".into(), WAVES_POPULATION_LIMIT.into());
             }
         }
         if self.rating.available {

@@ -292,5 +292,16 @@
   "Map seed": "Maparen hazia",
   "AI seed": "AAren hazia",
   "The number the random map is generated from. Empty: a random one.": "Ausazko mapa sortzeko erabiltzen den zenbakia. Hutsik: ausazko bat.",
-  "The number the AIs draw their random choices from. Empty: a random one.": "AAek beren ausazko aukerak egiteko erabiltzen duten zenbakia. Hutsik: ausazko bat."
+  "The number the AIs draw their random choices from. Empty: a random one.": "AAek beren ausazko aukerak egiteko erabiltzen duten zenbakia. Hutsik: ausazko bat.",
+  "Attack waves": "Eraso-olatuak",
+  "First wave at": "Lehen olatua",
+  "Wave interval": "Olatuen arteko tartea",
+  "Survive for": "Biziraun",
+  "Light waves": "Olatu arinak",
+  "Normal waves": "Olatu normalak",
+  "Heavy waves": "Olatu gogorrak",
+  "Wave %(wave)s in %(time)s": "%(wave)s. olatua %(time)s barru",
+  "%(_player_)s: wave %(wave)s in %(time)s": "%(_player_)s: %(wave)s. olatua %(time)s barru",
+  "Wave %(wave)s!": "%(wave)s. olatua!",
+  "Wave %(wave)s started": "%(wave)s. olatua hasi da"
 }

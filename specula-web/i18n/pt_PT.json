@@ -292,5 +292,16 @@
   "Map seed": "Semente do mapa",
   "AI seed": "Semente da IA",
   "The number the random map is generated from. Empty: a random one.": "O número a partir do qual o mapa aleatório é gerado. Vazio: um aleatório.",
-  "The number the AIs draw their random choices from. Empty: a random one.": "O número a partir do qual as IA fazem as suas escolhas aleatórias. Vazio: um aleatório."
+  "The number the AIs draw their random choices from. Empty: a random one.": "O número a partir do qual as IA fazem as suas escolhas aleatórias. Vazio: um aleatório.",
+  "Attack waves": "Ondas de ataque",
+  "First wave at": "Primeira onda aos",
+  "Wave interval": "Intervalo entre ondas",
+  "Survive for": "Sobreviver durante",
+  "Light waves": "Ondas leves",
+  "Normal waves": "Ondas normais",
+  "Heavy waves": "Ondas pesadas",
+  "Wave %(wave)s in %(time)s": "Onda %(wave)s em %(time)s",
+  "%(_player_)s: wave %(wave)s in %(time)s": "%(_player_)s: onda %(wave)s em %(time)s",
+  "Wave %(wave)s!": "Onda %(wave)s!",
+  "Wave %(wave)s started": "A onda %(wave)s começou"
 }

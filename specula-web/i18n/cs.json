@@ -292,5 +292,16 @@
   "Map seed": "Semínko mapy",
   "AI seed": "Semínko AI",
   "The number the random map is generated from. Empty: a random one.": "Číslo, ze kterého se generuje náhodná mapa. Prázdné: náhodné.",
-  "The number the AIs draw their random choices from. Empty: a random one.": "Číslo, ze kterého AI odvozují své náhodné volby. Prázdné: náhodné."
+  "The number the AIs draw their random choices from. Empty: a random one.": "Číslo, ze kterého AI odvozují své náhodné volby. Prázdné: náhodné.",
+  "Attack waves": "Útočné vlny",
+  "First wave at": "První vlna v",
+  "Wave interval": "Interval vln",
+  "Survive for": "Přežij",
+  "Light waves": "Slabé vlny",
+  "Normal waves": "Normální vlny",
+  "Heavy waves": "Silné vlny",
+  "Wave %(wave)s in %(time)s": "Vlna %(wave)s za %(time)s",
+  "%(_player_)s: wave %(wave)s in %(time)s": "%(_player_)s: vlna %(wave)s za %(time)s",
+  "Wave %(wave)s!": "Vlna %(wave)s!",
+  "Wave %(wave)s started": "Vlna %(wave)s začala"
 }

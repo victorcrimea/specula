@@ -64,6 +64,34 @@ pub struct TimeNote {
     pub json: String,
 }
 
+/// When an attack-waves AI sends its waves: the first at `first_ms`, then
+/// every `interval_ms`, while before `end_ms`, in simulation ms.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct WaveSchedule {
+    pub player: u32,
+    pub first_ms: u32,
+    pub interval_ms: u32,
+    pub end_ms: u32,
+}
+
+impl WaveSchedule {
+    /// The next wave's number (1-based) and start, or None after the last.
+    pub fn next(&self, now_ms: f64) -> Option<(u32, f64)> {
+        if self.interval_ms == 0 {
+            return None;
+        }
+        let first = f64::from(self.first_ms);
+        let interval = f64::from(self.interval_ms);
+        let index = if now_ms < first {
+            0.0
+        } else {
+            ((now_ms - first) / interval).floor() + 1.0
+        };
+        let start = first + index * interval;
+        (start < f64::from(self.end_ms)).then_some((index as u32 + 1, start))
+    }
+}
+
 /// The oldest stored matches still read: before them templates had no
 /// supply types, gather rates, dropsite types and attack types.
 const OLDEST_WIRE: u8 = 19;
@@ -85,6 +113,8 @@ const HEAL_WIRE: u8 = 30;
 /// From v31: the template details end with the obstruction and a dot may
 /// carry an exact pose and control groups.
 const PLACEMENT_WIRE: u8 = 31;
+/// From v33: the player table ends with the attack-waves schedules.
+const WAVES_WIRE: u8 = 33;
 const LEDGER_WIRE: u8 = 24;
 /// A ledger line's seat holds a voluntary pause.
 pub const LEDGER_HOLDS: u8 = 1;
@@ -739,6 +769,8 @@ pub struct Scene {
     /// `teamLocked`: the same for every player, since `LockTeams` locks them
     /// all in `simulation/helpers/Player.js`; from v28.
     pub lock_teams: bool,
+    /// The attack-waves AIs' schedules; from v33.
+    pub waves: Vec<WaveSchedule>,
     /// Set whenever a message replaces `players`; the reader clears it.
     pub players_changed: bool,
     pub territory: Territory,
@@ -1340,6 +1372,17 @@ impl Scene {
                 player.shared_los = cursor.u8()? != 0;
             }
         }
+        self.waves.clear();
+        if self.wire_version >= WAVES_WIRE {
+            for _ in 0..cursor.varint()? {
+                self.waves.push(WaveSchedule {
+                    player: cursor.varint_u32()?,
+                    first_ms: cursor.varint_u32()?,
+                    interval_ms: cursor.varint_u32()?,
+                    end_ms: cursor.varint_u32()?,
+                });
+            }
+        }
         self.players_changed = true;
         Ok(())
     }
@@ -1451,6 +1494,13 @@ impl Scene {
         out.u8(u8::from(self.lock_teams));
         for player in &self.players {
             out.u8(u8::from(player.shared_los));
+        }
+        out.varint(self.waves.len() as u64);
+        for waves in &self.waves {
+            out.varint(u64::from(waves.player));
+            out.varint(u64::from(waves.first_ms));
+            out.varint(u64::from(waves.interval_ms));
+            out.varint(u64::from(waves.end_ms));
         }
         out.varint(u64::from(self.territory.width));
         out.varint(u64::from(self.territory.height));

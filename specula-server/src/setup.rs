@@ -23,6 +23,7 @@ use crate::nickname::Nickname;
 use crate::seats::Ready;
 use crate::seats::Seats;
 use crate::settings::Choice;
+use crate::settings::DEFAULT_WAVES;
 use crate::settings::LandscapeChoice;
 use crate::settings::Launch;
 use crate::settings::MAPS_UP_TO_8_PLAYERS;
@@ -31,6 +32,12 @@ use crate::settings::MapInfo;
 use crate::settings::ObserverMode;
 use crate::settings::Observers;
 use crate::settings::Settings;
+use crate::settings::WAVE_FIRST_CHOICES;
+use crate::settings::WAVE_INTERVAL_CHOICES;
+use crate::settings::WAVE_PRESETS;
+use crate::settings::WAVE_SURVIVE_CHOICES;
+use crate::settings::WAVES_BOT;
+use crate::settings::Waves;
 use crate::settings::delay_choices;
 use crate::settings::gamesetup::CEASEFIRE_MAX;
 use crate::settings::gamesetup::Change;
@@ -569,6 +576,7 @@ impl SetupRoom {
                 "bot": ai.bot,
                 "difficulty": ai.difficulty,
                 "behavior": ai.behavior,
+                "waves": ai.waves.map(Waves::to_value),
             }))).collect::<Vec<_>>(),
         });
         let state = json!({
@@ -812,6 +820,14 @@ fn parse_change(request: &Value) -> Option<Change> {
             index: index()?,
             behavior: text()?,
         },
+        "ai_waves" => Change::AiWaves {
+            index: index()?,
+            waves: if value.is_null() {
+                None
+            } else {
+                Some(Waves::from_value(value)?)
+            },
+        },
         "unassign" => Change::Unassign { index: index()? },
         "remove" => Change::Remove { index: index()? },
         "reset_civs" => Change::ResetCivs,
@@ -864,6 +880,14 @@ pub fn catalog_json(catalog: &Catalog) -> String {
         })).collect::<Vec<_>>(),
         "ai_difficulties": AI_DIFFICULTIES,
         "ai_behaviors": AI_BEHAVIORS,
+        "waves": {
+            "bot": WAVES_BOT,
+            "presets": WAVE_PRESETS,
+            "first": WAVE_FIRST_CHOICES,
+            "interval": WAVE_INTERVAL_CHOICES,
+            "survive": WAVE_SURVIVE_CHOICES,
+            "default": DEFAULT_WAVES.to_value(),
+        },
         "map_sizes": catalog.map_sizes.iter().map(|size| json!({
             "tiles": size.tiles,
             "name": size.name,

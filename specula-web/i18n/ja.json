@@ -292,5 +292,16 @@
   "Map seed": "マップシード",
   "AI seed": "AIシード",
   "The number the random map is generated from. Empty: a random one.": "ランダムマップの生成に使う数値。空欄: ランダム。",
-  "The number the AIs draw their random choices from. Empty: a random one.": "AIのランダムな選択に使う数値。空欄: ランダム。"
+  "The number the AIs draw their random choices from. Empty: a random one.": "AIのランダムな選択に使う数値。空欄: ランダム。",
+  "Attack waves": "襲撃ウェーブ",
+  "First wave at": "最初のウェーブ",
+  "Wave interval": "ウェーブ間隔",
+  "Survive for": "生存時間",
+  "Light waves": "軽いウェーブ",
+  "Normal waves": "普通のウェーブ",
+  "Heavy waves": "重いウェーブ",
+  "Wave %(wave)s in %(time)s": "ウェーブ%(wave)sまで %(time)s",
+  "%(_player_)s: wave %(wave)s in %(time)s": "%(_player_)s: ウェーブ%(wave)sまで %(time)s",
+  "Wave %(wave)s!": "ウェーブ%(wave)s！",
+  "Wave %(wave)s started": "ウェーブ%(wave)s開始"
 }

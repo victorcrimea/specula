@@ -292,5 +292,16 @@
   "Map seed": "Сід мапи",
   "AI seed": "Сід ШІ",
   "The number the random map is generated from. Empty: a random one.": "Число, з якого генерується випадкова мапа. Порожньо: випадкове.",
-  "The number the AIs draw their random choices from. Empty: a random one.": "Число, з якого ШІ беруть свої випадкові рішення. Порожньо: випадкове."
+  "The number the AIs draw their random choices from. Empty: a random one.": "Число, з якого ШІ беруть свої випадкові рішення. Порожньо: випадкове.",
+  "Attack waves": "Хвилі атак",
+  "First wave at": "Перша хвиля через",
+  "Wave interval": "Інтервал хвиль",
+  "Survive for": "Протриматися",
+  "Light waves": "Легкі хвилі",
+  "Normal waves": "Звичайні хвилі",
+  "Heavy waves": "Важкі хвилі",
+  "Wave %(wave)s in %(time)s": "Хвиля %(wave)s через %(time)s",
+  "%(_player_)s: wave %(wave)s in %(time)s": "%(_player_)s: хвиля %(wave)s через %(time)s",
+  "Wave %(wave)s!": "Хвиля %(wave)s!",
+  "Wave %(wave)s started": "Хвиля %(wave)s почалася"
 }

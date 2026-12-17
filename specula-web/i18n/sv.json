@@ -292,5 +292,16 @@
   "Map seed": "Kartfrö",
   "AI seed": "AI-frö",
   "The number the random map is generated from. Empty: a random one.": "Talet som den slumpade kartan genereras från. Tomt: ett slumpat.",
-  "The number the AIs draw their random choices from. Empty: a random one.": "Talet som AI:erna hämtar sina slumpade val från. Tomt: ett slumpat."
+  "The number the AIs draw their random choices from. Empty: a random one.": "Talet som AI:erna hämtar sina slumpade val från. Tomt: ett slumpat.",
+  "Attack waves": "Anfallsvågor",
+  "First wave at": "Första vågen efter",
+  "Wave interval": "Tid mellan vågor",
+  "Survive for": "Överlev i",
+  "Light waves": "Lätta vågor",
+  "Normal waves": "Normala vågor",
+  "Heavy waves": "Tunga vågor",
+  "Wave %(wave)s in %(time)s": "Våg %(wave)s om %(time)s",
+  "%(_player_)s: wave %(wave)s in %(time)s": "%(_player_)s: våg %(wave)s om %(time)s",
+  "Wave %(wave)s!": "Våg %(wave)s!",
+  "Wave %(wave)s started": "Våg %(wave)s har börjat"
 }

@@ -292,5 +292,16 @@
   "Map seed": "Ziarno mapy",
   "AI seed": "Ziarno SI",
   "The number the random map is generated from. Empty: a random one.": "Liczba, z której generowana jest losowa mapa. Puste: losowa.",
-  "The number the AIs draw their random choices from. Empty: a random one.": "Liczba, z której SI wyprowadzają swoje losowe wybory. Puste: losowa."
+  "The number the AIs draw their random choices from. Empty: a random one.": "Liczba, z której SI wyprowadzają swoje losowe wybory. Puste: losowa.",
+  "Attack waves": "Fale ataków",
+  "First wave at": "Pierwsza fala po",
+  "Wave interval": "Odstęp między falami",
+  "Survive for": "Przetrwaj",
+  "Light waves": "Lekkie fale",
+  "Normal waves": "Normalne fale",
+  "Heavy waves": "Ciężkie fale",
+  "Wave %(wave)s in %(time)s": "Fala %(wave)s za %(time)s",
+  "%(_player_)s: wave %(wave)s in %(time)s": "%(_player_)s: fala %(wave)s za %(time)s",
+  "Wave %(wave)s!": "Fala %(wave)s!",
+  "Wave %(wave)s started": "Fala %(wave)s rozpoczęta"
 }

@@ -383,6 +383,14 @@ struct Dom {
     ai_bot: HtmlSelectElement,
     ai_difficulty: HtmlSelectElement,
     ai_behavior: HtmlSelectElement,
+    ai_waves: HtmlSelectElement,
+    ai_waves_first: HtmlSelectElement,
+    ai_waves_interval: HtmlSelectElement,
+    ai_waves_survive: HtmlSelectElement,
+    ai_waves_label: Element,
+    ai_waves_first_label: Element,
+    ai_waves_interval_label: Element,
+    ai_waves_survive_label: Element,
     ai_description: HtmlElement,
     ai_ok: HtmlElement,
     chat_lines: HtmlElement,
@@ -490,6 +498,14 @@ pub async fn run() -> Result<(), String> {
         ai_bot: by_id(&document, "ai-bot")?,
         ai_difficulty: by_id(&document, "ai-difficulty")?,
         ai_behavior: by_id(&document, "ai-behavior")?,
+        ai_waves: by_id(&document, "ai-waves")?,
+        ai_waves_first: by_id(&document, "ai-waves-first")?,
+        ai_waves_interval: by_id(&document, "ai-waves-interval")?,
+        ai_waves_survive: by_id(&document, "ai-waves-survive")?,
+        ai_waves_label: by_id(&document, "ai-waves-label")?,
+        ai_waves_first_label: by_id(&document, "ai-waves-first-label")?,
+        ai_waves_interval_label: by_id(&document, "ai-waves-interval-label")?,
+        ai_waves_survive_label: by_id(&document, "ai-waves-survive-label")?,
         ai_description: by_id(&document, "ai-description")?,
         ai_ok: by_id(&document, "ai-ok")?,
         chat_lines: by_id(&document, "chat-lines")?,
@@ -895,6 +911,7 @@ fn wire_ai_config(page: &Shared) {
             }
         });
     }
+    wire_ai_waves(page);
     let close = |page: &Shared| {
         let mut page = page.borrow_mut();
         page.ai_slot = None;
@@ -3154,6 +3171,122 @@ fn render_players(shared: &Shared, page: &mut Page, view: &View) {
     render_ai_config(page, view);
 }
 
+/// Attack waves: any of the four lists sends the slot's whole setting, so
+/// turning waves on takes the minutes the hidden lists show (the defaults).
+fn wire_ai_waves(page: &Shared) {
+    let selects = {
+        let dom = &page.borrow().dom;
+        [
+            dom.ai_waves.clone(),
+            dom.ai_waves_first.clone(),
+            dom.ai_waves_interval.clone(),
+            dom.ai_waves_survive.clone(),
+        ]
+    };
+    for select in &selects {
+        let shared = Rc::clone(page);
+        let selects = selects.clone();
+        listen(select, "change", move |_| {
+            let Some(index) = shared.borrow().ai_slot else {
+                return;
+            };
+            let [preset, first, interval, survive] = &selects;
+            let minutes = |select: &HtmlSelectElement| {
+                JsValue::from(select.value().parse::<f64>().unwrap_or(f64::NAN))
+            };
+            let value = if preset.value().is_empty() {
+                JsValue::NULL
+            } else {
+                object(&[
+                    ("preset", preset.value().into()),
+                    ("first", minutes(first)),
+                    ("interval", minutes(interval)),
+                    ("survive", minutes(survive)),
+                ])
+            };
+            send(&shared, &change_at("ai_waves", index, value));
+        });
+    }
+}
+
+/// The attack waves lists, shown only for the bot that plays them.
+fn render_ai_waves(page: &Page, view: &View, ai: &JsValue, bot: &str) {
+    let dom = &page.dom;
+    let catalog = get(&view.catalog, "waves");
+    let offered = bot == text(&catalog, "bot");
+    let waves = get(ai, "waves");
+    let on = offered && present(ai, "waves");
+    let current = if on { waves } else { get(&catalog, "default") };
+    show(&dom.ai_waves_label, offered);
+    show(&dom.ai_waves, offered);
+    let mut options = vec![option("", translate("Off"))];
+    // Not plain "Normal": the engine's own "Normal" would change with it.
+    options.extend(strings(&catalog, "presets").iter().map(|name| {
+        let label = match name.as_str() {
+            "light" => translate("Light waves"),
+            "heavy" => translate("Heavy waves"),
+            _ => translate("Normal waves"),
+        };
+        option(name, label)
+    }));
+    fill(
+        &dom.document,
+        &dom.ai_waves,
+        &options,
+        &if on {
+            text(&current, "preset")
+        } else {
+            String::new()
+        },
+    );
+    for (key, label, select) in [
+        ("first", &dom.ai_waves_first_label, &dom.ai_waves_first),
+        (
+            "interval",
+            &dom.ai_waves_interval_label,
+            &dom.ai_waves_interval,
+        ),
+        (
+            "survive",
+            &dom.ai_waves_survive_label,
+            &dom.ai_waves_survive,
+        ),
+    ] {
+        show(label, on);
+        show(select, on);
+        let options: Vec<(String, String)> = list(&catalog, key)
+            .iter()
+            .filter_map(JsValue::as_f64)
+            .map(|minutes| {
+                option(
+                    minutes,
+                    plural(
+                        "ceasefire",
+                        "%(minutes)s minute",
+                        "%(minutes)s minutes",
+                        "minutes",
+                        minutes,
+                    ),
+                )
+            })
+            .collect();
+        fill(
+            &dom.document,
+            select,
+            &options,
+            &number(&current, key).to_string(),
+        );
+    }
+    for select in [
+        &dom.ai_waves,
+        &dom.ai_waves_first,
+        &dom.ai_waves_interval,
+        &dom.ai_waves_survive,
+    ] {
+        enable(select, view.host);
+    }
+}
+
 /// The open AI configuration dialog follows its slot, and closes once the
 /// slot has no AI.
 fn render_ai_config(page: &mut Page, view: &View) {
@@ -3204,6 +3337,7 @@ fn render_ai_config(page: &mut Page, view: &View) {
     for select in [&dom.ai_bot, &dom.ai_difficulty, &dom.ai_behavior] {
         enable(select, view.host);
     }
+    render_ai_waves(page, view, &ai, &bot);
     let description = ais
         .iter()
         .find(|entry| text(entry, "id") == bot)

@@ -244,6 +244,51 @@ pub struct Players {
     /// The engine's pending time texts, which kind 31 sets and the players
     /// record leaves alone; so `decode_players` leaves it empty.
     pub time_notes: Vec<TimeNote>,
+    /// The attack-waves AIs' schedules, from the init attributes; the hub
+    /// sets it, as it does the team lock.
+    pub waves: Vec<WaveSchedule>,
+}
+
+/// When an attack-waves AI (`PlayerData[i].AttackWaves`) sends its waves:
+/// the first at `first_ms`, then every `interval_ms`, while before
+/// `end_ms`, in simulation milliseconds.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct WaveSchedule {
+    pub player: u32,
+    pub first_ms: u32,
+    pub interval_ms: u32,
+    pub end_ms: u32,
+}
+
+impl WaveSchedule {
+    /// Every wave AI of a match's init attributes. The engine reports them
+    /// with gaia's slot first, the setup sends them without.
+    pub fn from_attributes(json: &serde_json::Value) -> Vec<WaveSchedule> {
+        let Some(players) = json
+            .pointer("/settings/PlayerData")
+            .and_then(|v| v.as_array())
+        else {
+            return Vec::new();
+        };
+        let offset = u32::from(!players.first().is_some_and(serde_json::Value::is_null));
+        let minutes = |waves: &serde_json::Value, key: &str| {
+            let value = waves.get(key)?.as_f64()?;
+            (value > 0.0).then_some((value * 60_000.0) as u32)
+        };
+        players
+            .iter()
+            .enumerate()
+            .filter_map(|(index, data)| {
+                let waves = data.get("AttackWaves")?;
+                Some(WaveSchedule {
+                    player: index as u32 + offset,
+                    first_ms: minutes(waves, "first")?,
+                    interval_ms: minutes(waves, "interval")?,
+                    end_ms: minutes(waves, "survive")?,
+                })
+            })
+            .collect()
+    }
 }
 
 /// One entry of the engine's time notification list.
@@ -1378,6 +1423,7 @@ fn decode_players(payload: &[u8], version: u32) -> io::Result<Record> {
         ceasefire_end,
         lock_teams: false,
         time_notes: Vec::new(),
+        waves: Vec::new(),
     }))
 }
 
