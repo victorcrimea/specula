@@ -145,10 +145,12 @@ impl Default for ServerSection {
 #[derive(Debug, Clone, Serialize, Deserialize, Documented, DocumentedFields)]
 #[serde(default, deny_unknown_fields)]
 pub struct HostingSection {
-    /// Matches hosted at once; 0 hosts none (--slots).
+    /// Matches hosted at once; 0 hosts none (--slots). Setups take no
+    /// slot: a started game waits in a queue for one.
     pub slots: u16,
-    /// Slots kept for hosts signed in with an account: an anonymous host
-    /// gets a slot only while more are free than these still unfilled ones.
+    /// Slots kept for hosts signed in with an account: an anonymous host's
+    /// queued game gets a slot only while more are free than these still
+    /// unfilled ones, so signed-in hosts behind it may go first.
     /// -1 for half the slots other than the demo slot, rounded down
     /// (--registered-slots). Without accounts (no discord_client_id) none
     /// are kept.
@@ -296,15 +298,18 @@ impl Default for AccountsSection {
 #[derive(Debug, Clone, Serialize, Deserialize, Documented, DocumentedFields)]
 #[serde(default, deny_unknown_fields)]
 pub struct MatchSection {
-    /// A setup nobody starts closes after this (D15).
-    pub setup_limit_secs: u64,
-    /// A setup with no visitor left closes after this (D16).
+    /// A setup with no visitor left closes after this (D16), and leaves
+    /// the launch queue; a setup otherwise stays open however long.
     pub empty_limit_secs: u64,
     /// A member whose last setup page closed counts as gone after this, so
     /// a refresh keeps the seat and the host powers (U2).
     pub leave_grace_secs: u64,
     /// A rematch holds each old player's slot for this long (D62).
     pub reserve_for_secs: u64,
+    /// A rematch of a game with more than one human holds the old game's
+    /// hosting slot for this long, past the launch queue; after it, it
+    /// waits in the queue like any setup.
+    pub rematch_hold_secs: u64,
     /// A seat with no game connection for this long counts as disconnected
     /// (D43).
     pub disconnect_grace_secs: u64,
@@ -328,10 +333,10 @@ pub struct MatchSection {
 impl Default for MatchSection {
     fn default() -> Self {
         Self {
-            setup_limit_secs: 600,
-            empty_limit_secs: 15,
+            empty_limit_secs: 30,
             leave_grace_secs: 5,
             reserve_for_secs: 60,
+            rematch_hold_secs: 5 * 60,
             disconnect_grace_secs: 5,
             absent_after_secs: 5 * 60,
             end_free_secs: 60,

@@ -585,6 +585,23 @@ impl History {
         (listed, finished.next().is_some())
     }
 
+    /// The game time of the `limit` newest finished matches a human played
+    /// in, with `players` players (AIs included) or any number; for the
+    /// launch queue's wait estimate.
+    pub fn recent_human_lengths(&self, players: Option<usize>, limit: usize) -> Vec<u32> {
+        self.matches
+            .iter()
+            .rev()
+            .filter(|(id, stored)| !self.live.contains(id) && stored.has_human())
+            .filter_map(|(_, stored)| stored.meta.as_ref())
+            .filter(|meta| {
+                meta.duration_secs > 0 && players.is_none_or(|count| meta.players.len() == count)
+            })
+            .map(|meta| meta.duration_secs)
+            .take(limit)
+            .collect()
+    }
+
     pub fn match_of(&self, uuid: MatchId) -> Option<u64> {
         self.by_uuid.get(&uuid).copied()
     }

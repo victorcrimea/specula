@@ -60,7 +60,7 @@ h2 { font-size: 16px; font-weight: 600; margin: 28px 0 12px; }
 <p class="lang"><label data-i18n>Language <select id="language"><option value="">Default (browser)</option></select></label></p>
 <h1 data-i18n>New game</h1>
 <p id="stopping" hidden data-i18n>The server is shutting down. No new game can start; games in progress play on to their end.</p>
-<p id="signin" hidden data-i18n>The free game slots are kept for signed-in players. Sign in to start a game.</p>
+<p id="queued" hidden></p>
 <p id="status" hidden>
 <span data-i18n>A game is in progress.</span>
 <a id="watch" href="/" data-i18n>Watch it</a>
@@ -106,16 +106,19 @@ let setup = null;
 
 const showStatus = () => {
   document.getElementById("stopping").hidden = !setup.stopping;
-  document.getElementById("signin").hidden = !setup.signin;
-  document.getElementById("status").hidden = !setup.running;
+  // A setup holds no slot, so anyone may open one; Start then waits in the
+  // queue for a slot.
+  const queued = document.getElementById("queued");
+  queued.textContent = T("Games waiting for a free server slot: %(count)s").replace("%(count)s", setup.queued);
+  queued.hidden = !setup.queued;
+  document.getElementById("status").hidden = !setup.mine;
   const watch = document.getElementById("watch");
   if (setup.latest) watch.href = "/g/" + setup.latest;
   watch.hidden = setup.mine || !setup.latest;
   const back = document.getElementById("back");
   if (setup.match) back.href = "/g/" + setup.match;
   back.hidden = !setup.mine;
-  // Someone else's game is not this visitor's to end.
-  document.getElementById("start").disabled = (setup.running && !setup.mine) || setup.signin || setup.stopping;
+  document.getElementById("start").disabled = setup.stopping;
 };
 
 // Opens a setup, which the page then goes to (D13).
@@ -141,7 +144,7 @@ form.addEventListener("submit", async (event) => {
   error.hidden = false;
 });
 
-// Refreshed with the lists, so a slot freed meanwhile enables New game.
+// Refreshed with the lists, so the queue's length stays current.
 const loadStatus = async () => {
   try {
     const response = await fetch("/new");

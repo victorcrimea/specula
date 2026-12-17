@@ -41,6 +41,7 @@ const POLL: Duration = Duration::from_secs(1);
 /// log or `system_info.txt` is never another engine's; each slot (and the
 /// observer) has its own cache, because the engine rewrites cache files in
 /// place and a second engine could read one half-written.
+#[derive(Clone)]
 pub struct EngineDirs {
     state: PathBuf,
     cache: PathBuf,
@@ -60,6 +61,15 @@ impl EngineDirs {
             cache: root.join("cache").join(cache),
             config: None,
             data: None,
+        }
+    }
+
+    /// The same dirs with the cache of `cache` under `root`: a hosted
+    /// match learns its slot, whose cache it uses, only at its launch.
+    pub fn with_cache(&self, root: &Path, cache: &str) -> Self {
+        EngineDirs {
+            cache: root.join("cache").join(cache),
+            ..self.clone()
         }
     }
 

@@ -88,7 +88,6 @@ use crate::lease::Lease;
 use crate::play::Play;
 use crate::registry::MatchId;
 use crate::registry::Registry;
-use crate::registry::SlotFree;
 use crate::usage::Usage;
 use crate::view::Hub;
 use crate::view::Message;
@@ -824,8 +823,9 @@ fn lobby(
     ))
 }
 
-/// The setup form's state: whether the server is full and which game, if
-/// any, is the visitor's.
+/// The setup form's state: which game, if any, is the visitor's, and how
+/// many setups wait for a slot. A setup needs no slot, so New game is open
+/// to anyone.
 #[rocket::get("/new")]
 fn new_status(registry: &State<Arc<Registry>>, player: Player) -> Option<Json> {
     if registry.broadcast().is_some() {
@@ -835,14 +835,12 @@ fn new_status(registry: &State<Arc<Registry>>, player: Player) -> Option<Json> {
         .id
         .clone()
         .and_then(|visitor| registry.own_hosted(&visitor));
-    let free = registry.slot_free(player.account.is_some());
     Some(Json(
         play::form_json(
-            own.is_some() || free == SlotFree::No,
-            own.is_none() && free == SlotFree::KeptForSignedIn,
             own,
             registry.latest_running(),
             registry.stopping(),
+            registry.queue_length(),
         ),
         Header::new("Cache-Control", "no-store"),
     ))
@@ -882,6 +880,7 @@ fn play_new(
             None,
             batch.as_ref(),
             player.account.is_some(),
+            None,
         )
         .map(|id| {
             // The log keeps to the browser's id, which the consent is for.
@@ -1156,15 +1155,18 @@ fn setup_socket(
                             };
                             let joined = matches!(request, setup::Request::Join(_));
                             let launch = matches!(request, setup::Request::Launch);
-                            let result = registry.setup_request(id, &cookie, request);
+                            // The registry logs the start, which may come
+                            // later, from the queue.
+                            let result = if launch {
+                                registry.launch_setup(id, &cookie, logged.as_deref()).map(|_| ())
+                            } else {
+                                registry.setup_request(id, &cookie, request)
+                            };
                             if joined {
                                 guard.member();
                                 if result.is_ok() {
                                     usage.join(logged.as_deref(), &id.to_string());
                                 }
-                            }
-                            if launch && result.is_ok() {
-                                usage.start(logged.as_deref(), &id.to_string());
                             }
                             if let (true, Err(reason)) = (launch, result) {
                                 let error = serde_json::json!({ "type": "error", "text": reason });

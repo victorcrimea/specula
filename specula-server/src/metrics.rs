@@ -47,6 +47,15 @@ const HTTP_SECONDS_BUCKETS: &[f64] = &[
 ];
 // A release shown more than a frame late is already worth seeing.
 const LATE_SECONDS_BUCKETS: &[f64] = &[0.001, 0.005, 0.02, 0.05, 0.1, 0.25, 0.5, 1.0, 5.0];
+// From a slot freeing at once to waiting out a whole game.
+const QUEUE_WAIT_BUCKETS: &[f64] = &[
+    5.0, 30.0, 60.0, 120.0, 300.0, 600.0, 1200.0, 1800.0, 3600.0, 7200.0, 14400.0,
+];
+// Negative: the slot came sooner than estimated.
+const QUEUE_ERROR_BUCKETS: &[f64] = &[
+    -3600.0, -1800.0, -900.0, -300.0, -120.0, -30.0, 30.0, 120.0, 300.0, 900.0, 1800.0, 3600.0,
+];
+const QUEUE_LEAVES: &[&str] = &["launched", "cancelled", "closed", "invalid"];
 const COMPRESS_SECONDS_BUCKETS: &[f64] = &[1.0, 5.0, 15.0, 30.0, 60.0, 120.0, 300.0, 600.0, 1800.0];
 
 const SOCKET_KINDS: &[&str] = &[
@@ -120,6 +129,41 @@ static SETUPS_CLOSED: LazyLock<IntCounterVec> = LazyLock::new(|| {
         "specula_setups_closed_total",
         "Setups closed without a game, by reason",
         &["reason"]
+    )
+    .unwrap()
+});
+
+pub static QUEUE_LENGTH: LazyLock<IntGauge> = LazyLock::new(|| {
+    register_int_gauge!(
+        "specula_queue_length",
+        "Setups whose host pressed Start waiting for a free hosting slot"
+    )
+    .unwrap()
+});
+
+static QUEUE_WAIT: LazyLock<Histogram> = LazyLock::new(|| {
+    register_histogram!(
+        "specula_queue_wait_seconds",
+        "How long a setup that launched waited in the queue",
+        QUEUE_WAIT_BUCKETS.to_vec()
+    )
+    .unwrap()
+});
+
+static QUEUE_LEFT: LazyLock<IntCounterVec> = LazyLock::new(|| {
+    register_int_counter_vec!(
+        "specula_queue_left_total",
+        "Setups that left the queue, by reason: launched, cancelled (the host), closed (setup closed), invalid (it could no longer start)",
+        &["reason"]
+    )
+    .unwrap()
+});
+
+static QUEUE_ESTIMATE_ERROR: LazyLock<Histogram> = LazyLock::new(|| {
+    register_histogram!(
+        "specula_queue_estimate_error_seconds",
+        "A launched setup's actual wait minus its first estimate",
+        QUEUE_ERROR_BUCKETS.to_vec()
     )
     .unwrap()
 });
@@ -459,6 +503,12 @@ pub fn init() {
     }
     LazyLock::force(&SETUPS_REFUSED);
     LazyLock::force(&SETUPS_CLOSED);
+    LazyLock::force(&QUEUE_LENGTH);
+    LazyLock::force(&QUEUE_WAIT);
+    for reason in QUEUE_LEAVES {
+        QUEUE_LEFT.with_label_values(&[reason]);
+    }
+    LazyLock::force(&QUEUE_ESTIMATE_ERROR);
     for demo in ["false", "true"] {
         GAMES_STARTED.with_label_values(&[demo]);
         GAME_DURATION.with_label_values(&[demo]);
@@ -560,6 +610,21 @@ pub fn setup_refused(reason: &'static str) {
 
 pub fn setup_closed(reason: &'static str) {
     SETUPS_CLOSED.with_label_values(&[reason]).inc();
+}
+
+/// `reason` is one of `QUEUE_LEAVES`.
+pub fn queue_left(reason: &'static str) {
+    QUEUE_LEFT.with_label_values(&[reason]).inc();
+}
+
+/// A queued setup launched after `waited`; `estimate` is the first wait it
+/// was shown, if any.
+pub fn queue_launched(waited: Duration, estimate: Option<Duration>) {
+    queue_left("launched");
+    QUEUE_WAIT.observe(waited.as_secs_f64());
+    if let Some(estimate) = estimate {
+        QUEUE_ESTIMATE_ERROR.observe(waited.as_secs_f64() - estimate.as_secs_f64());
+    }
 }
 
 pub fn game_started(demo: bool) {

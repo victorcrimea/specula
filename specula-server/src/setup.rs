@@ -9,6 +9,7 @@
 //! state (its `you`, the launch blocker) and sends all of it, never a diff.
 
 use std::sync::Mutex;
+use std::time::Duration;
 use std::time::Instant;
 
 use rocket::tokio::sync::watch;
@@ -55,7 +56,6 @@ pub const CLOSED_KEEP: usize = 256;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum CloseReason {
-    Timeout,
     Empty,
     Stopping,
     Replaced,
@@ -64,7 +64,6 @@ pub enum CloseReason {
 impl CloseReason {
     pub fn name(self) -> &'static str {
         match self {
-            CloseReason::Timeout => "timeout",
             CloseReason::Empty => "empty",
             CloseReason::Stopping => "stopping",
             CloseReason::Replaced => "replaced",
@@ -91,12 +90,25 @@ pub struct SetupRoom {
 struct RoomInner {
     settings: Settings,
     phase: Phase,
-    opened: Instant,
+    /// Set while the setup waits in the registry's launch queue.
+    queue: Option<QueueSpot>,
+    /// Why the setup last left the queue on its own, for the host; cleared
+    /// when it joins again.
+    queue_error: Option<&'static str>,
     /// Every open setup socket, member or not (D16 counts visitors).
     sockets: u32,
     empty_since: Option<Instant>,
     /// The old players' slots a rematch holds (M35).
     reserved: Vec<Reservation>,
+}
+
+/// A queued setup's place, which the registry sets.
+#[derive(Clone, Copy)]
+pub struct QueueSpot {
+    /// 1 for the next to launch.
+    pub position: usize,
+    /// The estimated wait when it was taken, if any history allows one.
+    pub wait: Option<(Duration, Instant)>,
 }
 
 struct Reservation {
@@ -134,7 +146,8 @@ impl SetupRoom {
             inner: Mutex::new(RoomInner {
                 settings,
                 phase: Phase::Open,
-                opened: Instant::now(),
+                queue: None,
+                queue_error: None,
                 sockets: 0,
                 empty_since: Some(Instant::now()),
                 reserved: reserved
@@ -165,6 +178,16 @@ impl SetupRoom {
         })
     }
 
+    /// How many players the game has, AIs included, as a stored match
+    /// counts them.
+    pub fn player_total(&self) -> usize {
+        let inner = self.inner.lock().unwrap();
+        let settings = &inner.settings;
+        (0..settings.player_count.players)
+            .filter(|slot| settings.player_removed.get(*slot) != Some(&true))
+            .count()
+    }
+
     pub fn subscribe(&self) -> watch::Receiver<u64> {
         self.revision.subscribe()
     }
@@ -193,16 +216,11 @@ impl SetupRoom {
         self.bump();
     }
 
-    /// Why an open setup is due to close, if it is (D15, D16).
+    /// Why an open setup is due to close, if it is (D16).
     pub fn due(&self) -> Option<CloseReason> {
         let inner = self.inner.lock().unwrap();
         if inner.phase != Phase::Open {
             return None;
-        }
-        if inner.opened.elapsed()
-            >= crate::config::secs(crate::config::tuning().game.setup_limit_secs)
-        {
-            return Some(CloseReason::Timeout);
         }
         if inner.sockets == 0
             && inner.empty_since.is_some_and(|since| {
@@ -432,6 +450,41 @@ impl SetupRoom {
         changed
     }
 
+    /// Whether `cookie` may start the game now, without starting it: the
+    /// check for joining the launch queue, which `begin_launch` repeats at
+    /// the launch.
+    pub fn check_launch(&self, seats: &Seats, cookie: &str) -> Result<(), &'static str> {
+        let inner = self.inner.lock().unwrap();
+        if inner.phase != Phase::Open {
+            return Err("the game is starting");
+        }
+        if !seats.is_host(cookie) {
+            return Err("only the host can start the game");
+        }
+        match blocker(seats, &inner.reserved, &inner.settings, self.ai_only) {
+            Some(reason) => Err(reason),
+            None => Ok(()),
+        }
+    }
+
+    /// The registry's place for the setup in its queue; None when it left,
+    /// with the reason the host is shown if it left on its own.
+    pub fn set_queue(&self, spot: Option<QueueSpot>, error: Option<&'static str>) {
+        {
+            let mut inner = self.inner.lock().unwrap();
+            if spot.is_some() {
+                inner.queue_error = None;
+            } else if error.is_some() {
+                inner.queue_error = error;
+            }
+            if error.is_none() && same_spot(inner.queue, spot) {
+                return;
+            }
+            inner.queue = spot;
+        }
+        self.bump();
+    }
+
     /// Checks a launch and resolves the settings (M16); the registry
     /// starts the engine after this releases the room, then calls
     /// `finish_launch`.
@@ -584,7 +637,11 @@ impl SetupRoom {
             "revision": *self.revision.borrow(),
             "you": viewer.and_then(|cookie| seats.index_of(cookie)),
             "host": host,
-            "closes_in_ms": u64::try_from(crate::config::secs(crate::config::tuning().game.setup_limit_secs).saturating_sub(inner.opened.elapsed()).as_millis()).unwrap_or(0),
+            "queue": inner.queue.map(|spot| json!({
+                "position": spot.position,
+                "wait_ms": spot.wait.map(|(wait, at)| u64::try_from(wait.saturating_sub(at.elapsed()).as_millis()).unwrap_or(u64::MAX)),
+            })),
+            "queue_error": inner.queue_error,
             "members": members,
             "player_count": settings.player_count.players,
             "attributes": settings.to_init_attributes(),
@@ -602,6 +659,28 @@ impl SetupRoom {
             })).collect::<Vec<_>>(),
         });
         (state.to_string(), phase)
+    }
+}
+
+/// Whether a page shown `old` needs `new`: the place is the same and the
+/// wait it counts down is still about right.
+fn same_spot(old: Option<QueueSpot>, new: Option<QueueSpot>) -> bool {
+    const CLOSE_ENOUGH: Duration = Duration::from_secs(5);
+    match (old, new) {
+        (None, None) => true,
+        (Some(old), Some(new)) => {
+            old.position == new.position
+                && match (old.wait, new.wait) {
+                    (None, None) => true,
+                    (Some((old, old_at)), Some((new, new_at))) => {
+                        let old = old.saturating_sub(old_at.elapsed());
+                        let new = new.saturating_sub(new_at.elapsed());
+                        old.abs_diff(new) < CLOSE_ENOUGH
+                    }
+                    _ => false,
+                }
+        }
+        _ => false,
     }
 }
 

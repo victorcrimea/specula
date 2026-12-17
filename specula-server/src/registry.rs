@@ -8,9 +8,16 @@
 //!
 //! A match opens as a setup (D13): its seats, hub, play and `SetupRoom` exist
 //! from `open_setup` on, the visitors join over the room's websocket, and
-//! the host's launch (`launch_setup`) starts the engine. A setup closes on
-//! its own (`tick_setups`, D15, D16) or when it is replaced or the server
-//! stops; the ids of closed ones are kept (`closed`) so their page says why.
+//! the host's launch (`launch_setup`) starts the engine. A setup holds no
+//! hosting slot: the host's Start puts it in the launch queue, and
+//! `dispatch` launches the first queued setups as slots free up; a rematch
+//! of a game more than one human played may hold that game's slot for a
+//! while instead (`holds`). A setup closes on its own (`tick_setups`, D16)
+//! or when it is replaced or the server stops; the ids of closed ones are
+//! kept (`closed`) so their page says why.
+//!
+//! `dispatching` is taken before the registry's `inner`, so one launch at a
+//! time picks a free slot.
 //!
 //! Lock order: registry `inner`, then the `SetupRoom`, then `Play`'s inner,
 //! then `Seats`, then `Hub` state.
@@ -69,6 +76,7 @@ use crate::settings::ObserverMode;
 use crate::settings::Settings;
 use crate::setup::CLOSED_KEEP;
 use crate::setup::CloseReason;
+use crate::setup::QueueSpot;
 use crate::setup::Request;
 use crate::setup::SetupRoom;
 use crate::setup::catalog_json;
@@ -89,16 +97,32 @@ const SOCKET_PATH_LIMIT: usize = 108;
 const ACCEPT_POLL: Duration = Duration::from_millis(100);
 const FEED_SOCKET_ERROR: &str = "cannot open the feed socket";
 const STOPPING_ERROR: &str = "the server is stopping";
-const SIGNED_IN_ERROR: &str = "the free slots are kept for signed-in players";
+/// How many of the newest stored matches a wait estimate averages.
+const ESTIMATE_SAMPLES: usize = 20;
+/// How often the queued setups get a fresh estimate; their pages count
+/// down in between.
+const ESTIMATE_EVERY: Duration = Duration::from_secs(10);
 
-/// Whether a visitor may open a game in a new slot.
+/// What the host's Start did.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum SlotFree {
-    Yes,
-    /// Only slots kept for signed-in hosts are free, and the visitor is
-    /// anonymous.
-    KeptForSignedIn,
-    No,
+pub enum Start {
+    Launched,
+    /// No slot was free: it waits in the launch queue.
+    Queued,
+    /// It was queued, and Start again took it out.
+    LeftQueue,
+}
+
+/// A setup waiting for a hosting slot, its host having pressed Start.
+struct Queued {
+    id: MatchId,
+    since: Instant,
+    /// The first wait its page was shown, for the estimate's error.
+    estimate: Option<Duration>,
+    /// Its page was shown a place in the queue: it did not launch at once.
+    waited: bool,
+    /// The host's usage log id, for the entry of the start.
+    logged: Option<String>,
 }
 
 /// The slots other than the demo slot: how many are free, and how many of
@@ -198,7 +222,8 @@ pub enum MatchState {
 }
 
 pub struct Match {
-    pub slot: u16,
+    /// The hosting slot its engine runs in, from the launch on.
+    slot: Mutex<Option<u16>>,
     /// A `--demo` match: nobody hosts it, and it is stored as a demo.
     pub demo: bool,
     /// Its host was signed in when the setup opened, so it fills a slot
@@ -218,7 +243,7 @@ pub struct Match {
     /// The engine's runner thread, handed to a rematch in the same slot,
     /// which joins it first: the UDP port is the slot's.
     runner: Mutex<Option<JoinHandle<()>>>,
-    /// The runner of the game this setup replaced, which the launch joins
+    /// The runner of the slot's previous engine, which the launch joins
     /// first for the same reason.
     previous: Mutex<Option<JoinHandle<()>>>,
     /// Taken as the engine's start for L1: the runner may first wait a
@@ -242,6 +267,10 @@ pub struct Match {
 }
 
 impl Match {
+    pub fn slot(&self) -> Option<u16> {
+        *self.slot.lock().unwrap()
+    }
+
     pub fn state(&self) -> MatchState {
         *self.state.lock().unwrap()
     }
@@ -464,6 +493,8 @@ pub struct Registry {
     /// What every setup socket is sent first.
     catalog_json: Option<String>,
     usage: Arc<Usage>,
+    /// Held while a launch picks and takes a slot, before `inner`.
+    dispatching: Mutex<()>,
     inner: Mutex<Inner>,
     observer_slots: Arc<ObserverSlots>,
 }
@@ -530,9 +561,40 @@ struct Inner {
     stopping: bool,
     /// The newest closed setups, oldest first.
     closed: VecDeque<(MatchId, CloseReason)>,
-    /// A closed setup's predecessor engine, by slot, which the next game of
-    /// the slot joins first.
+    /// The last engine of a slot, which the next game of the slot joins
+    /// first: the UDP port is the slot's.
     pending: HashMap<u16, JoinHandle<()>>,
+    /// The setups waiting for a slot, first to launch first.
+    queue: VecDeque<Queued>,
+    /// Slots kept for a rematch past the queue (`rematch_hold_secs`), by the
+    /// match that may launch in them, and until when: an ended game more
+    /// than one human played, until its host opens the rematch, and then
+    /// that rematch's setup.
+    holds: HashMap<MatchId, (u16, Instant)>,
+    /// When the queued setups last got an estimate.
+    estimated: Option<Instant>,
+}
+
+impl Inner {
+    /// The match that holds `slot`: its engine's, or a rematch's hold.
+    fn holder(&self, slot: u16) -> Option<MatchId> {
+        self.slots[usize::from(slot)].or_else(|| {
+            self.holds
+                .iter()
+                .find(|(_, (held, _))| *held == slot)
+                .map(|(id, _)| *id)
+        })
+    }
+
+    /// A slot other than the demo slot that nothing holds.
+    fn free_slot(&self) -> Option<u16> {
+        (0..self.slots.len() as u16)
+            .find(|slot| self.demo_slot != Some(*slot) && self.holder(*slot).is_none())
+    }
+
+    fn queued(&self, id: MatchId) -> Option<usize> {
+        self.queue.iter().position(|queued| queued.id == id)
+    }
 }
 
 /// One handle that joins both.
@@ -586,6 +648,7 @@ impl Registry {
             catalog,
             catalog_json,
             usage,
+            dispatching: Mutex::new(()),
             inner: Mutex::new(Inner {
                 demo_slot,
                 matches: HashMap::new(),
@@ -596,6 +659,9 @@ impl Registry {
                 stopping: false,
                 closed: VecDeque::new(),
                 pending: HashMap::new(),
+                queue: VecDeque::new(),
+                holds: HashMap::new(),
+                estimated: None,
             }),
         }
     }
@@ -678,13 +744,12 @@ impl Registry {
         })
     }
 
-    /// The newest match `owner` hosts whose engine still holds its slot,
-    /// running or not: after End the engine takes a moment to die, and a
-    /// rematch started meanwhile must wait for it rather than be refused.
-    fn own_slot_holder_in(inner: &Inner, owner: &str) -> Option<(MatchId, Arc<Match>)> {
+    /// The newest setup or running match `owner` hosts, which a new setup
+    /// of theirs replaces (D14).
+    fn own_current_in(inner: &Inner, owner: &str) -> Option<(MatchId, Arc<Match>)> {
         inner.order.iter().rev().find_map(|id| {
             let found = inner.matches.get(id)?;
-            (inner.slots[usize::from(found.slot)] == Some(*id) && found.seats.is_host(owner))
+            (found.state() != MatchState::Ended && found.seats.is_host(owner))
                 .then(|| (*id, Arc::clone(found)))
         })
     }
@@ -832,28 +897,22 @@ impl Registry {
         .to_string()
     }
 
-    pub fn slot_free(&self, registered: bool) -> SlotFree {
-        let pools = self.pools_in(&self.inner.lock().unwrap());
-        if pools.free == 0 {
-            SlotFree::No
-        } else if registered || pools.free > pools.kept {
-            SlotFree::Yes
-        } else {
-            SlotFree::KeptForSignedIn
-        }
+    /// How many setups wait in the launch queue, for the lobby.
+    pub fn queue_length(&self) -> usize {
+        self.inner.lock().unwrap().queue.len()
     }
 
     /// Counted rather than tied to slot numbers, so a signed-in host takes
     /// whichever slot is free and fills the kept ones first.
     fn pools_in(&self, inner: &Inner) -> Pools {
         let (mut free, mut used, mut registered_used) = (0, 0, 0);
-        for (slot, held) in inner.slots.iter().enumerate() {
-            if inner.demo_slot == Some(slot as u16) {
+        for slot in 0..inner.slots.len() as u16 {
+            if inner.demo_slot == Some(slot) {
                 continue;
             }
-            match held {
+            match inner.holder(slot) {
                 None => free += 1,
-                Some(id) if inner.matches.get(id).is_some_and(|found| found.registered) => {
+                Some(id) if inner.matches.get(&id).is_some_and(|found| found.registered) => {
                     registered_used += 1;
                 }
                 Some(_) => used += 1,
@@ -876,8 +935,9 @@ impl Registry {
     /// finished game's settings, the host's seat in it and the other seated
     /// players, for a rematch; their slots are reserved for them (M35).
     /// `batch` is the host's stored settings (D34), used only when `from` is
-    /// `None`. A new setup replaces the game the visitor hosts (D14), in
-    /// whose slot it then runs.
+    /// `None`. A new setup replaces the game the visitor hosts (D14), whose
+    /// hosting slot goes to the launch queue, unless `held_from` names it:
+    /// a rematch then takes over its slot's hold.
     pub fn open_setup(
         self: &Arc<Self>,
         owner: &str,
@@ -885,12 +945,17 @@ impl Registry {
         from: Option<(Settings, Option<u8>, Followers)>,
         batch: Option<&Value>,
         registered: bool,
+        held_from: Option<MatchId>,
     ) -> Result<MatchId, &'static str> {
-        self.open_in(owner, nickname, from, batch, registered, false)
+        let opened = self.open_in(owner, nickname, from, batch, registered, false, held_from);
+        // A replaced setup may have left the queue or a hold.
+        self.dispatch();
+        opened
     }
 
     /// `open_setup`, or with `demo` the demo slot's setup: owned by
     /// `DEMO_OWNER`, which is host without a seat, with random settings.
+    #[allow(clippy::too_many_arguments)]
     fn open_in(
         self: &Arc<Self>,
         owner: &str,
@@ -899,13 +964,14 @@ impl Registry {
         batch: Option<&Value>,
         registered: bool,
         demo: bool,
+        held_from: Option<MatchId>,
     ) -> Result<MatchId, &'static str> {
         let kind = match &from {
             _ if demo => "demo",
             Some(_) => "rematch",
             None => "human",
         };
-        let opened = self.open_unmetered(owner, nickname, from, batch, registered, demo);
+        let opened = self.open_unmetered(owner, nickname, from, batch, registered, demo, held_from);
         match opened {
             Ok(_) => crate::metrics::setup_opened(kind),
             Err(reason) => crate::metrics::setup_refused(reason),
@@ -913,6 +979,7 @@ impl Registry {
         opened
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn open_unmetered(
         self: &Arc<Self>,
         owner: &str,
@@ -921,6 +988,7 @@ impl Registry {
         batch: Option<&Value>,
         registered: bool,
         demo: bool,
+        held_from: Option<MatchId>,
     ) -> Result<MatchId, &'static str> {
         let catalog = self.catalog.as_ref().ok_or("not hosting")?;
         let default_delay = u32::try_from(self.delay.as_secs()).unwrap_or(u32::MAX);
@@ -937,7 +1005,7 @@ impl Registry {
         if inner.stopping {
             return Err(STOPPING_ERROR);
         }
-        let old = Self::own_slot_holder_in(&inner, owner);
+        let old = Self::own_current_in(&inner, owner);
         // A running game is replaced only if its host may end it (D14, D45);
         // one whose engine is already stopped is waited for, as before.
         if let Some((_, old)) = &old
@@ -947,23 +1015,6 @@ impl Registry {
         {
             return Err("your game is still running");
         }
-        let slot = match &old {
-            Some((_, old)) => old.slot,
-            None => {
-                let pools = self.pools_in(&inner);
-                if !demo && !registered && pools.free > 0 && pools.free <= pools.kept {
-                    return Err(SIGNED_IN_ERROR);
-                }
-                inner
-                    .slots
-                    .iter()
-                    .enumerate()
-                    .position(|(slot, held)| {
-                        held.is_none() && (inner.demo_slot == Some(slot as u16)) == demo
-                    })
-                    .ok_or("every match slot is in use")? as u16
-            }
-        };
         let seats = Arc::new(Seats::new());
         let nickname = seats.join(owner, nickname);
         let seat = from
@@ -1014,6 +1065,11 @@ impl Registry {
             seats.set_player(owner, Some(seat))?;
         }
         seats.force_host_stay();
+        // Before the old game is ended, so its engine's exit cannot hand
+        // the slot to the queue first.
+        if let Some(held_from) = held_from {
+            Self::move_hold(&mut inner, held_from, id);
+        }
         // Only now: nothing above can fail after the old game was ended.
         if let Some((old_id, old)) = &old {
             match old.state() {
@@ -1022,17 +1078,14 @@ impl Registry {
                 MatchState::Ended => {}
             }
         }
-        let mut previous = inner.pending.remove(&slot);
-        if let Some((_, old)) = &old {
-            previous = chain(old.runner.lock().unwrap().take(), previous);
-        }
         let hub = spawn_hub(self.delay, self.history.clone(), Some(id));
-        let dirs = observer::EngineDirs::new(&self.config.engine_dir, id, &format!("slot-{slot}"))
+        // The cache named here is never used: `start_engine` gives the
+        // engine its slot's.
+        let dirs = observer::EngineDirs::new(&self.config.engine_dir, id, "setup")
             .with_settings()
             .with_replay();
         let play = Arc::new(Play::new(
             socket.clone(),
-            self.config.port(slot),
             Arc::clone(&hub),
             dirs,
             Arc::clone(&seats),
@@ -1040,7 +1093,7 @@ impl Registry {
         inner.matches.insert(
             id,
             Arc::new(Match {
-                slot,
+                slot: Mutex::new(None),
                 demo,
                 registered: registered && !demo,
                 socket,
@@ -1055,7 +1108,7 @@ impl Registry {
                 chat: Arc::new(Chat::new(self.delay)),
                 state: Mutex::new(MatchState::Setup),
                 runner: Mutex::new(None),
-                previous: Mutex::new(previous),
+                previous: Mutex::new(None),
                 launched: Mutex::new(None),
                 thumb: Mutex::new(None),
                 warned: Mutex::new(0),
@@ -1066,26 +1119,161 @@ impl Registry {
             }),
         );
         inner.order.push(id);
-        inner.slots[usize::from(slot)] = Some(id);
-        println!(
-            "match {id} setup opened by {} in slot {slot}",
-            nickname.as_str()
-        );
+        println!("match {id} setup opened by {}", nickname.as_str());
         Ok(id)
     }
 
+    /// Hands the slot `from` holds, or whose engine it still runs, to the
+    /// rematch `to`, for `rematch_hold_secs` from now.
+    fn move_hold(inner: &mut Inner, from: MatchId, to: MatchId) {
+        let slot = inner.holds.remove(&from).map(|(slot, _)| slot).or_else(|| {
+            let slot = inner.matches.get(&from)?.slot()?;
+            (inner.slots[usize::from(slot)] == Some(from)).then_some(slot)
+        });
+        if let Some(slot) = slot {
+            let until = Instant::now()
+                + crate::config::secs(crate::config::tuning().game.rematch_hold_secs);
+            inner.holds.insert(to, (slot, until));
+        }
+    }
+
     /// The host's Start (M16): the engine starts with the resolved
-    /// settings and the match runs.
-    pub fn launch_setup(self: &Arc<Self>, id: MatchId, cookie: &str) -> Result<(), &'static str> {
-        let catalog = self.catalog.as_ref().ok_or("not hosting")?;
+    /// settings in a slot the setup holds or a free one, or else the setup
+    /// waits in the launch queue; Start again while it waits takes it out.
+    /// `logged` is the host's usage log id.
+    pub fn launch_setup(
+        self: &Arc<Self>,
+        id: MatchId,
+        cookie: &str,
+        logged: Option<&str>,
+    ) -> Result<Start, &'static str> {
+        let _order = self.dispatching.lock().unwrap();
         let found = self
             .hosted(id)
             .filter(|found| found.state() == MatchState::Setup)
             .ok_or("no such setup")?;
+        if found.demo {
+            let slot = self.inner.lock().unwrap().demo_slot.ok_or("no demo slot")?;
+            return self.launch_in(id, &found, slot).map(|()| Start::Launched);
+        }
+        let held = {
+            let mut inner = self.inner.lock().unwrap();
+            if let Some(at) = inner.queued(id) {
+                if !found.seats.is_host(cookie) {
+                    return Err("only the host can start the game");
+                }
+                inner.queue.remove(at);
+                drop(inner);
+                found.room.set_queue(None, None);
+                crate::metrics::queue_left("cancelled");
+                self.refresh_queue(true);
+                return Ok(Start::LeftQueue);
+            }
+            if inner.stopping {
+                return Err(STOPPING_ERROR);
+            }
+            inner.holds.get(&id).map(|(slot, _)| *slot)
+        };
+        found.room.check_launch(&found.seats, cookie)?;
+        if let Some(slot) = held {
+            self.launch_in(id, &found, slot)?;
+            self.usage.start(logged, &id.to_string());
+            return Ok(Start::Launched);
+        }
+        self.inner.lock().unwrap().queue.push_back(Queued {
+            id,
+            since: Instant::now(),
+            estimate: None,
+            waited: false,
+            logged: logged.map(str::to_string),
+        });
+        let failed = self.dispatch_ordered();
+        if let Some((_, reason)) = failed.iter().find(|(failed, _)| *failed == id) {
+            return Err(reason);
+        }
+        if self.inner.lock().unwrap().queued(id).is_some() {
+            self.refresh_queue(true);
+            Ok(Start::Queued)
+        } else {
+            Ok(Start::Launched)
+        }
+    }
+
+    /// Launches the queued setups that a free slot may take, first come
+    /// first, but a slot kept for signed-in hosts only for one of theirs.
+    fn dispatch(self: &Arc<Self>) {
+        let _order = self.dispatching.lock().unwrap();
+        self.dispatch_ordered();
+    }
+
+    /// `dispatch` with `dispatching` held; answers the setups that could
+    /// not start, and why, which left the queue.
+    fn dispatch_ordered(self: &Arc<Self>) -> Vec<(MatchId, &'static str)> {
+        let mut failed = Vec::new();
+        let mut changed = false;
+        loop {
+            let (queued, found, slot) = {
+                let mut inner = self.inner.lock().unwrap();
+                if inner.stopping {
+                    break;
+                }
+                let pools = self.pools_in(&inner);
+                let Some(slot) = inner.free_slot() else {
+                    break;
+                };
+                let anyone = pools.free > pools.kept;
+                let Some(at) = inner.queue.iter().position(|queued| {
+                    anyone
+                        || inner
+                            .matches
+                            .get(&queued.id)
+                            .is_some_and(|found| found.registered)
+                }) else {
+                    break;
+                };
+                let queued = inner.queue.remove(at).unwrap_or_else(|| unreachable!());
+                changed = true;
+                let Some(found) = inner.matches.get(&queued.id).cloned() else {
+                    continue;
+                };
+                (queued, found, slot)
+            };
+            found.room.set_queue(None, None);
+            match self.launch_in(queued.id, &found, slot) {
+                Ok(()) => {
+                    if queued.waited {
+                        crate::metrics::queue_launched(queued.since.elapsed(), queued.estimate);
+                    }
+                    self.usage
+                        .start(queued.logged.as_deref(), &queued.id.to_string());
+                }
+                Err(reason) => {
+                    println!("match {}: queued launch failed: {reason}", queued.id);
+                    crate::metrics::queue_left("invalid");
+                    found.room.set_queue(None, Some(reason));
+                    failed.push((queued.id, reason));
+                }
+            }
+        }
+        if changed {
+            self.refresh_queue(true);
+        }
+        failed
+    }
+
+    /// Starts the engine of setup `id` in `slot`, with its host's launch.
+    fn launch_in(
+        self: &Arc<Self>,
+        id: MatchId,
+        found: &Arc<Match>,
+        slot: u16,
+    ) -> Result<(), &'static str> {
+        let catalog = self.catalog.as_ref().ok_or("not hosting")?;
+        let host = found.seats.host().ok_or("the setup has no host")?;
         let launch = found
             .room
-            .begin_launch(catalog, &found.seats, cookie, &id.to_string())?;
-        let started = self.start_engine(id, &found, launch);
+            .begin_launch(catalog, &found.seats, &host, &id.to_string())?;
+        let started = self.start_engine(id, found, launch, slot);
         found.room.finish_launch(started.is_ok());
         match started {
             Ok(()) => crate::metrics::game_started(found.demo),
@@ -1099,6 +1287,7 @@ impl Registry {
         id: MatchId,
         found: &Arc<Match>,
         launch: crate::settings::Launch,
+        slot: u16,
     ) -> Result<(), &'static str> {
         let mut inner = self.inner.lock().unwrap();
         // A stop or a replacement may have closed it since the room's check.
@@ -1108,7 +1297,11 @@ impl Registry {
         if !inner.matches.contains_key(&id) {
             return Err("the setup is closed");
         }
-        let slot = found.slot;
+        let held = inner.holds.get(&id).is_some_and(|(held, _)| *held == slot);
+        let occupant = inner.slots[usize::from(slot)];
+        if !held && inner.holder(slot).is_some() {
+            return Err("the server slot is taken");
+        }
         // Stored only once the launch succeeds, so the log numbers games.
         let generation = inner.generation + 1;
         let socket = found.socket.clone();
@@ -1171,17 +1364,38 @@ impl Registry {
                 }
             }
         };
-        let runner = match found
+        // A held slot's old engine may still be dying; this one waits.
+        let mut previous = inner.pending.remove(&slot);
+        if let Some(old) = occupant.and_then(|old| inner.matches.get(&old)) {
+            previous = chain(old.runner.lock().unwrap().take(), previous);
+        }
+        *found.previous.lock().unwrap() = previous;
+        let engine_dirs = found
             .play
-            .start(launch, &found.previous, generation, on_exit)
-        {
+            .dirs()
+            .with_cache(&self.config.engine_dir, &format!("slot-{slot}"));
+        let runner = match found.play.start(
+            launch,
+            &found.previous,
+            generation,
+            self.config.port(slot),
+            engine_dirs,
+            on_exit,
+        ) {
             Ok(runner) => runner,
             Err(error) => {
                 engine_done.store(true, Ordering::SeqCst);
+                // Not taken: the slot's next game joins it.
+                if let Some(previous) = found.previous.lock().unwrap().take() {
+                    inner.pending.insert(slot, previous);
+                }
                 return Err(error);
             }
         };
         inner.generation = generation;
+        inner.slots[usize::from(slot)] = Some(id);
+        inner.holds.remove(&id);
+        *found.slot.lock().unwrap() = Some(slot);
         *found.runner.lock().unwrap() = Some(runner);
         *found.launched.lock().unwrap() = Some(Instant::now());
         *found.state.lock().unwrap() = MatchState::Running;
@@ -1246,6 +1460,10 @@ impl Registry {
             }
         }
         .ok_or("no game to repeat")?;
+        // A game of one human goes back to the queue: nobody else waits on
+        // it to play on.
+        let humans = followers.len() + usize::from(seat.is_some());
+        let held_from = (humans > 1).then_some(id);
         // D62: a rematch repeats the old game, not the host's stored copy.
         let new = self.open_setup(
             owner,
@@ -1253,6 +1471,7 @@ impl Registry {
             Some((settings, seat, followers)),
             None,
             registered,
+            held_from,
         )?;
         let inner = &mut *self.inner.lock().unwrap();
         if let Some(found) = inner.matches.get(&id) {
@@ -1320,34 +1539,30 @@ impl Registry {
         request: Request,
     ) -> Result<(), &'static str> {
         if matches!(request, Request::Launch) {
-            return self.launch_setup(id, cookie);
+            return self.launch_setup(id, cookie, None).map(|_| ());
         }
         let catalog = self.catalog.as_ref().ok_or("not hosting")?;
         let found = self.hosted(id).ok_or("no such setup")?;
         found.room.handle(catalog, &found.seats, cookie, request)
     }
 
-    /// Removes a setup and tells its sockets why (D15, D16, D22).
+    /// Removes a setup and tells its sockets why (D16, D22); the caller
+    /// dispatches, as a hold it had may have gone.
     fn close_in(inner: &mut Inner, id: MatchId, reason: CloseReason) {
         let Some(found) = inner.matches.remove(&id) else {
             return;
         };
         inner.order.retain(|known| *known != id);
-        if inner.slots[usize::from(found.slot)] == Some(id) {
-            inner.slots[usize::from(found.slot)] = None;
+        if let Some(at) = inner.queued(id) {
+            inner.queue.remove(at);
+            crate::metrics::queue_left("closed");
         }
+        inner.holds.remove(&id);
         *found.state.lock().unwrap() = MatchState::Ended;
         crate::metrics::setup_closed(reason.name());
         found.room.close(reason);
         found.chat.close();
         found.hub.retire();
-        // Its predecessor's engine may still hold the slot's port.
-        if let Some(previous) = found.previous.lock().unwrap().take() {
-            let waiting = inner.pending.remove(&found.slot);
-            if let Some(joined) = chain(waiting, Some(previous)) {
-                inner.pending.insert(found.slot, joined);
-            }
-        }
         inner.closed.push_back((id, reason));
         while inner.closed.len() > CLOSED_KEEP {
             inner.closed.pop_front();
@@ -1355,9 +1570,10 @@ impl Registry {
         println!("match {id} setup closed: {}", reason.name());
     }
 
-    /// Members whose last setup socket is gone leave (U2), and the setups
-    /// nobody started or nobody is in close (D15, D16).
-    fn tick_setups(&self) {
+    /// Members whose last setup socket is gone leave (U2), the setups
+    /// nobody is in close (D16), and the slots of expired holds go to the
+    /// queue.
+    fn tick_setups(self: &Arc<Self>) {
         let Some(catalog) = &self.catalog else {
             return;
         };
@@ -1370,6 +1586,7 @@ impl Registry {
                 .map(|(id, found)| (*id, Arc::clone(found)))
                 .collect()
         };
+        let mut closed = false;
         for (id, found) in &setups {
             for cookie in found.seats.due_to_leave(crate::config::secs(
                 crate::config::tuning().game.leave_grace_secs,
@@ -1382,6 +1599,159 @@ impl Registry {
                 let inner = &mut *self.inner.lock().unwrap();
                 if found.state() == MatchState::Setup {
                     Self::close_in(inner, *id, reason);
+                    closed = true;
+                }
+            }
+        }
+        {
+            let mut inner = self.inner.lock().unwrap();
+            let now = Instant::now();
+            let before = inner.holds.len();
+            inner.holds.retain(|_, (_, until)| *until > now);
+            if inner.holds.len() != before {
+                println!("a rematch's slot hold expired");
+            }
+        }
+        self.dispatch();
+        // A closed setup moves the ones behind it up.
+        self.refresh_queue(closed);
+    }
+
+    /// Gives every queued setup its place and wait estimate; unless
+    /// `now`, only every `ESTIMATE_EVERY`.
+    fn refresh_queue(&self, now: bool) {
+        /// A held slot.
+        enum Busy {
+            /// Held for a game of this many players, as long as their
+            /// games last on average.
+            Game {
+                players: usize,
+                elapsed: Duration,
+            },
+            Frees(Duration),
+        }
+        let (queued, busy, free) = {
+            let mut inner = self.inner.lock().unwrap();
+            if !now
+                && inner
+                    .estimated
+                    .is_some_and(|at| at.elapsed() < ESTIMATE_EVERY)
+            {
+                return;
+            }
+            inner.estimated = Some(Instant::now());
+            let queued: Vec<(MatchId, Arc<Match>)> = inner
+                .queue
+                .iter()
+                .filter_map(|queued| Some((queued.id, Arc::clone(inner.matches.get(&queued.id)?))))
+                .collect();
+            let mut busy = Vec::new();
+            let mut free = 0;
+            for slot in 0..inner.slots.len() as u16 {
+                if inner.demo_slot == Some(slot) {
+                    continue;
+                }
+                let Some(holder) = inner.holder(slot) else {
+                    free += 1;
+                    continue;
+                };
+                let found = inner.matches.get(&holder);
+                busy.push(match found.map(|found| found.state()) {
+                    // A rematch about to start: its game is to come.
+                    Some(MatchState::Setup) => Busy::Game {
+                        players: found.map_or(0, |found| found.room.player_total()),
+                        elapsed: Duration::ZERO,
+                    },
+                    Some(MatchState::Running) => Busy::Game {
+                        players: found.map_or(0, |found| found.room.player_total()),
+                        elapsed: found.map_or(Duration::ZERO, |found| found.game_time()),
+                    },
+                    // An ended game's hold, unless a rematch takes it
+                    // over, or a dying engine.
+                    _ => Busy::Frees(
+                        inner
+                            .holds
+                            .get(&holder)
+                            .map_or(Duration::ZERO, |(_, until)| {
+                                until.saturating_duration_since(Instant::now())
+                            }),
+                    ),
+                });
+            }
+            (queued, busy, free)
+        };
+        if queued.is_empty() {
+            return;
+        }
+        let players: Vec<usize> = queued
+            .iter()
+            .map(|(_, found)| found.room.player_total())
+            .collect();
+        // Off the registry lock, as `lobby_json`.
+        let mut averages: HashMap<Option<usize>, Option<Duration>> = HashMap::new();
+        let mut average = |count: Option<usize>| -> Option<Duration> {
+            *averages.entry(count).or_insert_with(|| {
+                let history = self.history.as_ref()?.lock().unwrap();
+                let mut lengths = history.recent_human_lengths(count, ESTIMATE_SAMPLES);
+                if lengths.is_empty() && count.is_some() {
+                    lengths = history.recent_human_lengths(None, ESTIMATE_SAMPLES);
+                }
+                if lengths.is_empty() {
+                    return None;
+                }
+                let total: u64 = lengths.iter().map(|&secs| u64::from(secs)).sum();
+                Some(Duration::from_secs(total / lengths.len() as u64))
+            })
+        };
+        // When each slot frees, earliest first as the queue takes them.
+        let mut frees: Option<Vec<Duration>> = Some(vec![Duration::ZERO; free]);
+        for slot in &busy {
+            let left = match slot {
+                Busy::Game { players, elapsed } => {
+                    average(Some(*players)).map(|length| length.saturating_sub(*elapsed))
+                }
+                Busy::Frees(left) => Some(*left),
+            };
+            match (frees.as_mut(), left) {
+                (Some(frees), Some(left)) => frees.push(left),
+                _ => frees = None,
+            }
+        }
+        let at = Instant::now();
+        let mut waits = Vec::with_capacity(queued.len());
+        for count in &players {
+            let wait = frees.as_mut().and_then(|frees| {
+                let (index, _) = frees.iter().enumerate().min_by_key(|(_, free)| **free)?;
+                let wait = frees.swap_remove(index);
+                Some((wait, average(Some(*count))?))
+            });
+            match wait {
+                Some((wait, length)) => {
+                    if let Some(frees) = frees.as_mut() {
+                        frees.push(wait + length);
+                    }
+                    waits.push(Some(wait));
+                }
+                None => {
+                    frees = None;
+                    waits.push(None);
+                }
+            }
+        }
+        for (position, ((id, found), wait)) in queued.iter().zip(&waits).enumerate() {
+            found.room.set_queue(
+                Some(QueueSpot {
+                    position: position + 1,
+                    wait: wait.map(|wait| (wait, at)),
+                }),
+                None,
+            );
+            let mut inner = self.inner.lock().unwrap();
+            if let Some(at) = inner.queued(*id) {
+                let entry = &mut inner.queue[at];
+                entry.waited = true;
+                if entry.estimate.is_none() {
+                    entry.estimate = *wait;
                 }
             }
         }
@@ -1439,7 +1809,12 @@ impl Registry {
         }
     }
 
-    fn finished(&self, id: MatchId) {
+    fn finished(self: &Arc<Self>, id: MatchId) {
+        self.finished_in(id);
+        self.dispatch();
+    }
+
+    fn finished_in(&self, id: MatchId) {
         let mut inner = self.inner.lock().unwrap();
         let Some(found) = inner.matches.get(&id).cloned() else {
             return;
@@ -1453,8 +1828,32 @@ impl Registry {
             found.game_time(),
         );
         // A rematch may already own the slot.
-        if inner.slots[usize::from(found.slot)] == Some(id) {
-            inner.slots[usize::from(found.slot)] = None;
+        let Some(slot) = found.slot() else {
+            return;
+        };
+        if inner.slots[usize::from(slot)] != Some(id) {
+            return;
+        }
+        inner.slots[usize::from(slot)] = None;
+        // This runs on the runner's own thread, which returns right after.
+        if let Some(runner) = found.runner.lock().unwrap().take() {
+            let waiting = inner.pending.remove(&slot);
+            if let Some(joined) = chain(waiting, Some(runner)) {
+                inner.pending.insert(slot, joined);
+            }
+        }
+        // Its players may want a rematch: the queue gets the slot only if
+        // its host does not open one in time. A game its host replaced
+        // with a new setup has no rematch coming.
+        if !found.demo
+            && found.play.end_reason() != "replaced"
+            && found.seats.seated_members().len() > 1
+            && !inner.holds.values().any(|(held, _)| *held == slot)
+        {
+            let until = Instant::now()
+                + crate::config::secs(crate::config::tuning().game.rematch_hold_secs);
+            inner.holds.insert(id, (slot, until));
+            println!("match {id}: slot {slot} held for a rematch");
         }
     }
 
@@ -1506,6 +1905,7 @@ impl Registry {
                 .set(count);
         }
         crate::metrics::FEED_IDLE.set(idle.as_secs_f64());
+        crate::metrics::QUEUE_LENGTH.set(inner.queue.len() as i64);
         crate::metrics::STOPPING.set(i64::from(inner.stopping));
     }
 
@@ -1523,7 +1923,7 @@ impl Registry {
     }
 
     /// Never returns; one thread for every hosted match.
-    pub fn watch_matches(&self) {
+    pub fn watch_matches(self: &Arc<Self>) {
         loop {
             let running: Vec<(MatchId, Arc<Match>)> = {
                 let inner = self.inner.lock().unwrap();
@@ -1605,8 +2005,8 @@ impl Registry {
         };
         while !self.stopping() {
             let started = self
-                .open_in(DEMO_OWNER, nickname.clone(), None, None, false, true)
-                .and_then(|id| self.launch_setup(id, DEMO_OWNER).map(|()| id));
+                .open_in(DEMO_OWNER, nickname.clone(), None, None, false, true, None)
+                .and_then(|id| self.launch_setup(id, DEMO_OWNER, None).map(|_| id));
             match started {
                 Ok(id) => {
                     while !self.stopping() && self.state_of(id) == Some(MatchState::Running) {

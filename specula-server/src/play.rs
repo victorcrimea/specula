@@ -139,17 +139,15 @@ pub fn setup_json(status: &Status) -> String {
 /// whether the visitor hosts a game and which, the newest running one. The
 /// ids are UUIDs, empty for none.
 pub fn form_json(
-    running: bool,
-    kept_for_signed_in: bool,
     own: Option<MatchId>,
     latest: Option<MatchId>,
     stopping: bool,
+    queued: usize,
 ) -> String {
     let mut json = Json::new();
-    json.boolean("running", running);
     json.boolean("mine", own.is_some());
-    json.boolean("signin", kept_for_signed_in);
     json.boolean("stopping", stopping);
+    json.raw("queued", &queued.to_string());
     json.text("match", &own.map(|id| id.to_string()).unwrap_or_default());
     json.text(
         "latest",
@@ -185,7 +183,8 @@ pub struct Status {
 
 pub struct Play {
     socket: String,
-    port: u16,
+    /// Its config, data and log dirs; the engine's cache and UDP port are
+    /// its slot's, which `start` is given.
     dirs: EngineDirs,
     /// Server-wide launch counter, for the log line only; set at the start.
     generation: AtomicU64,
@@ -364,16 +363,9 @@ struct SeatBody {
 }
 
 impl Play {
-    pub fn new(
-        socket: String,
-        port: u16,
-        hub: Arc<Hub>,
-        dirs: EngineDirs,
-        seats: Arc<Seats>,
-    ) -> Self {
+    pub fn new(socket: String, hub: Arc<Hub>, dirs: EngineDirs, seats: Arc<Seats>) -> Self {
         Play {
             socket,
-            port,
             dirs,
             generation: AtomicU64::new(0),
             hub,
@@ -393,17 +385,24 @@ impl Play {
         }
     }
 
+    pub fn dirs(&self) -> &EngineDirs {
+        &self.dirs
+    }
+
     /// Starts the game for the seats the table holds and gives the thread
     /// that runs its engine. `previous` holds the runner of the game this one
     /// replaces in the slot, joined first: the UDP port is the slot's. It is
     /// taken only once nothing here can fail, so a refused start leaves it
     /// for the next try.
     /// `on_exit` runs once the engine is gone and no lock of this is held.
+    /// `port` and `engine_dirs` are the slot's.
     pub fn start(
         self: &Arc<Self>,
         launch: Launch,
         previous: &Mutex<Option<JoinHandle<()>>>,
         generation: u64,
+        port: u16,
+        engine_dirs: EngineDirs,
         on_exit: impl FnOnce() + Send + 'static,
     ) -> Result<JoinHandle<()>, &'static str> {
         // `main.cpp` wants a non-empty `-autostart=` with
@@ -475,15 +474,12 @@ impl Play {
                 let _ = previous.join();
             }
             let mut command = Command::new(PLAY_SCRIPT);
-            command
-                .arg(&play.socket)
-                .arg(play.port.to_string())
-                .args(&args);
+            command.arg(&play.socket).arg(port.to_string()).args(&args);
             match observer::run_engine(
                 command,
                 "hosting a game",
                 &play.socket,
-                &play.dirs,
+                &engine_dirs,
                 &play.hub,
             ) {
                 Ok(outcome) => println!("play host {outcome}"),

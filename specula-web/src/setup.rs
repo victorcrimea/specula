@@ -446,8 +446,9 @@ struct Page {
     rows: Vec<Row>,
     /// The slot whose AI configuration dialog is open.
     ai_slot: Option<usize>,
-    /// `Date.now()` the setup closes at, by the server's count.
-    closes_at: f64,
+    /// The setup's place in the launch queue, and the `Date.now()` its
+    /// estimated wait ends at, if the server could estimate one.
+    queue: Option<(u64, Option<f64>)>,
     retry_ms: i32,
     /// `launched` or `closed` came: the socket is not reopened.
     done: bool,
@@ -534,7 +535,7 @@ pub async fn run() -> Result<(), String> {
         tab_panels: Vec::new(),
         rows: Vec::new(),
         ai_slot: None,
-        closes_at: 0.0,
+        queue: None,
         retry_ms: RETRY_MS,
         done: false,
         spectator_buttons: HashMap::new(),
@@ -779,20 +780,11 @@ fn wire_static(page: &Shared) {
     });
     wire_ai_config(page);
 
-    // The countdown, from the server's count at the last state.
+    // The queue's countdown, from the server's estimate at the last state.
     let shared = Rc::clone(page);
     let tick = Closure::<dyn FnMut()>::new(move || {
         tick_warm(&shared);
-        let page = shared.borrow();
-        if page.closes_at == 0.0 {
-            return;
-        }
-        let left = ((page.closes_at - js_sys::Date::now()) / 1000.0).max(0.0) as u64;
-        let time = format!("{}:{:02}", left / 60, left % 60);
-        page.dom.countdown.set_text_content(Some(&lang::format(
-            &translate("This setup closes in %(time)s unless it starts."),
-            &[("time", &time)],
-        )));
+        render_queue(&shared.borrow());
     });
     if let Some(window) = web_sys::window() {
         let _ = window.set_interval_with_callback_and_timeout_and_arguments_0(
@@ -1087,9 +1079,16 @@ fn on_message_value(page: &Shared, message: JsValue) {
             {
                 let mut page = page.borrow_mut();
                 page.retry_ms = RETRY_MS;
-                page.closes_at = js_sys::Date::now() + number(&message, "closes_in_ms");
+                let queue = get(&message, "queue");
+                page.queue = queue.is_object().then(|| {
+                    let until = get(&queue, "wait_ms")
+                        .as_f64()
+                        .map(|ms| js_sys::Date::now() + ms);
+                    (number(&queue, "position") as u64, until)
+                });
                 page.state = message;
             }
+            render_queue(&page.borrow());
             render(page);
             render_chat(page);
         }
@@ -1112,7 +1111,6 @@ fn on_message_value(page: &Shared, message: JsValue) {
             show(&page.dom.countdown, false);
             show(&page.dom.closed, true);
             let reason = match text(&message, "reason").as_str() {
-                "timeout" => "It was not started within 10 minutes.",
                 "empty" => "Everyone left it.",
                 "stopping" => "The server is shutting down.",
                 _ => "Its host opened another game.",
@@ -2024,6 +2022,33 @@ impl View {
     }
 }
 
+/// The launch queue's line: the setup's place and the wait left.
+fn render_queue(page: &Page) {
+    let Some((position, until)) = page.queue else {
+        page.dom.countdown.set_text_content(None);
+        return;
+    };
+    let mut parts = vec![
+        translate("All server slots are busy."),
+        lang::format(
+            &translate("You are #%(position)s in the queue."),
+            &[("position", &position.to_string())],
+        ),
+    ];
+    if let Some(until) = until {
+        let left = ((until - js_sys::Date::now()) / 1000.0).max(0.0) as u64;
+        parts.push(if left == 0 {
+            translate("Estimated wait: soon.")
+        } else {
+            lang::format(
+                &translate("Estimated wait: %(seconds)s seconds."),
+                &[("seconds", &left.to_string())],
+            )
+        });
+    }
+    page.dom.countdown.set_text_content(Some(&parts.join(" ")));
+}
+
 fn render_chrome(page: &Page, view: &View) {
     let dom = &page.dom;
     show(&dom.join, view.you.is_none());
@@ -2063,16 +2088,38 @@ fn render_chrome(page: &Page, view: &View) {
         .set_text_content(Some(&translate(CAPTIONS[my_ready.min(2)])));
     tip(&dom.ready, &translate(TOOLTIPS[my_ready.min(2)]));
     show(&dom.start, view.host);
+    let queued = page.queue.is_some();
+    lang::set_text(
+        &dom.start,
+        if queued {
+            "Leave the queue"
+        } else {
+            "Start Game!"
+        },
+    );
     let blocker = get(&view.state, "launch_blocker").as_string();
-    enable(&dom.start, blocker.is_none());
+    enable(&dom.start, queued || blocker.is_none());
     tip(
         &dom.start,
-        &translate(if blocker.is_none() {
+        &translate(if queued {
+            "Leave the queue: the game will not start when a server slot frees."
+        } else if blocker.is_none() {
             "Start a new game with the current settings."
         } else {
             "Start a new game with the current settings (disabled until all players are ready)."
         }),
     );
+    // Why the setup left the queue without the host asking.
+    if let Some(reason) = get(&view.state, "queue_error")
+        .as_string()
+        .filter(|_| view.host)
+    {
+        dom.error.set_text_content(Some(&lang::format(
+            &translate("Cannot start the game: %(error)s"),
+            &[("error", &translate(&reason))],
+        )));
+        show(&dom.error, true);
+    }
     if let Some(reason) = blocker.as_deref().filter(|_| view.host) {
         // Also what the button's wait is for.
         let _ = dom
