@@ -287,5 +287,10 @@
   "This name is yours alone: nobody else can play under it here. It cannot be changed later.": "Ez a név csak a tiéd: itt senki más nem játszhat vele. Később nem módosítható.",
   "Create account": "Fiók létrehozása",
   "Cancel": "Mégse",
-  "Cannot create the account: %(error)s": "A fiók nem hozható létre: %(error)s"
+  "Cannot create the account: %(error)s": "A fiók nem hozható létre: %(error)s",
+  "Seeds": "Magok",
+  "Map seed": "Térkép magja",
+  "AI seed": "MI magja",
+  "The number the random map is generated from. Empty: a random one.": "A szám, amelyből a véletlen térkép készül. Üres: véletlenszerű.",
+  "The number the AIs draw their random choices from. Empty: a random one.": "A szám, amelyből a gépi játékosok véletlen döntései indulnak. Üres: véletlenszerű."
 }

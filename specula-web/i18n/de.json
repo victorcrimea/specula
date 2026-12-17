@@ -287,5 +287,10 @@
   "This name is yours alone: nobody else can play under it here. It cannot be changed later.": "Dieser Name gehört nur dir: Niemand sonst kann hier unter ihm spielen. Er lässt sich später nicht ändern.",
   "Create account": "Konto erstellen",
   "Cancel": "Abbrechen",
-  "Cannot create the account: %(error)s": "Das Konto kann nicht erstellt werden: %(error)s"
+  "Cannot create the account: %(error)s": "Das Konto kann nicht erstellt werden: %(error)s",
+  "Seeds": "Seeds",
+  "Map seed": "Karten-Seed",
+  "AI seed": "KI-Seed",
+  "The number the random map is generated from. Empty: a random one.": "Die Zahl, aus der die Zufallskarte erzeugt wird. Leer: eine zufällige.",
+  "The number the AIs draw their random choices from. Empty: a random one.": "Die Zahl, aus der die KIs ihre Zufallsentscheidungen ableiten. Leer: eine zufällige."
 }

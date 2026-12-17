@@ -287,5 +287,10 @@
   "This name is yours alone: nobody else can play under it here. It cannot be changed later.": "Nama ini hanya milik Anda: tidak ada orang lain yang bisa bermain dengan nama ini di sini. Nama ini tidak bisa diubah nanti.",
   "Create account": "Buat akun",
   "Cancel": "Batal",
-  "Cannot create the account: %(error)s": "Tidak dapat membuat akun: %(error)s"
+  "Cannot create the account: %(error)s": "Tidak dapat membuat akun: %(error)s",
+  "Seeds": "Seed",
+  "Map seed": "Seed peta",
+  "AI seed": "Seed AI",
+  "The number the random map is generated from. Empty: a random one.": "Angka yang menjadi dasar pembuatan peta acak. Kosong: angka acak.",
+  "The number the AIs draw their random choices from. Empty: a random one.": "Angka yang menjadi dasar pilihan acak AI. Kosong: angka acak."
 }

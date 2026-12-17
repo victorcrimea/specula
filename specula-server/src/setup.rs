@@ -818,8 +818,21 @@ fn parse_change(request: &Value) -> Option<Change> {
         "reset_teams" => Change::ResetTeams,
         "observer_mode" => Change::ObserverMode(ObserverMode::from_name(value.as_str()?)?),
         "observer_delay" => Change::ObserverDelay(whole()?),
+        "map_seed" => Change::MapSeed(seed(value)?),
+        "ai_seed" => Change::AiSeed(seed(value)?),
         _ => return None,
     })
+}
+
+/// A seed field's text: empty leaves the seed to chance, else a whole
+/// number the engine takes as it is.
+fn seed(value: &Value) -> Option<Choice<u32>> {
+    let text = value.as_str()?.trim();
+    if text.is_empty() {
+        Some(Choice::Random)
+    } else {
+        text.parse().ok().map(Choice::Fixed)
+    }
 }
 
 /// The catalog's lists the page offers, sent once when a socket opens.

@@ -1159,6 +1159,7 @@ enum Kind {
     Select(Message),
     Check(Message),
     Range(Message, Caption),
+    Text(Message),
     Button(Rc<dyn Fn(&Shared)>),
 }
 
@@ -1187,6 +1188,20 @@ fn number_spec(
         label,
         tooltip,
         kind: Kind::Select(message_number(name)),
+    }
+}
+
+fn text_spec(
+    key: &'static str,
+    label: &'static str,
+    tooltip: &'static str,
+    name: &'static str,
+) -> Spec {
+    Spec {
+        key,
+        label,
+        tooltip,
+        kind: Kind::Text(message_text(name)),
     }
 }
 
@@ -1470,6 +1485,23 @@ fn layout() -> Vec<(&'static str, Vec<Spec>)> {
                 ),
             ],
         ),
+        (
+            "Seeds",
+            vec![
+                text_spec(
+                    "map_seed",
+                    "Map seed",
+                    "The number the random map is generated from. Empty: a random one.",
+                    "map_seed",
+                ),
+                text_spec(
+                    "ai_seed",
+                    "AI seed",
+                    "The number the AIs draw their random choices from. Empty: a random one.",
+                    "ai_seed",
+                ),
+            ],
+        ),
     ]
 }
 
@@ -1536,6 +1568,17 @@ fn build_control(page: &Shared, dom: &Dom, panel: &HtmlElement, spec: Spec) -> C
             caption = Some(create(document, "span"));
             check.unchecked_into()
         }
+        Kind::Text(message) => {
+            let field: HtmlInputElement = create(document, "input");
+            field.set_type("text");
+            let _ = field.set_attribute("inputmode", "numeric");
+            let shared = Rc::clone(page);
+            let target = field.clone();
+            listen(&field, "change", move |_| {
+                send(&shared, &message(Input::Text(target.value())));
+            });
+            field.unchecked_into()
+        }
         Kind::Button(action) => {
             let button: HtmlButtonElement = create(document, "button");
             button.set_type("button");
@@ -1594,7 +1637,7 @@ fn build(page: &Shared, state: &mut Page) {
         let _ = button.set_attribute("type", "button");
         let _ = button.set_attribute("role", "tab");
         // Specula's own tab has no engine context to look up.
-        button.set_text_content(Some(&if title == "Observers" {
+        button.set_text_content(Some(&if matches!(title, "Observers" | "Seeds") {
             translate(title)
         } else {
             tc("Match settings tab name", title)
@@ -2828,6 +2871,23 @@ fn render_controls(page: &Page, view: &View) {
             .collect::<Vec<_>>(),
         &delay.to_string(),
     );
+
+    // Seeds tab
+    for (key, setting) in [("map_seed", "Seed"), ("ai_seed", "AISeed")] {
+        let Some(control) = page.controls.get(key) else {
+            continue;
+        };
+        enable(&control.input, host);
+        let input: &HtmlInputElement = control.input.unchecked_ref();
+        // A redraw while the host types would undo the keystrokes.
+        let typing = document
+            .active_element()
+            .is_some_and(|active| active.is_same_node(Some(input.as_ref())));
+        if !typing {
+            let seed = get(&view.settings, setting).as_f64();
+            input.set_value(&seed.map(|seed| seed.to_string()).unwrap_or_default());
+        }
+    }
 }
 
 /// `PlayerName.ReadyTags`: a seat's name in white until its player is

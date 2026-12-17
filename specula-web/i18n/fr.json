@@ -287,5 +287,10 @@
   "This name is yours alone: nobody else can play under it here. It cannot be changed later.": "Ce nom n'est qu'à vous : personne d'autre ne peut jouer sous ce nom ici. Il ne pourra pas être changé plus tard.",
   "Create account": "Créer le compte",
   "Cancel": "Annuler",
-  "Cannot create the account: %(error)s": "Impossible de créer le compte : %(error)s"
+  "Cannot create the account: %(error)s": "Impossible de créer le compte : %(error)s",
+  "Seeds": "Graines",
+  "Map seed": "Graine de la carte",
+  "AI seed": "Graine de l'IA",
+  "The number the random map is generated from. Empty: a random one.": "Le nombre à partir duquel la carte aléatoire est générée. Vide : un nombre aléatoire.",
+  "The number the AIs draw their random choices from. Empty: a random one.": "Le nombre à partir duquel les IA tirent leurs choix aléatoires. Vide : un nombre aléatoire."
 }

@@ -287,5 +287,10 @@
   "This name is yours alone: nobody else can play under it here. It cannot be changed later.": "sign-up page text: the chosen nickname is reserved for this account on this site and cannot be renamed",
   "Create account": "sign-up page button that creates the account with the typed nickname",
   "Cancel": "sign-up page link that gives up creating the account and goes back to the lobby",
-  "Cannot create the account: %(error)s": "sign-up page error; error is a reason such as 'this nickname is taken'"
+  "Cannot create the account: %(error)s": "sign-up page error; error is a reason such as 'this nickname is taken'",
+  "Seeds": "setup tab holding the map seed and AI seed fields; a seed is the number a random process starts from, so the same seed repeats the same result",
+  "Map seed": "label of the setup field for the number the random map is generated from; the same number makes the same map",
+  "AI seed": "label of the setup field for the number the computer players' random choices start from; with the same map, settings and AI seed the AIs play the same game",
+  "The number the random map is generated from. Empty: a random one.": "tooltip of the Map seed setup field; leaving it empty lets the game pick a random number",
+  "The number the AIs draw their random choices from. Empty: a random one.": "tooltip of the AI seed setup field; leaving it empty lets the game pick a random number"
 }

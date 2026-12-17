@@ -287,5 +287,10 @@
   "This name is yours alone: nobody else can play under it here. It cannot be changed later.": "Tämä nimi on vain sinun: kukaan muu ei voi pelata sillä täällä. Sitä ei voi muuttaa myöhemmin.",
   "Create account": "Luo tili",
   "Cancel": "Peruuta",
-  "Cannot create the account: %(error)s": "Tiliä ei voi luoda: %(error)s"
+  "Cannot create the account: %(error)s": "Tiliä ei voi luoda: %(error)s",
+  "Seeds": "Siemenet",
+  "Map seed": "Kartan siemen",
+  "AI seed": "Tekoälyn siemen",
+  "The number the random map is generated from. Empty: a random one.": "Luku, josta satunnainen kartta luodaan. Tyhjä: satunnainen.",
+  "The number the AIs draw their random choices from. Empty: a random one.": "Luku, josta tekoälyt johtavat satunnaiset valintansa. Tyhjä: satunnainen."
 }

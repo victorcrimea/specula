@@ -287,5 +287,10 @@
   "This name is yours alone: nobody else can play under it here. It cannot be changed later.": "Toto jméno patří jen vám: nikdo jiný pod ním zde nemůže hrát. Později jej nelze změnit.",
   "Create account": "Vytvořit účet",
   "Cancel": "Zrušit",
-  "Cannot create the account: %(error)s": "Účet nelze vytvořit: %(error)s"
+  "Cannot create the account: %(error)s": "Účet nelze vytvořit: %(error)s",
+  "Seeds": "Semínka",
+  "Map seed": "Semínko mapy",
+  "AI seed": "Semínko AI",
+  "The number the random map is generated from. Empty: a random one.": "Číslo, ze kterého se generuje náhodná mapa. Prázdné: náhodné.",
+  "The number the AIs draw their random choices from. Empty: a random one.": "Číslo, ze kterého AI odvozují své náhodné volby. Prázdné: náhodné."
 }

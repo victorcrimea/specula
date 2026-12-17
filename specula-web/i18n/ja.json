@@ -287,5 +287,10 @@
   "This name is yours alone: nobody else can play under it here. It cannot be changed later.": "この名前はあなた専用です。ここでは他の誰もこの名前でプレイできません。後から変更することはできません。",
   "Create account": "アカウントを作成",
   "Cancel": "キャンセル",
-  "Cannot create the account: %(error)s": "アカウントを作成できません: %(error)s"
+  "Cannot create the account: %(error)s": "アカウントを作成できません: %(error)s",
+  "Seeds": "シード",
+  "Map seed": "マップシード",
+  "AI seed": "AIシード",
+  "The number the random map is generated from. Empty: a random one.": "ランダムマップの生成に使う数値。空欄: ランダム。",
+  "The number the AIs draw their random choices from. Empty: a random one.": "AIのランダムな選択に使う数値。空欄: ランダム。"
 }

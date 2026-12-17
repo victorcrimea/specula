@@ -287,5 +287,10 @@
   "This name is yours alone: nobody else can play under it here. It cannot be changed later.": "Bu ad yalnızca sizin: burada başka kimse bu adla oynayamaz. Daha sonra değiştirilemez.",
   "Create account": "Hesap oluştur",
   "Cancel": "İptal",
-  "Cannot create the account: %(error)s": "Hesap oluşturulamıyor: %(error)s"
+  "Cannot create the account: %(error)s": "Hesap oluşturulamıyor: %(error)s",
+  "Seeds": "Tohumlar",
+  "Map seed": "Harita tohumu",
+  "AI seed": "YZ tohumu",
+  "The number the random map is generated from. Empty: a random one.": "Rastgele haritanın üretildiği sayı. Boş: rastgele bir sayı.",
+  "The number the AIs draw their random choices from. Empty: a random one.": "YZ'lerin rastgele seçimlerini türettiği sayı. Boş: rastgele bir sayı."
 }

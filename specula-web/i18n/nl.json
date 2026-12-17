@@ -287,5 +287,10 @@
   "This name is yours alone: nobody else can play under it here. It cannot be changed later.": "Deze naam is alleen van jou: niemand anders kan hier onder deze naam spelen. Hij kan later niet worden gewijzigd.",
   "Create account": "Account aanmaken",
   "Cancel": "Annuleren",
-  "Cannot create the account: %(error)s": "Kan het account niet aanmaken: %(error)s"
+  "Cannot create the account: %(error)s": "Kan het account niet aanmaken: %(error)s",
+  "Seeds": "Seeds",
+  "Map seed": "Kaartseed",
+  "AI seed": "AI-seed",
+  "The number the random map is generated from. Empty: a random one.": "Het getal waaruit de willekeurige kaart wordt gemaakt. Leeg: een willekeurig getal.",
+  "The number the AIs draw their random choices from. Empty: a random one.": "Het getal waaruit de AI's hun willekeurige keuzes afleiden. Leeg: een willekeurig getal."
 }

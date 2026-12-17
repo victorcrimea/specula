@@ -287,5 +287,10 @@
   "This name is yours alone: nobody else can play under it here. It cannot be changed later.": "Tên này chỉ thuộc về bạn: không ai khác có thể chơi với tên này ở đây. Không thể đổi tên sau này.",
   "Create account": "Tạo tài khoản",
   "Cancel": "Hủy",
-  "Cannot create the account: %(error)s": "Không thể tạo tài khoản: %(error)s"
+  "Cannot create the account: %(error)s": "Không thể tạo tài khoản: %(error)s",
+  "Seeds": "Hạt giống",
+  "Map seed": "Hạt giống bản đồ",
+  "AI seed": "Hạt giống AI",
+  "The number the random map is generated from. Empty: a random one.": "Số dùng để tạo bản đồ ngẫu nhiên. Để trống: một số ngẫu nhiên.",
+  "The number the AIs draw their random choices from. Empty: a random one.": "Số mà các AI dùng cho các lựa chọn ngẫu nhiên. Để trống: một số ngẫu nhiên."
 }

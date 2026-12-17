@@ -287,5 +287,10 @@
   "This name is yours alone: nobody else can play under it here. It cannot be changed later.": "Этот ник только ваш: здесь под ним больше никто не сможет играть. Изменить его потом нельзя.",
   "Create account": "Создать учётную запись",
   "Cancel": "Отмена",
-  "Cannot create the account: %(error)s": "Не удалось создать учётную запись: %(error)s"
+  "Cannot create the account: %(error)s": "Не удалось создать учётную запись: %(error)s",
+  "Seeds": "Сиды",
+  "Map seed": "Сид карты",
+  "AI seed": "Сид ИИ",
+  "The number the random map is generated from. Empty: a random one.": "Число, из которого генерируется случайная карта. Пусто: случайное.",
+  "The number the AIs draw their random choices from. Empty: a random one.": "Число, из которого ИИ берут свои случайные решения. Пусто: случайное."
 }

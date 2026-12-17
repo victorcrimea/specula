@@ -287,5 +287,10 @@
   "This name is yours alone: nobody else can play under it here. It cannot be changed later.": "Det här namnet är bara ditt: ingen annan kan spela under det här. Det kan inte ändras senare.",
   "Create account": "Skapa konto",
   "Cancel": "Avbryt",
-  "Cannot create the account: %(error)s": "Kan inte skapa kontot: %(error)s"
+  "Cannot create the account: %(error)s": "Kan inte skapa kontot: %(error)s",
+  "Seeds": "Frön",
+  "Map seed": "Kartfrö",
+  "AI seed": "AI-frö",
+  "The number the random map is generated from. Empty: a random one.": "Talet som den slumpade kartan genereras från. Tomt: ett slumpat.",
+  "The number the AIs draw their random choices from. Empty: a random one.": "Talet som AI:erna hämtar sina slumpade val från. Tomt: ett slumpat."
 }

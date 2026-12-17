@@ -287,5 +287,10 @@
   "This name is yours alone: nobody else can play under it here. It cannot be changed later.": "此名称只属于你：这里其他人都不能使用它进行游戏。以后无法更改。",
   "Create account": "创建账户",
   "Cancel": "取消",
-  "Cannot create the account: %(error)s": "无法创建账户：%(error)s"
+  "Cannot create the account: %(error)s": "无法创建账户：%(error)s",
+  "Seeds": "种子",
+  "Map seed": "地图种子",
+  "AI seed": "AI 种子",
+  "The number the random map is generated from. Empty: a random one.": "生成随机地图所用的数字。留空：随机。",
+  "The number the AIs draw their random choices from. Empty: a random one.": "AI 做随机选择所用的数字。留空：随机。"
 }

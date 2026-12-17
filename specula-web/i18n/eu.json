@@ -287,5 +287,10 @@
   "This name is yours alone: nobody else can play under it here. It cannot be changed later.": "Izen hau zurea bakarrik da: beste inork ezin du hemen horrekin jokatu. Ezin izango da gero aldatu.",
   "Create account": "Sortu kontua",
   "Cancel": "Utzi",
-  "Cannot create the account: %(error)s": "Ezin da kontua sortu: %(error)s"
+  "Cannot create the account: %(error)s": "Ezin da kontua sortu: %(error)s",
+  "Seeds": "Haziak",
+  "Map seed": "Maparen hazia",
+  "AI seed": "AAren hazia",
+  "The number the random map is generated from. Empty: a random one.": "Ausazko mapa sortzeko erabiltzen den zenbakia. Hutsik: ausazko bat.",
+  "The number the AIs draw their random choices from. Empty: a random one.": "AAek beren ausazko aukerak egiteko erabiltzen duten zenbakia. Hutsik: ausazko bat."
 }

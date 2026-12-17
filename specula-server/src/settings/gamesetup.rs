@@ -459,6 +459,8 @@ pub enum Change {
     ResetTeams,
     ObserverMode(ObserverMode),
     ObserverDelay(u32),
+    MapSeed(Choice<u32>),
+    AiSeed(Choice<u32>),
 }
 
 impl Settings {
@@ -517,7 +519,7 @@ impl Settings {
         let scenario = self.is_scenario();
         let ok = |valid: bool, reason: &'static str| if valid { Ok(()) } else { Err(reason) };
         match change {
-            Change::ObserverMode(_) => Ok(()),
+            Change::ObserverMode(_) | Change::MapSeed(_) | Change::AiSeed(_) => Ok(()),
             Change::ObserverDelay(secs) => ok(
                 self.observers.mode != ObserverMode::Hidden && self.observers.delay_allowed(*secs),
                 "observer delay",
@@ -646,6 +648,8 @@ impl Settings {
         match change {
             Change::ObserverMode(mode) => self.observers.mode = mode,
             Change::ObserverDelay(secs) => self.observers.delay_secs = secs,
+            Change::MapSeed(seed) => self.seeds.seed = seed,
+            Change::AiSeed(seed) => self.seeds.ai_seed = seed,
             Change::MapType(kind) => self.choose_type(catalog, kind),
             Change::MapFilter(filter) => {
                 self.gui.map_filter = filter;

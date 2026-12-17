@@ -287,5 +287,10 @@
   "This name is yours alone: nobody else can play under it here. It cannot be changed later.": "Αυτό το όνομα είναι μόνο δικό σας: κανείς άλλος δεν μπορεί να παίξει με αυτό εδώ. Δεν μπορεί να αλλάξει αργότερα.",
   "Create account": "Δημιουργία λογαριασμού",
   "Cancel": "Άκυρο",
-  "Cannot create the account: %(error)s": "Δεν είναι δυνατή η δημιουργία του λογαριασμού: %(error)s"
+  "Cannot create the account: %(error)s": "Δεν είναι δυνατή η δημιουργία του λογαριασμού: %(error)s",
+  "Seeds": "Σπόροι",
+  "Map seed": "Σπόρος χάρτη",
+  "AI seed": "Σπόρος ΤΝ",
+  "The number the random map is generated from. Empty: a random one.": "Ο αριθμός από τον οποίο δημιουργείται ο τυχαίος χάρτης. Κενό: ένας τυχαίος.",
+  "The number the AIs draw their random choices from. Empty: a random one.": "Ο αριθμός από τον οποίο οι ΤΝ αντλούν τις τυχαίες επιλογές τους. Κενό: ένας τυχαίος."
 }
