@@ -1052,23 +1052,31 @@ fn done_channel(socket: WebSocket, text: String) -> Channel<'static> {
 struct SetupGuard {
     found: Arc<registry::Match>,
     cookie: String,
-    counted: bool,
+    /// The member index the socket counts for, once they joined.
+    counted: Option<usize>,
 }
 
 impl SetupGuard {
     /// A socket counts for its member once, however often they join.
     fn member(&mut self) {
-        if !self.counted {
+        if self.counted.is_none() {
             self.counted = self.found.seats.connect(&self.cookie);
         }
+    }
+
+    /// The member signed in meanwhile and is now the account's (`claim`):
+    /// this socket speaks for a cookie that is no longer theirs.
+    fn moved(&self) -> bool {
+        self.counted
+            .is_some_and(|index| self.found.seats.index_of(&self.cookie) != Some(index))
     }
 }
 
 impl Drop for SetupGuard {
     fn drop(&mut self) {
         self.found.room.close_socket();
-        if self.counted {
-            self.found.seats.disconnect(&self.cookie);
+        if let Some(index) = self.counted {
+            self.found.seats.disconnect(index);
         }
     }
 }
@@ -1111,7 +1119,7 @@ fn setup_socket(
     let mut guard = SetupGuard {
         found: Arc::clone(&found),
         cookie: cookie.clone(),
-        counted: false,
+        counted: None,
     };
     guard.member();
     Some(socket.channel(move |mut stream| {
@@ -1123,6 +1131,13 @@ fn setup_socket(
             };
             stream.send(rocket_ws::Message::text(catalog_json)).await?;
             loop {
+                // The page reconnects at once, as the account.
+                if guard.moved() {
+                    stream
+                        .send(rocket_ws::Message::text(r#"{"type":"moved"}"#))
+                        .await?;
+                    return Ok(());
+                }
                 if guard.found.seats.kicks_of(&cookie) != kicks {
                     let ban = guard.found.seats.is_banned(&cookie);
                     stream
@@ -1249,6 +1264,11 @@ fn chat_socket(
             let _presence = found.chat.present(cookie.as_deref());
             let _counted = metrics::SocketGuard::new("chat");
             let mut changes = found.chat.subscribe();
+            // A member who signs in meanwhile becomes the account's (`claim`);
+            // the page then reconnects as it.
+            let member = cookie
+                .as_deref()
+                .and_then(|cookie| found.seats.index_of(cookie));
             stream
                 .send(rocket_ws::Message::text(chat::you_json(
                     &found,
@@ -1264,6 +1284,14 @@ fn chat_socket(
             let mut tick = rocket::tokio::time::interval(Duration::from_secs(2));
             tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
             loop {
+                if member.is_some()
+                    && cookie
+                        .as_deref()
+                        .and_then(|cookie| found.seats.index_of(cookie))
+                        != member
+                {
+                    return Ok(());
+                }
                 // Read before taking, so an entry posted before the close is
                 // among those taken.
                 let closed = found.chat.is_closed();

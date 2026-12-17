@@ -454,6 +454,9 @@ struct Page {
     /// whether signing in would start it.
     queue: Option<(u64, Option<f64>, bool)>,
     retry_ms: i32,
+    /// `moved` came: the member signed in, and the closing socket is
+    /// reopened at once, as the account, with no connection warning.
+    moving: bool,
     /// `launched` or `closed` came: the socket is not reopened.
     done: bool,
     /// Each spectator's Kick and Ban by member index, made once: `listen`
@@ -542,6 +545,7 @@ pub async fn run() -> Result<(), String> {
         ai_slot: None,
         queue: None,
         retry_ms: RETRY_MS,
+        moving: false,
         done: false,
         spectator_buttons: HashMap::new(),
         map_browser: map_browser::MapBrowser::new(&document)?,
@@ -1009,10 +1013,14 @@ fn connect(page: &Shared) {
             if page.done {
                 return;
             }
-            show(&page.dom.connection, true);
-            let delay = page.retry_ms;
-            page.retry_ms = (delay * 2).min(RETRY_MAX_MS);
-            delay
+            if std::mem::take(&mut page.moving) {
+                0
+            } else {
+                show(&page.dom.connection, true);
+                let delay = page.retry_ms;
+                page.retry_ms = (delay * 2).min(RETRY_MAX_MS);
+                delay
+            }
         };
         let again = Rc::clone(&shared);
         let retry = Closure::once_into_js(move || connect(&again));
@@ -1100,6 +1108,9 @@ fn on_message_value(page: &Shared, message: JsValue) {
             render_queue(&page.borrow());
             render(page);
             render_chat(page);
+        }
+        "moved" => {
+            page.borrow_mut().moving = true;
         }
         "launched" => {
             page.borrow_mut().done = true;

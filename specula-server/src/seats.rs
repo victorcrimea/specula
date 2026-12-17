@@ -147,10 +147,11 @@ impl Seats {
 
     /// Moves `old`'s membership (seat, host powers, ready, bans) to `new`,
     /// under `nickname`: a member who signed in during the setup, whose
-    /// identity is now the account's. Their page reconnects as `new`, so
-    /// the entry is away until then. An entry `new` already had (the
-    /// account open in another tab) gets `old`, which nothing uses any
-    /// more; one with a seat is refused, as two seats cannot merge.
+    /// identity is now the account's. Their open sockets stay counted (they
+    /// close by index) until the page reconnects as `new`. An entry `new`
+    /// already had (the account open in another tab) gets `old`, which
+    /// nothing uses any more; one with a seat is refused, as two seats
+    /// cannot merge.
     pub fn rekey(&self, old: &str, new: &str, nickname: Nickname) -> Result<(), &'static str> {
         let table = &mut *self.inner.lock().unwrap();
         let index = table.index_of(old).ok_or("not joined")?;
@@ -174,8 +175,6 @@ impl Seats {
         let member = &mut table.members[index];
         member.cookie = new.to_string();
         member.nickname = names.pop().expect("just pushed");
-        member.sockets = 0;
-        member.away_since = Some(Instant::now());
         Ok(())
     }
 
@@ -400,23 +399,22 @@ impl Seats {
         any
     }
 
-    /// A setup socket of `cookie` opened; answers whether they are a member
-    /// (a visitor who has not joined has nothing to count).
-    pub fn connect(&self, cookie: &str) -> bool {
+    /// A setup socket of `cookie` opened; answers their member index, None
+    /// for a visitor who has not joined and has nothing to count. The
+    /// socket closes by the index, so its count follows the member when a
+    /// sign-in moves them to another cookie (`rekey`).
+    pub fn connect(&self, cookie: &str) -> Option<usize> {
         let table = &mut *self.inner.lock().unwrap();
-        let Some(index) = table.index_of(cookie) else {
-            return false;
-        };
+        let index = table.index_of(cookie)?;
         let member = &mut table.members[index];
         member.sockets += 1;
         member.away_since = None;
-        true
+        Some(index)
     }
 
-    pub fn disconnect(&self, cookie: &str) {
+    pub fn disconnect(&self, index: usize) {
         let table = &mut *self.inner.lock().unwrap();
-        if let Some(index) = table.index_of(cookie) {
-            let member = &mut table.members[index];
+        if let Some(member) = table.members.get_mut(index) {
             member.sockets = member.sockets.saturating_sub(1);
             if member.sockets == 0 {
                 member.away_since = Some(Instant::now());
