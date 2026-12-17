@@ -97,6 +97,9 @@ const SOCKET_PATH_LIMIT: usize = 108;
 const ACCEPT_POLL: Duration = Duration::from_millis(100);
 const FEED_SOCKET_ERROR: &str = "cannot open the feed socket";
 const STOPPING_ERROR: &str = "the server is stopping";
+const PAUSED_ERROR: &str = "new games are paused";
+const ANONYMOUS_ERROR: &str = "sign in to host a game";
+pub const ANONYMOUS_SEAT_ERROR: &str = "sign in to take a seat";
 /// How many of the newest stored matches a wait estimate averages.
 const ESTIMATE_SAMPLES: usize = 20;
 /// How often the queued setups get a fresh estimate; their pages count
@@ -229,6 +232,8 @@ pub struct Match {
     /// Its host was signed in when the setup opened, or signed in during
     /// it, so it fills a slot kept for signed-in hosts first.
     registered: AtomicBool,
+    /// Opened by the server admin: it launches while new games are paused.
+    admin: bool,
     /// `<SOCKET>.<uuid>`; its pid file is `<socket>.observer`.
     pub socket: String,
     pub hub: Arc<Hub>,
@@ -354,14 +359,28 @@ pub struct Source {
     /// match before its first turn.
     match_id: Option<u64>,
     history: Option<Arc<Mutex<History>>>,
+    /// `Observer`, or `Live` for the server admin.
+    view: View,
 }
 
 impl Source {
+    /// The same source without the delay, for the server admin (D55).
+    pub fn live(self) -> Source {
+        Source {
+            view: View::Live,
+            ..self
+        }
+    }
+
+    pub fn view(&self) -> View {
+        self.view
+    }
+
     pub fn info(&self) -> Option<(u64, usize, bool)> {
         match (self.match_id, &self.hub) {
-            (None, hub) => hub.as_ref()?.shown_info(),
+            (None, hub) => hub.as_ref()?.shown_info(self.view),
             (Some(id), Some(hub)) => hub
-                .match_info(id)
+                .match_info(id, self.view)
                 .map(|(segments, live)| (id, segments, live)),
             (Some(id), None) => {
                 let count = self.history.as_ref()?.lock().unwrap().segment_count(id)?;
@@ -380,8 +399,8 @@ impl Source {
             return None;
         }
         match &self.hub {
-            Some(hub) if detail => hub.detail_segment(mid, index, View::Observer),
-            Some(hub) => hub.segment(mid, index, View::Observer),
+            Some(hub) if detail => hub.detail_segment(mid, index, self.view),
+            Some(hub) => hub.segment(mid, index, self.view),
             None => stored_segment(self.history.as_deref()?, mid, detail, index),
         }
     }
@@ -391,7 +410,7 @@ impl Source {
             return None;
         }
         match &self.hub {
-            Some(hub) => hub.summary(mid, turn),
+            Some(hub) => hub.summary(mid, turn, self.view),
             None => stored_summary(self.history.as_deref()?, mid, turn),
         }
     }
@@ -418,7 +437,7 @@ impl Source {
 
     pub fn data(&self, hash: u64) -> Option<Arc<[u8]>> {
         match &self.hub {
-            Some(hub) => hub.data(hash, View::Observer),
+            Some(hub) => hub.data(hash, self.view),
             None => stored_data(self.history.as_deref()?, hash),
         }
     }
@@ -452,7 +471,7 @@ impl Source {
     fn timeline_match(&self) -> Option<u64> {
         let id = match self.match_id {
             Some(id) => id,
-            None => self.hub.as_ref()?.shown_info()?.0,
+            None => self.hub.as_ref()?.shown_info(View::Observer)?.0,
         };
         (id != 0).then_some(id)
     }
@@ -484,6 +503,15 @@ impl Source {
     }
 }
 
+/// Who opens a setup.
+#[derive(Clone, Copy)]
+pub struct Host {
+    /// Signed in with an account.
+    pub registered: bool,
+    /// The server admin, whose games neither admin switch holds back.
+    pub admin: bool,
+}
+
 pub struct Registry {
     config: Arc<Config>,
     /// The SOCKET argument; match sockets are `<base>.<uuid>`.
@@ -501,6 +529,12 @@ pub struct Registry {
     dispatching: Mutex<()>,
     inner: Mutex<Inner>,
     observer_slots: Arc<ObserverSlots>,
+    /// The admin's "no new games" (D55): reversible, unlike `stopping`;
+    /// running matches play on and queued setups wait.
+    new_games_off: AtomicBool,
+    /// The admin's "no anonymous play": only signed-in visitors host or
+    /// take a seat.
+    anonymous_off: AtomicBool,
 }
 
 /// How many observer sockets are open server-wide against `--max-observers`
@@ -655,6 +689,8 @@ impl Registry {
             catalog_json,
             usage,
             dispatching: Mutex::new(()),
+            new_games_off: AtomicBool::new(false),
+            anonymous_off: AtomicBool::new(false),
             inner: Mutex::new(Inner {
                 demo_slot,
                 matches: HashMap::new(),
@@ -680,6 +716,15 @@ impl Registry {
             return None;
         }
         self.resolve(id)
+    }
+
+    /// `observable`, or for the server admin (D55) any match, hidden or
+    /// not, without the delay.
+    pub fn watchable(&self, id: MatchId, admin: bool) -> Option<Source> {
+        if admin {
+            return self.resolve(id).map(Source::live);
+        }
+        self.observable(id)
     }
 
     /// Whether `/g/<id>` is a hosted match its host hid, for the sockets
@@ -715,6 +760,7 @@ impl Registry {
             hub,
             match_id,
             history: self.history.clone(),
+            view: View::Observer,
         };
         if let Some((broadcast, hub)) = &self.broadcast
             && *broadcast == id
@@ -892,6 +938,7 @@ impl Registry {
                     "started": info.started_ms,
                     "replay": info.replay,
                     "demo": meta.is_some_and(|meta| meta.demo),
+                    "admin_ended": meta.is_some_and(|meta| meta.admin_ended),
                 })
             })
             .collect();
@@ -956,10 +1003,10 @@ impl Registry {
         nickname: Nickname,
         from: Option<(Settings, Option<u8>, Followers)>,
         batch: Option<&Value>,
-        registered: bool,
+        host: Host,
         held_from: Option<MatchId>,
     ) -> Result<MatchId, &'static str> {
-        let opened = self.open_in(owner, nickname, from, batch, registered, false, held_from);
+        let opened = self.open_in(owner, nickname, from, batch, host, false, held_from);
         // A replaced setup may have left the queue or a hold.
         self.dispatch();
         opened
@@ -974,7 +1021,7 @@ impl Registry {
         nickname: Nickname,
         from: Option<(Settings, Option<u8>, Followers)>,
         batch: Option<&Value>,
-        registered: bool,
+        host: Host,
         demo: bool,
         held_from: Option<MatchId>,
     ) -> Result<MatchId, &'static str> {
@@ -983,7 +1030,7 @@ impl Registry {
             Some(_) => "rematch",
             None => "human",
         };
-        let opened = self.open_unmetered(owner, nickname, from, batch, registered, demo, held_from);
+        let opened = self.open_unmetered(owner, nickname, from, batch, host, demo, held_from);
         match opened {
             Ok(_) => crate::metrics::setup_opened(kind),
             Err(reason) => crate::metrics::setup_refused(reason),
@@ -998,7 +1045,7 @@ impl Registry {
         nickname: Nickname,
         from: Option<(Settings, Option<u8>, Followers)>,
         batch: Option<&Value>,
-        registered: bool,
+        host: Host,
         demo: bool,
         held_from: Option<MatchId>,
     ) -> Result<MatchId, &'static str> {
@@ -1012,6 +1059,12 @@ impl Registry {
                 socket.len()
             );
             return Err(FEED_SOCKET_ERROR);
+        }
+        if !demo && !host.admin && self.new_games_off() {
+            return Err(PAUSED_ERROR);
+        }
+        if !demo && !host.admin && !host.registered && self.anonymous_off() {
+            return Err(ANONYMOUS_ERROR);
         }
         let mut inner = self.inner.lock().unwrap();
         if inner.stopping {
@@ -1107,7 +1160,8 @@ impl Registry {
             Arc::new(Match {
                 slot: Mutex::new(None),
                 demo,
-                registered: AtomicBool::new(registered && !demo),
+                registered: AtomicBool::new(host.registered && !demo),
+                admin: host.admin,
                 socket,
                 hub,
                 play,
@@ -1165,6 +1219,9 @@ impl Registry {
             .filter(|found| found.state() == MatchState::Setup)
             .ok_or("no such setup")?;
         if found.demo {
+            if self.new_games_off() {
+                return Err(PAUSED_ERROR);
+            }
             let slot = self.inner.lock().unwrap().demo_slot.ok_or("no demo slot")?;
             return self.launch_in(id, &found, slot).map(|()| Start::Launched);
         }
@@ -1184,7 +1241,13 @@ impl Registry {
             if inner.stopping {
                 return Err(STOPPING_ERROR);
             }
-            inner.holds.get(&id).map(|(slot, _)| *slot)
+            // While new games are paused a held rematch queues like any
+            // other; the dispatch gives it its own slot once they resume.
+            inner
+                .holds
+                .get(&id)
+                .map(|(slot, _)| *slot)
+                .filter(|_| found.admin || !self.new_games_off())
         };
         found.room.check_launch(&found.seats, cookie)?;
         if let Some(slot) = held {
@@ -1229,19 +1292,41 @@ impl Registry {
                 if inner.stopping {
                     break;
                 }
-                let pools = self.pools_in(&inner);
-                let Some(slot) = inner.free_slot() else {
-                    break;
-                };
-                let anyone = pools.free > pools.kept;
-                let Some(at) = inner.queue.iter().position(|queued| {
-                    anyone
+                // While new games are paused only the admin's own launch.
+                let paused = self.new_games_off();
+                let may_launch = |queued: &Queued| {
+                    !paused
                         || inner
                             .matches
                             .get(&queued.id)
-                            .is_some_and(|found| found.registered())
-                }) else {
-                    break;
+                            .is_some_and(|found| found.admin)
+                };
+                // A rematch that queued while new games were paused still
+                // has its own slot kept.
+                let held = inner.queue.iter().enumerate().find_map(|(at, queued)| {
+                    let slot = inner.holds.get(&queued.id)?.0;
+                    may_launch(queued).then_some((at, slot))
+                });
+                let (at, slot) = match held {
+                    Some(held) => held,
+                    None => {
+                        let pools = self.pools_in(&inner);
+                        let Some(slot) = inner.free_slot() else {
+                            break;
+                        };
+                        let anyone = pools.free > pools.kept;
+                        let Some(at) = inner.queue.iter().position(|queued| {
+                            may_launch(queued)
+                                && (anyone
+                                    || inner
+                                        .matches
+                                        .get(&queued.id)
+                                        .is_some_and(|found| found.registered()))
+                        }) else {
+                            break;
+                        };
+                        (at, slot)
+                    }
                 };
                 let queued = inner.queue.remove(at).unwrap_or_else(|| unreachable!());
                 changed = true;
@@ -1448,7 +1533,7 @@ impl Registry {
         self: &Arc<Self>,
         owner: &str,
         id: MatchId,
-        registered: bool,
+        host: Host,
     ) -> Result<MatchId, &'static str> {
         let (settings, seat, nickname, followers) = {
             let inner = self.inner.lock().unwrap();
@@ -1491,7 +1576,7 @@ impl Registry {
             nickname,
             Some((settings, seat, followers)),
             None,
-            registered,
+            host,
             held_from,
         )?;
         let inner = &mut *self.inner.lock().unwrap();
@@ -1594,6 +1679,16 @@ impl Registry {
         }
         let catalog = self.catalog.as_ref().ok_or("not hosting")?;
         let found = self.hosted(id).ok_or("no such setup")?;
+        if self.anonymous_off() {
+            let seated = match &request {
+                Request::Take(_) => Some(cookie.to_string()),
+                Request::Move { member, .. } => found.seats.cookie_at(*member),
+                _ => None,
+            };
+            if seated.is_some_and(|seated| !found.seats.may_sit(&seated)) {
+                return Err(ANONYMOUS_SEAT_ERROR);
+            }
+        }
         found.room.handle(catalog, &found.seats, cookie, request)
     }
 
@@ -2060,8 +2155,23 @@ impl Registry {
             return;
         };
         while !self.stopping() {
+            if self.new_games_off() {
+                std::thread::sleep(WATCH_POLL);
+                continue;
+            }
             let started = self
-                .open_in(DEMO_OWNER, nickname.clone(), None, None, false, true, None)
+                .open_in(
+                    DEMO_OWNER,
+                    nickname.clone(),
+                    None,
+                    None,
+                    Host {
+                        registered: false,
+                        admin: false,
+                    },
+                    true,
+                    None,
+                )
                 .and_then(|id| self.launch_setup(id, DEMO_OWNER, None).map(|_| id));
             match started {
                 Ok(id) => {
@@ -2093,6 +2203,182 @@ impl Registry {
 
     pub fn stopping(&self) -> bool {
         self.inner.lock().unwrap().stopping
+    }
+
+    pub fn new_games_off(&self) -> bool {
+        self.new_games_off.load(Ordering::SeqCst)
+    }
+
+    pub fn anonymous_off(&self) -> bool {
+        self.anonymous_off.load(Ordering::SeqCst)
+    }
+
+    /// The admin's switch; turned back on, the queue launches what it can.
+    pub fn set_new_games_off(self: &Arc<Self>, off: bool) {
+        self.new_games_off.store(off, Ordering::SeqCst);
+        if !off {
+            self.dispatch();
+        }
+    }
+
+    pub fn set_anonymous_off(&self, off: bool) {
+        self.anonymous_off.store(off, Ordering::SeqCst);
+    }
+
+    /// Whether the server admin ended match `id`, running or stored.
+    pub fn admin_ended(&self, id: MatchId) -> bool {
+        if let Some(found) = self.hosted(id) {
+            return found.play.admin_ended();
+        }
+        let Some(history) = &self.history else {
+            return false;
+        };
+        let history = history.lock().unwrap();
+        history
+            .match_of(id)
+            .is_some_and(|match_id| history.admin_ended(match_id))
+    }
+
+    /// The admin ends a match (D55): a setup closes, a running game's
+    /// engine is stopped.
+    pub fn admin_end(self: &Arc<Self>, id: MatchId) -> Result<(), &'static str> {
+        let found = self.hosted(id).ok_or("no such match")?;
+        match found.state() {
+            MatchState::Setup => {
+                Self::close_in(&mut self.inner.lock().unwrap(), id, CloseReason::Admin);
+                self.dispatch();
+                Ok(())
+            }
+            MatchState::Running => found.play.admin_end(),
+            MatchState::Ended => Err("the match has ended"),
+        }
+    }
+
+    /// The admin kicks member `member` of match `id`, with a ban when asked
+    /// (D55). The host cannot leave a match with nobody to hold the host's
+    /// powers, so kicking them ends it.
+    pub fn admin_kick(
+        self: &Arc<Self>,
+        id: MatchId,
+        member: usize,
+        ban: bool,
+    ) -> Result<(), &'static str> {
+        let found = self.hosted(id).ok_or("no such match")?;
+        let cookie = found.seats.cookie_at(member).ok_or("no such member")?;
+        if found.seats.is_host(&cookie) {
+            if ban {
+                found.seats.ban(&cookie);
+            }
+            return self.admin_end(id);
+        }
+        match found.state() {
+            MatchState::Setup => {
+                let catalog = self.catalog.as_ref().ok_or("not hosting")?;
+                found.room.admin_kick(catalog, &found.seats, &cookie, ban)
+            }
+            MatchState::Running => match found.seats.player_of(&cookie) {
+                Some(player) if found.play.game_running() => found.play.admin_kick(player, ban),
+                _ if ban => {
+                    found.play.admin_ban_observer(&cookie);
+                    Ok(())
+                }
+                _ => Err("only a player can be kicked"),
+            },
+            MatchState::Ended => Err("the match has ended"),
+        }
+    }
+
+    /// Bans every member of a setup or running match whom `banned` names
+    /// by player id or address, as `admin_kick` does; answers how many.
+    pub fn admin_sweep(
+        self: &Arc<Self>,
+        banned: impl Fn(&str, Option<std::net::IpAddr>) -> bool,
+    ) -> usize {
+        let hosted: Vec<(MatchId, Arc<Match>)> = {
+            let inner = self.inner.lock().unwrap();
+            inner
+                .matches
+                .iter()
+                .map(|(id, found)| (*id, Arc::clone(found)))
+                .collect()
+        };
+        let mut swept = 0;
+        for (id, found) in hosted {
+            if found.state() == MatchState::Ended {
+                continue;
+            }
+            for (index, member) in found.seats.admin_members().into_iter().enumerate() {
+                // The admin's own seat stays, whatever a ban names.
+                if member.banned || member.admin || !banned(&member.cookie, member.ip) {
+                    continue;
+                }
+                match self.admin_kick(id, index, true) {
+                    Ok(()) => swept += 1,
+                    Err(reason) => {
+                        println!("match {id}: ban of member {index} not applied: {reason}")
+                    }
+                }
+            }
+        }
+        swept
+    }
+
+    /// Every setup and running match with its members, for the admin page
+    /// (D55); `banned` marks the members a server-wide ban names.
+    pub fn admin_json(
+        &self,
+        banned: impl Fn(&str, Option<std::net::IpAddr>) -> bool,
+    ) -> Vec<Value> {
+        let hosted: Vec<(MatchId, Arc<Match>, Option<usize>)> = {
+            let inner = self.inner.lock().unwrap();
+            inner
+                .order
+                .iter()
+                .rev()
+                .filter_map(|id| Some((*id, Arc::clone(inner.matches.get(id)?), inner.queued(*id))))
+                .collect()
+        };
+        let mut matches = Vec::new();
+        for (id, found, queued) in hosted {
+            let state = match found.state() {
+                MatchState::Setup if queued.is_some() => "queued",
+                MatchState::Setup => "setup",
+                MatchState::Running => "running",
+                MatchState::Ended => continue,
+            };
+            let map = match found.state() {
+                MatchState::Setup => found.room.lobby_info().and_then(|(map, _, _)| map.name),
+                _ => found.play.lobby_info().and_then(|map| map.name),
+            };
+            let members: Vec<Value> = found
+                .seats
+                .admin_members()
+                .into_iter()
+                .map(|member| {
+                    json!({
+                        "name": member.nickname.as_str(),
+                        "player": member.player,
+                        "host": member.host,
+                        "present": member.present,
+                        "banned": member.banned,
+                        "server_banned": banned(&member.cookie, member.ip),
+                        "account": member.account,
+                        "id": member.cookie,
+                        "ip": member.ip.map(|ip| ip.to_string()),
+                    })
+                })
+                .collect();
+            matches.push(json!({
+                "id": id.to_string(),
+                "state": state,
+                "demo": found.demo,
+                "map": map,
+                "elapsed": found.game_time().as_secs(),
+                "observers": found.hub.observer_count(),
+                "members": members,
+            }));
+        }
+        matches
     }
 
     /// Refuses new games and closes the open setups (D22); answers how many

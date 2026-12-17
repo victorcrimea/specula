@@ -645,6 +645,9 @@ struct App {
     live_delay: Option<HtmlElement>,
     /// What `live_delay` shows; empty while hidden.
     live_delay_text: String,
+    /// The server admin watches: the stream is live, and its delay is the
+    /// one everyone else sees it with.
+    admin_live: bool,
     play_button: HtmlButtonElement,
     speed_select: HtmlSelectElement,
     /// The match speed the speed list was built for; 0 before any.
@@ -918,6 +921,11 @@ struct MatchOver {
     polling: Rc<Cell<bool>>,
     /// Why New match was refused, shown in place of "Match over".
     error: Rc<RefCell<Option<String>>>,
+    /// The server admin ended the match (D55), as `play/status` says once
+    /// it has ended.
+    admin_ended: Rc<Cell<bool>>,
+    /// `play/status` was asked why this match ended.
+    reason_asked: bool,
     /// On `/play`, where the next match is one the player starts: New
     /// match, and Rematch if the server keeps the last setup. The bar's
     /// button is then New match too.
@@ -963,6 +971,18 @@ impl MatchOver {
         let ended = flags & STATUS_ENDED != 0;
         if ended && !self.ended {
             self.closed = false;
+        }
+        if !ended {
+            self.reason_asked = false;
+            self.admin_ended.set(false);
+        } else if !self.reason_asked && !match_base().is_empty() {
+            self.reason_asked = true;
+            let admin_ended = Rc::clone(&self.admin_ended);
+            wasm_bindgen_futures::spawn_local(async move {
+                if let Ok(status) = game_menu::status().await {
+                    admin_ended.set(status.admin_ended);
+                }
+            });
         }
         self.ended = ended;
         self.next_ready = flags & STATUS_NEXT_READY != 0;
@@ -1060,6 +1080,8 @@ impl MatchOver {
         let left = self.switch_at - now;
         let text = if let Some(error) = self.error.borrow().clone() {
             error
+        } else if self.admin_ended.get() {
+            lang::translate("Match over: the server administrator ended it.")
         } else if self.owner.is_some() {
             lang::translate("Match over")
         } else if left > 0.0 {
@@ -2797,10 +2819,12 @@ impl App {
         } else {
             let seconds = f64::from(self.scene.delay_ms) / 1000.0;
             let delay = format!("{seconds:.*}", if seconds < 5.0 { 1 } else { 0 });
-            lang::format(
-                &lang::translate("Delay to live stream: %(delay)ss"),
-                &[("delay", &delay)],
-            )
+            let template = if self.admin_live {
+                "LIVE. Others see it %(delay)ss later"
+            } else {
+                "Delay to live stream: %(delay)ss"
+            };
+            lang::format(&lang::translate(template), &[("delay", &delay)])
         };
         if text != self.live_delay_text {
             live_delay.set_hidden(text.is_empty());
@@ -3143,6 +3167,7 @@ async fn run(
     if let Some(button) = &ai_end {
         button.set_hidden(false);
     }
+    let admin_live = status.as_ref().is_some_and(|status| status.admin_live);
     if watch {
         status = None;
     }
@@ -3151,6 +3176,9 @@ async fn run(
     // seat's stream (D47), and watches as the observers do, with their
     // delay, once no ally is left.
     let seated = owner && !status.as_ref().is_some_and(|status| status.watch);
+    // On their own seat the admin plays like anyone; only the observers'
+    // view is theirs undelayed.
+    let admin_live = admin_live && !owner;
     let commanding = seated && !status.as_ref().is_some_and(|status| status.defeated);
     SEATED.store(seated, Ordering::Relaxed);
     // Always there, even empty, so the tooltips follow the view from the
@@ -3291,6 +3319,7 @@ async fn run(
         clock_turn: None,
         live_delay,
         live_delay_text: String::new(),
+        admin_live,
         play_button: element(&document, "play")?,
         speed_select: element(&document, "speed")?,
         speeds_for: 0.0,
@@ -3325,6 +3354,8 @@ async fn run(
             poll_at: 0.0,
             polling: Rc::new(Cell::new(false)),
             error: Rc::new(RefCell::new(None)),
+            admin_ended: Rc::new(Cell::new(false)),
+            reason_asked: false,
             owner: if owner {
                 owner_buttons(&document, status.as_ref())
             } else {

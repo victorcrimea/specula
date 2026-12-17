@@ -1,0 +1,224 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<script src="/i18n.js"></script>
+<title data-i18n>Server admin</title>
+<style>
+html, body { margin: 0; min-height: 100%; background: #0f1214; color: #e6e9eb;
+  font: 14px system-ui, sans-serif; }
+main { max-width: 960px; margin: 0 auto; padding: 24px 16px; }
+h1 { font-size: 20px; font-weight: 600; margin: 0 0 16px; }
+h2 { font-size: 16px; font-weight: 600; margin: 24px 0 8px; }
+p { margin: 0 0 12px; }
+label { display: inline-flex; align-items: center; gap: 6px; }
+button, input[type=text], select { font: inherit; color: #e6e9eb; background: rgba(15, 18, 20, 0.85);
+  border: 1px solid #3a4248; border-radius: 4px; padding: 4px 8px; }
+button { cursor: pointer; }
+button.danger { border-color: #8a4a4a; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 12px; }
+.match { border: 1px solid #3a4248; border-radius: 4px; padding: 8px 12px; margin: 0 0 12px; }
+table { border-collapse: collapse; width: 100%; }
+td { padding: 4px 8px 4px 0; vertical-align: middle; }
+td.actions { display: flex; flex-wrap: wrap; gap: 4px; }
+.muted { color: #9aa3a9; }
+.warn { color: #e8a0a0; }
+#error { color: #e8a0a0; }
+[hidden] { display: none !important; }
+a { color: #8fc1e3; }
+</style>
+</head>
+<body>
+<main>
+<h1 data-i18n>Server admin</h1>
+<p class="row">
+<label><input id="anonymous_off" type="checkbox"> <span data-i18n>No anonymous play</span></label>
+<label><input id="new_games_off" type="checkbox"> <span data-i18n>No new games</span></label>
+</p>
+<p id="stopping" class="warn" hidden data-i18n>The server is shutting down.</p>
+<p id="error" hidden></p>
+<h2 data-i18n>Matches</h2>
+<div id="matches"></div>
+<h2 data-i18n>Bans</h2>
+<form id="ban" class="row">
+<select name="kind">
+<option value="player" data-i18n>Player id</option>
+<option value="ip" data-i18n>IP address or range</option>
+</select>
+<input name="value" type="text" required spellcheck="false" autocomplete="off">
+<label><span data-i18n>Note</span> <input name="note" type="text" autocomplete="off"></label>
+<button type="submit" class="danger" data-i18n>Ban</button>
+</form>
+<table id="bans"></table>
+</main>
+<script>
+const T = (text) => window.speculaT(text);
+const F = (text, args) => T(text).replace(/%\((\w+)\)s/g, (_, name) => args[name] ?? "");
+const error = document.getElementById("error");
+let state = null;
+
+const fail = (reason) => {
+  error.textContent = F("Failed: %(error)s", { error: T(reason) });
+  error.hidden = false;
+};
+
+const post = async (url, body) => {
+  const response = await fetch(url, { method: "POST", body }).catch(() => null);
+  if (!response?.ok) {
+    fail(response ? await response.text() : "");
+    return false;
+  }
+  error.hidden = true;
+  await load();
+  return true;
+};
+
+const button = (label, action, danger) => {
+  const element = document.createElement("button");
+  element.type = "button";
+  element.textContent = T(label);
+  if (danger) element.className = "danger";
+  element.addEventListener("click", action);
+  return element;
+};
+
+const cell = (...children) => {
+  const td = document.createElement("td");
+  td.append(...children);
+  return td;
+};
+
+const ban = (kind, value, name) => {
+  if (!confirm(F("Ban %(name)s from the server?", { name }))) return;
+  post("/admin/ban", new URLSearchParams({ kind, value, note: name }));
+};
+
+const STATES = { setup: "In setup", queued: "Waiting for a slot", running: "Running" };
+
+const drawMatch = (match) => {
+  const box = document.createElement("div");
+  box.className = "match";
+  const head = document.createElement("div");
+  head.className = "row";
+  const title = document.createElement("strong");
+  title.textContent = T(STATES[match.state] ?? match.state);
+  head.append(title);
+  if (match.demo) head.append(T("Demo"));
+  const map = document.createElement("span");
+  map.textContent = match.map ?? "";
+  const id = document.createElement("span");
+  id.className = "muted";
+  id.textContent = match.id;
+  head.append(map, id);
+  if (match.state === "running") {
+    const watch = document.createElement("a");
+    watch.href = "/g/" + match.id;
+    watch.target = "_blank";
+    watch.textContent = T("Watch live");
+    head.append(watch);
+  }
+  head.append(button("End match", () => {
+    if (confirm(T("End this match for everyone?"))) post(`/admin/g/${match.id}/end`);
+  }, true));
+  box.append(head);
+  const table = document.createElement("table");
+  match.members.forEach((member, index) => {
+    const tr = document.createElement("tr");
+    const role = member.host ? T("Host")
+      : member.player != null ? F("Player %(number)s", { number: member.player })
+      : T("Observer");
+    const flags = [member.account ? T("Signed in") : T("Anonymous")];
+    if (member.banned) flags.push(T("Banned"));
+    if (member.server_banned) flags.push(T("Banned from the server"));
+    const name = document.createElement("strong");
+    name.textContent = member.name;
+    const ip = document.createElement("span");
+    ip.className = "muted";
+    ip.textContent = member.ip ?? "";
+    const actions = cell();
+    actions.className = "actions";
+    const kick = (banned) => () => post(`/admin/g/${match.id}/kick/${index}?ban=${banned}`);
+    if (!member.host && (match.state !== "running" || member.player != null)) {
+      actions.append(button("Kick", kick(false)));
+    }
+    if (!member.banned) actions.append(button("Ban", kick(true), true));
+    if (!member.server_banned) {
+      actions.append(button("Ban from server", () => ban("player", member.id, member.name), true));
+      if (member.ip) actions.append(button("Ban IP", () => ban("ip", member.ip, member.name), true));
+    }
+    tr.append(cell(name), cell(role), cell(flags.join(", ")), cell(ip), actions);
+    table.append(tr);
+  });
+  box.append(table);
+  return box;
+};
+
+const draw = () => {
+  if (!state) return;
+  document.getElementById("anonymous_off").checked = state.anonymous_off;
+  document.getElementById("new_games_off").checked = state.new_games_off;
+  document.getElementById("stopping").hidden = !state.stopping;
+  const matches = document.getElementById("matches");
+  if (state.matches.length) {
+    matches.replaceChildren(...state.matches.map(drawMatch));
+  } else {
+    const none = document.createElement("p");
+    none.className = "muted";
+    none.textContent = T("No setups or games.");
+    matches.replaceChildren(none);
+  }
+  const bans = document.getElementById("bans");
+  bans.replaceChildren(...state.bans.map((entry) => {
+    const tr = document.createElement("tr");
+    const kind = { player: "Player id", discord: "Discord account", ip: "IP address or range" }[entry.kind];
+    const when = new Date(entry.created * 1000).toISOString().slice(0, 16).replace("T", " ");
+    const value = document.createElement("code");
+    value.textContent = entry.value;
+    const unban = button("Unban", () => post("/admin/unban", new URLSearchParams({ kind: entry.kind, value: entry.value })));
+    tr.append(cell(T(kind)), cell(value), cell(entry.note), cell(when), cell(unban));
+    return tr;
+  }));
+  if (!state.bans.length) {
+    const tr = document.createElement("tr");
+    const none = cell(T("No bans."));
+    none.className = "muted";
+    tr.append(none);
+    bans.append(tr);
+  }
+};
+
+const load = async () => {
+  const response = await fetch("/admin/state.json", { cache: "no-store" }).catch(() => null);
+  if (!response?.ok) return;
+  state = await response.json();
+  draw();
+};
+
+for (const name of ["anonymous_off", "new_games_off"]) {
+  const box = document.getElementById(name);
+  box.addEventListener("change", async () => {
+    if (!(await post(`/admin/switch/${name}?on=${box.checked}`))) box.checked = !box.checked;
+  });
+}
+
+document.getElementById("ban").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.target;
+  if (await post("/admin/ban", new URLSearchParams(new FormData(form)))) form.reset();
+});
+
+window.speculaOnLanguage(draw);
+load();
+setInterval(load, 3000);
+</script>
+<script type="module">
+const glue = "/pkg/specula_web.js?v=GLUE";
+const wasm = "/pkg/specula_web_bg.wasm?v=WASM";
+const { default: init, lobby_main } = await import(glue);
+await init({ module_or_path: wasm });
+lobby_main();
+</script>
+</body>
+</html>

@@ -240,6 +240,10 @@ pub struct Status {
     /// The setup that this match's rematch opened for the visitor (M35),
     /// empty for none.
     pub next: String,
+    /// The server admin ended the game (D55).
+    pub admin_ended: bool,
+    /// The visitor is the server admin, whose stream has no delay.
+    pub admin_live: bool,
 }
 
 pub async fn status() -> Result<Status, String> {
@@ -277,6 +281,8 @@ pub async fn status() -> Result<Status, String> {
             .ok()
             .and_then(|value| value.as_string())
             .unwrap_or_default(),
+        admin_ended: flag("admin_ended"),
+        admin_live: flag("admin_live"),
     })
 }
 

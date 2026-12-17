@@ -161,8 +161,14 @@ pub struct HostingSection {
     /// Observer connections summed over every match; 0 refuses them all
     /// (--max-observers).
     pub max_observers: u32,
-    /// The key of the admin pages (--admin-key). Empty turns them off.
+    /// The key of the admin page, /admin?key=KEY (--admin-key). Empty
+    /// turns it off.
     pub admin_key: String,
+    /// The request header that holds the visitor's IP address, which the
+    /// admin page shows and bans by. Only a proxy that sets it on every
+    /// request, like a Cloudflare Tunnel, makes it trustworthy. Empty takes
+    /// the connection's own address.
+    pub ip_header: String,
     /// How late viewers see the game, in seconds; 0 for live (--delay).
     /// Long enough that a player cannot scout the opponent through the
     /// broadcast.
@@ -186,6 +192,7 @@ impl Default for HostingSection {
             port_base: 20777,
             max_observers: 100,
             admin_key: String::new(),
+            ip_header: "CF-Connecting-IP".to_string(),
             delay_secs: 120,
             wall_limit_minutes: 240,
             game_limit_minutes: 240,

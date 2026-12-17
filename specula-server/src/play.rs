@@ -128,6 +128,8 @@ pub fn setup_json(status: &Status) -> String {
         &status.next.map(|id| id.to_string()).unwrap_or_default(),
     );
     json.raw("seat", &status.seat.unwrap_or(0).to_string());
+    json.boolean("admin_ended", status.admin_ended);
+    json.boolean("admin_live", status.admin_live);
     if let Some((wall_left, game_limit)) = status.limits {
         json.raw("wall_left_ms", &wall_left.as_millis().to_string());
         json.raw("game_limit_ms", &game_limit.as_millis().to_string());
@@ -136,17 +138,26 @@ pub fn setup_json(status: &Status) -> String {
 }
 
 /// What the new game form reads (`GET /new`): whether every slot is taken,
-/// whether the visitor hosts a game and which, the newest running one. The
+/// whether the visitor hosts a game and which, the newest running one, and
+/// the admin's switches that keep them from starting one (`paused`: no new
+/// games; `sign_in`: no anonymous hosts, and the visitor is anonymous). The
+/// `end_reason` of a game the server admin ended (D55).
+const ADMIN_ENDED: &str = "admin ended";
+
 /// ids are UUIDs, empty for none.
 pub fn form_json(
     own: Option<MatchId>,
     latest: Option<MatchId>,
     stopping: bool,
     queued: usize,
+    paused: bool,
+    sign_in: bool,
 ) -> String {
     let mut json = Json::new();
     json.boolean("mine", own.is_some());
     json.boolean("stopping", stopping);
+    json.boolean("paused", paused);
+    json.boolean("sign_in", sign_in);
     json.raw("queued", &queued.to_string());
     json.text("match", &own.map(|id| id.to_string()).unwrap_or_default());
     json.text(
@@ -179,6 +190,11 @@ pub struct Status {
     /// The setup the visitor follows the same game into (M35), while it is
     /// still open; the registry fills it in.
     pub next: Option<MatchId>,
+    /// The server admin ended the game (D55), which the match-over panel
+    /// says.
+    pub admin_ended: bool,
+    /// The visitor is the server admin, watching without the delay.
+    pub admin_live: bool,
 }
 
 pub struct Play {
@@ -601,6 +617,10 @@ impl Play {
     }
 
     /// Why the match's engine stopped, for the usage log.
+    pub fn admin_ended(&self) -> bool {
+        *self.end_reason.lock().unwrap() == Some(ADMIN_ENDED)
+    }
+
     pub fn end_reason(&self) -> &'static str {
         self.end_reason.lock().unwrap().unwrap_or("game over")
     }
@@ -865,6 +885,8 @@ impl Play {
             seat: seat.filter(|&seat| seat != 0),
             limits: None,
             next: None,
+            admin_ended: self.admin_ended(),
+            admin_live: false,
         }
     }
 
@@ -1328,6 +1350,21 @@ impl Play {
         if !self.game_running() || !self.seats.is_host(owner) {
             return Err("only the host can kick");
         }
+        self.kick_seat(player, ban, "the host")
+    }
+
+    /// The server admin's kick (D55): as the host's, from outside the
+    /// game. The host's own seat is not kicked but the game ended
+    /// (`admin_end`), since nobody would be left to hold the host's powers.
+    pub fn admin_kick(&self, player: u8, ban: bool) -> Result<(), &'static str> {
+        if !self.game_running() {
+            return Err("no game is running");
+        }
+        self.kick_seat(player, ban, "the admin")
+    }
+
+    /// `by` names who did it in the log.
+    fn kick_seat(&self, player: u8, ban: bool, by: &str) -> Result<(), &'static str> {
         let humans = self.humans.lock().unwrap().clone();
         if !humans.contains(&player) || self.seats.host_player() == Some(player) {
             return Err("the host cannot be kicked");
@@ -1361,7 +1398,7 @@ impl Play {
             self.network_event("banned", Some(player), name);
             self.tick_control();
             println!(
-                "game {}: the host banned kicked player {player}",
+                "game {}: {by} banned kicked player {player}",
                 self.generation.load(Ordering::SeqCst)
             );
             return Ok(());
@@ -1404,7 +1441,7 @@ impl Play {
         self.tick_control();
         self.network_event(if ban { "banned" } else { "kicked" }, Some(player), name);
         println!(
-            "game {}: the host {} player {player}",
+            "game {}: {by} {} player {player}",
             self.generation.load(Ordering::SeqCst),
             if ban { "banned" } else { "kicked" }
         );
@@ -1666,6 +1703,33 @@ impl Play {
 
     /// Stops a demo's engine as the server shuts down; nobody would end it
     /// otherwise, and the demo's time limit may be far off.
+    /// The server admin ends the game for everyone (D55), whatever
+    /// `may_end` says.
+    pub fn admin_end(&self) -> Result<(), &'static str> {
+        let mut inner = self.inner.lock().unwrap();
+        if !inner.game.as_ref().is_some_and(|game| game.running) {
+            return Err("no game is running");
+        }
+        self.hub.set_admin_ended();
+        self.stop_engine(&mut inner, ADMIN_ENDED);
+        Ok(())
+    }
+
+    /// The server admin bans an observer member from the chat (D55), as
+    /// `ban_observer` without the host check.
+    pub fn admin_ban_observer(&self, cookie: &str) {
+        if self.seats.is_banned(cookie) {
+            return;
+        }
+        let name = self
+            .seats
+            .nickname_of(cookie)
+            .map(|name| name.as_str().to_string())
+            .unwrap_or_default();
+        self.seats.ban(cookie);
+        self.network_event("banned", None, name);
+    }
+
     pub fn end_for_stop(&self) -> bool {
         let mut inner = self.inner.lock().unwrap();
         if !inner.game.as_ref().is_some_and(|game| game.running) {

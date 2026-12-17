@@ -1133,6 +1133,7 @@ fn on_message_value(page: &Shared, message: JsValue) {
             let reason = match text(&message, "reason").as_str() {
                 "empty" => "Everyone left it.",
                 "stopping" => "The server is shutting down.",
+                "admin" => "An administrator closed it.",
                 _ => "Its host opened another game.",
             };
             lang::set_text(&page.dom.closed_reason, reason);

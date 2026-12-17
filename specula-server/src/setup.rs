@@ -59,6 +59,8 @@ pub enum CloseReason {
     Empty,
     Stopping,
     Replaced,
+    /// The server admin closed it (D55).
+    Admin,
 }
 
 impl CloseReason {
@@ -67,6 +69,7 @@ impl CloseReason {
             CloseReason::Empty => "empty",
             CloseReason::Stopping => "stopping",
             CloseReason::Replaced => "replaced",
+            CloseReason::Admin => "admin",
         }
     }
 }
@@ -252,6 +255,33 @@ impl SetupRoom {
             prune(&mut inner, seats);
         }
         self.bump();
+    }
+
+    /// The server admin's kick (D55), as the host's but of anyone but the
+    /// host, whose setup the admin closes instead.
+    pub fn admin_kick(
+        &self,
+        catalog: &Catalog,
+        seats: &Seats,
+        target: &str,
+        ban: bool,
+    ) -> Result<(), &'static str> {
+        let mut inner = self.inner.lock().unwrap();
+        if inner.phase != Phase::Open {
+            return Err("the setup is closed");
+        }
+        seats.kick(target, ban)?;
+        let RoomInner {
+            settings, reserved, ..
+        } = &mut *inner;
+        reserved.retain(|hold| hold.cookie != target);
+        settings.on_seated(catalog, &seats.players());
+        seats.reset_ready();
+        seats.force_host_stay();
+        prune(&mut inner, seats);
+        drop(inner);
+        self.bump();
+        Ok(())
     }
 
     /// Applies what `cookie` asked, if it is theirs to ask (D31, U5);

@@ -139,6 +139,8 @@ pub struct Meta {
     pub ai_known: bool,
     /// A `--demo` match, hidden from the lobby's replays unless asked for.
     pub demo: bool,
+    /// The server admin ended it (D55), which its pages say.
+    pub admin_ended: bool,
 }
 
 /// Name, civ code and 0xRRGGBB colour of a player, gaia left out.
@@ -164,6 +166,7 @@ impl Meta {
             "decided": self.decided,
             "winners": self.winners,
             "demo": self.demo,
+            "admin_ended": self.admin_ended,
         })
         .to_string()
         .into_bytes()
@@ -202,6 +205,10 @@ impl Meta {
             demo: value
                 .get("demo")
                 .and_then(|demo| demo.as_bool())
+                .unwrap_or(false),
+            admin_ended: value
+                .get("admin_ended")
+                .and_then(|ended| ended.as_bool())
                 .unwrap_or(false),
             winners: value
                 .get("winners")
@@ -600,6 +607,14 @@ impl History {
             .map(|meta| meta.duration_secs)
             .take(limit)
             .collect()
+    }
+
+    /// Whether the server admin ended stored match `match_id`.
+    pub fn admin_ended(&self, match_id: u64) -> bool {
+        self.matches
+            .get(&match_id)
+            .and_then(|stored| stored.meta.as_ref())
+            .is_some_and(|meta| meta.admin_ended)
     }
 
     pub fn match_of(&self, uuid: MatchId) -> Option<u64> {

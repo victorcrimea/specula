@@ -8,6 +8,7 @@
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
+use std::net::IpAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
@@ -32,6 +33,7 @@ use rusqlite::OptionalExtension;
 use serde_json::Value;
 use serde_json::json;
 
+use crate::admin::Admin;
 use crate::nickname::Nickname;
 use crate::usage;
 use crate::usage::Referrer;
@@ -195,6 +197,30 @@ impl Accounts {
             id,
             player,
             nickname: Nickname::parse(&nickname)?,
+        })
+    }
+
+    /// The Discord ids behind the account whose player id is `player`;
+    /// empty for an anonymous visitor's cookie.
+    pub fn discord_subjects(&self, player: &str) -> Vec<String> {
+        let Some(enabled) = &self.enabled else {
+            return Vec::new();
+        };
+        let db = enabled.db.lock().unwrap();
+        let subjects = db
+            .prepare(
+                "SELECT i.subject FROM identities i
+                 JOIN accounts a ON a.id = i.account
+                 WHERE a.player = ?1 AND i.provider = ?2",
+            )
+            .and_then(|mut query| {
+                query
+                    .query_map((player, DISCORD), |row| row.get::<_, String>(0))?
+                    .collect::<Result<Vec<String>, _>>()
+            });
+        subjects.unwrap_or_else(|error| {
+            eprintln!("cannot read an account's identities: {error}");
+            Vec::new()
         })
     }
 
@@ -404,6 +430,10 @@ impl Enabled {
 pub struct Player {
     pub id: Option<String>,
     pub account: Option<Account>,
+    /// As `[hosting] ip_header` names it, for the admin's IP bans.
+    pub ip: Option<IpAddr>,
+    /// Carries the admin cookie: no ban or admin switch holds them back.
+    pub admin: bool,
 }
 
 #[rocket::async_trait]
@@ -421,7 +451,17 @@ impl<'r> FromRequest<'r> for Player {
             .as_ref()
             .map(|account| account.player.clone())
             .or_else(|| usage::visitor(cookies));
-        Outcome::Success(Player { id, account })
+        let ip = crate::admin::client_ip(request);
+        let admin = request
+            .rocket()
+            .state::<Arc<Admin>>()
+            .is_some_and(|admin| admin.authorized(cookies));
+        Outcome::Success(Player {
+            id,
+            account,
+            ip,
+            admin,
+        })
     }
 }
 
@@ -444,6 +484,7 @@ pub async fn discord_callback(
     code: Option<String>,
     state: Option<String>,
     accounts: &State<Arc<Accounts>>,
+    admin: &State<Arc<Admin>>,
     cookies: &CookieJar<'_>,
 ) -> Option<Redirect> {
     let failed = || {
@@ -479,6 +520,12 @@ pub async fn discord_callback(
         }
         _ => return Some(failed()),
     };
+    // Checked before the account, so deleting a banned account and signing
+    // up again does not get round it.
+    if !admin.authorized(cookies) && admin.discord_banned(&subject) {
+        crate::metrics::banned_refusal("signin");
+        return Some(Redirect::to("/?signin=banned"));
+    }
     match enabled.account_of(&subject) {
         Ok(Some(account)) => {
             if let Err(error) = enabled.sign_in(cookies, account) {

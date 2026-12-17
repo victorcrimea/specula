@@ -53,6 +53,7 @@ use rocket::response::content::RawHtml;
 use specula_assets::files::file_list_name;
 use specula_assets::files::hash_of_name;
 
+use crate::admin::AdminKey;
 use crate::registry::MatchId;
 use crate::registry::Registry;
 use crate::usage::Referrer;
@@ -128,6 +129,8 @@ impl<'r> FromParam<'r> for Page {
             "lobby.html",
             "setup.html",
             "signup.html",
+            // Served only to the admin, by `admin::page`.
+            "admin.html",
         ]
         .into_iter()
         .find(|page| *page == param)
@@ -507,8 +510,9 @@ pub fn terrain(
     tid: &str,
     accepts: AcceptsBrotli,
     registry: &State<Arc<Registry>>,
+    admin: Option<AdminKey>,
 ) -> Option<Encoded<Vec<u8>>> {
-    let source = registry.observable(id)?;
+    let source = registry.watchable(id, admin.is_some())?;
     let tid = u64::from_str_radix(tid, 16).ok()?;
     // Not content-addressed: it grows with the shown exploration.
     if let Some(partial) = source.explored_terrain(tid) {
@@ -539,9 +543,14 @@ pub fn terrain(
 
 /// A kind 18 or 19 JSON the detail stream names by its hash.
 #[rocket::get("/g/<id>/data/<hash>")]
-pub fn data(id: MatchId, hash: &str, registry: &State<Arc<Registry>>) -> Option<Encoded<Vec<u8>>> {
+pub fn data(
+    id: MatchId,
+    hash: &str,
+    registry: &State<Arc<Registry>>,
+    admin: Option<AdminKey>,
+) -> Option<Encoded<Vec<u8>>> {
     let file = registry
-        .observable(id)?
+        .watchable(id, admin.is_some())?
         .data(u64::from_str_radix(hash, 16).ok()?)?;
     Some(Encoded {
         brotli: false,

@@ -1,5 +1,6 @@
 mod accounts;
 mod actors;
+mod admin;
 mod catalog;
 mod chat;
 mod classify;
@@ -77,6 +78,8 @@ use specula_assets::command::Tokened;
 
 use crate::accounts::Accounts;
 use crate::accounts::Player;
+use crate::admin::Admin;
+use crate::admin::AdminKey;
 use crate::classify::Classifier;
 use crate::config::Config;
 use crate::config::FileConfig;
@@ -137,6 +140,7 @@ async fn main() {
         stats_key,
         compress_workers,
         accounts,
+        admin_db,
     } = args;
     println!("viewers see the game {} s late", delay.as_secs());
     println!("{}", config.summary());
@@ -263,6 +267,20 @@ async fn main() {
         catalog,
         Arc::clone(&usage),
     ));
+    let admin = match &config.admin_key {
+        None => Admin::off(),
+        Some(key) => match Admin::open(key.clone(), &admin_db, &registry) {
+            Ok(admin) => admin,
+            Err(error) => {
+                eprintln!(
+                    "cannot open the admin's bans in {}: {error}",
+                    admin_db.display()
+                );
+                std::process::exit(1);
+            }
+        },
+    };
+    println!("{}", admin.summary(&registry));
     if config.slots > 0 {
         let watcher = Arc::clone(&registry);
         std::thread::spawn(move || watcher.watch_matches());
@@ -302,6 +320,7 @@ async fn main() {
         .manage(usage)
         .manage(config)
         .manage(Arc::new(accounts))
+        .manage(Arc::new(admin))
         .manage(web::Pkg::default())
         .manage(web::AssetsSize::default())
         .manage(web::AtlasVersions::default())
@@ -361,7 +380,15 @@ async fn main() {
                 accounts::me,
                 accounts::signup,
                 accounts::signout,
-                accounts::delete
+                accounts::delete,
+                admin::login,
+                admin::page,
+                admin::state,
+                admin::switch,
+                admin::ban,
+                admin::unban,
+                admin::end,
+                admin::kick
             ],
         )
         .mount("/", FileServer::from(config::web_root()))
@@ -478,8 +505,15 @@ fn viewer(
     usage: &State<Arc<Usage>>,
     cookies: &CookieJar<'_>,
     player: Player,
+    admin: Option<AdminKey>,
 ) -> Option<Channel<'static>> {
     let hub = registry.resolve(id)?.hub?;
+    // The admin watches without the delay and is never shut out (D55).
+    if admin.is_some() {
+        return Some(relay(socket, "observer", (), move || {
+            hub.subscribe(View::Live)
+        }));
+    }
     if registry.hidden(id) {
         return Some(close_with(socket, OBSERVERS_HIDDEN, "hidden"));
     }
@@ -504,13 +538,18 @@ fn detail_viewer(
     id: MatchId,
     socket: WebSocket,
     registry: &State<Arc<Registry>>,
+    admin: Option<AdminKey>,
 ) -> Option<Channel<'static>> {
     let hub = registry.resolve(id)?.hub?;
-    if registry.hidden(id) {
+    let view = if admin.is_some() {
+        View::Live
+    } else if registry.hidden(id) {
         return Some(close_with(socket, OBSERVERS_HIDDEN, "hidden"));
-    }
+    } else {
+        View::Observer
+    };
     Some(relay(socket, "observer_detail", (), move || {
-        hub.subscribe_detail(View::Observer)
+        hub.subscribe_detail(view)
     }))
 }
 
@@ -610,15 +649,24 @@ fn play_status(id: MatchId, registry: &State<Arc<Registry>>, player: Player) -> 
                 seat: None,
                 limits: None,
                 next: None,
+                admin_ended: registry.admin_ended(id),
+                admin_live: false,
             }
         }
     };
     let next = visitor
         .as_deref()
         .and_then(|visitor| registry.rematch_of(id, visitor));
+    // What the admin's `/g/<id>` streams is live while a hub holds the
+    // match; a stored match plays as for anyone.
+    let admin_live = player.admin
+        && registry
+            .resolve(id)
+            .is_some_and(|source| source.hub.is_some());
     let status = play::Status {
         limits: registry.limits(id),
         next,
+        admin_live,
         ..status
     };
     Some(Json(
@@ -842,6 +890,8 @@ fn new_status(registry: &State<Arc<Registry>>, player: Player) -> Option<Json> {
             registry.latest_running(),
             registry.stopping(),
             registry.queue_length(),
+            registry.new_games_off(),
+            registry.anonymous_off() && player.account.is_none(),
         ),
         Header::new("Cache-Control", "no-store"),
     ))
@@ -855,12 +905,17 @@ fn play_new(
     registry: &State<Arc<Registry>>,
     usage: &State<Arc<Usage>>,
     accounts: &State<Arc<Accounts>>,
+    admin: &State<Arc<Admin>>,
     cookies: &CookieJar<'_>,
     player: Player,
 ) -> Result<String, rocket::response::status::BadRequest<&'static str>> {
     let refuse = rocket::response::status::BadRequest;
     if registry.broadcast().is_some() {
         return Err(refuse("not in play mode"));
+    }
+    if admin.banned(&player) {
+        metrics::banned_refusal("host");
+        return Err(refuse(SERVER_BAN_REASON));
     }
     // The page set the cookie when it loaded.
     let visitor = player.id.clone().ok_or(refuse("no visitor cookie"))?;
@@ -880,7 +935,10 @@ fn play_new(
             nickname,
             None,
             batch.as_ref(),
-            player.account.is_some(),
+            registry::Host {
+                registered: player.account.is_some(),
+                admin: player.admin,
+            },
             None,
         )
         .map(|id| {
@@ -900,6 +958,7 @@ fn play_new(
 /// for the visitor's game; the text says why not. A rematch answers the new
 /// game's UUID, and Loaded (its first view is in) the start hold.
 #[rocket::post("/g/<id>/play/<action>?<x>&<z>&<tab>")]
+#[allow(clippy::too_many_arguments)]
 fn play_action(
     id: MatchId,
     action: &str,
@@ -907,14 +966,26 @@ fn play_action(
     z: Option<f32>,
     tab: Option<&str>,
     registry: &State<Arc<Registry>>,
+    admin: &State<Arc<Admin>>,
     player: Player,
 ) -> Result<String, rocket::response::status::BadRequest<&'static str>> {
     let refuse = rocket::response::status::BadRequest;
     let visitor = player.id.clone().ok_or(refuse("no visitor cookie"))?;
     // Also once the match is dropped, from the end screen left open.
     if action == "rematch" {
+        if admin.banned(&player) {
+            metrics::banned_refusal("host");
+            return Err(refuse(SERVER_BAN_REASON));
+        }
         return registry
-            .rematch(&visitor, id, player.account.is_some())
+            .rematch(
+                &visitor,
+                id,
+                registry::Host {
+                    registered: player.account.is_some(),
+                    admin: player.admin,
+                },
+            )
             .map(|new| new.to_string())
             .map_err(refuse);
     }
@@ -960,6 +1031,8 @@ fn claim_setup(
 /// The refusal of an action from a page that no longer holds the seat
 /// (D64).
 const TAKEN_OVER_REASON: &str = "This seat is controlled from another window";
+/// The refusal of anything a server-wide ban (D55) forbids.
+const SERVER_BAN_REASON: &str = "you are banned from this server";
 
 /// An observer's flare, for the other observers only (D51).
 #[rocket::post("/g/<id>/flare?<x>&<z>")]
@@ -968,10 +1041,15 @@ fn observer_flare(
     x: f32,
     z: f32,
     registry: &State<Arc<Registry>>,
+    admin: &State<Arc<Admin>>,
     player: Player,
 ) -> Result<(), rocket::response::status::BadRequest<&'static str>> {
     let refuse = rocket::response::status::BadRequest;
     let visitor = player.id.clone().ok_or(refuse("no visitor cookie"))?;
+    if admin.banned(&player) {
+        metrics::banned_refusal("flare");
+        return Err(refuse(SERVER_BAN_REASON));
+    }
     let hub = registry
         .observable(id)
         .and_then(|found| found.hub)
@@ -1085,12 +1163,14 @@ impl Drop for SetupGuard {
 /// every change, and the visitor's requests back. Anything that is not the
 /// visitor's to ask is dropped.
 #[rocket::get("/g/<id>/setup")]
+#[allow(clippy::too_many_arguments)]
 fn setup_socket(
     id: MatchId,
     socket: WebSocket,
     registry: &State<Arc<Registry>>,
     usage: &State<Arc<Usage>>,
     accounts: &State<Arc<Accounts>>,
+    admin: &State<Arc<Admin>>,
     cookies: &CookieJar<'_>,
     player: Player,
 ) -> Option<Channel<'static>> {
@@ -1106,9 +1186,17 @@ fn setup_socket(
         return Some(done_channel(socket, r#"{"type":"launched"}"#.to_string()));
     };
     let cookie = player.id.clone()?;
+    if admin.banned(&player) {
+        metrics::banned_refusal("join");
+        return Some(done_channel(socket, setup::kicked_json(true)));
+    }
     if found.seats.is_banned(&cookie) {
         return Some(done_channel(socket, setup::kicked_json(true)));
     }
+    let signed_in = player.account.is_some();
+    found
+        .seats
+        .note(&cookie, player.ip, signed_in, player.admin);
     let kicks = found.seats.kicks_of(&cookie);
     let registry = Arc::clone(registry);
     let usage = Arc::clone(usage.inner());
@@ -1198,6 +1286,7 @@ fn setup_socket(
                             };
                             if joined {
                                 guard.member();
+                                guard.found.seats.note(&cookie, player.ip, signed_in, player.admin);
                                 if result.is_ok() {
                                     usage.join(logged.as_deref(), &id.to_string());
                                 }
@@ -1206,6 +1295,13 @@ fn setup_socket(
                                 let error = serde_json::json!({ "type": "error", "text": reason });
                                 stream
                                     .send(rocket_ws::Message::text(error.to_string()))
+                                    .await?;
+                            } else if result == Err(registry::ANONYMOUS_SEAT_ERROR) {
+                                // Unlike the room's own refusals, the page
+                                // cannot tell this one beforehand.
+                                let refused = serde_json::json!({ "type": "refused", "text": registry::ANONYMOUS_SEAT_ERROR });
+                                stream
+                                    .send(rocket_ws::Message::text(refused.to_string()))
                                     .await?;
                             }
                         }
@@ -1233,6 +1329,7 @@ fn chat_socket(
     socket: WebSocket,
     registry: &State<Arc<Registry>>,
     accounts: &State<Arc<Accounts>>,
+    admin: &State<Arc<Admin>>,
     player: Player,
 ) -> Option<Channel<'static>> {
     let Some(found) = registry.hosted(id) else {
@@ -1243,7 +1340,16 @@ fn chat_socket(
         }
         return None;
     };
+    if admin.banned(&player) {
+        metrics::banned_refusal("chat");
+        return Some(done_channel(socket, r#"{"type":"closed"}"#.to_string()));
+    }
     let cookie = player.id.clone();
+    if let Some(cookie) = cookie.as_deref() {
+        found
+            .seats
+            .note(cookie, player.ip, player.account.is_some(), player.admin);
+    }
     let accounts = Arc::clone(accounts.inner());
     // Observers of a hidden match have no chat either; a defeated player
     // still holds a seat, so theirs goes on.
@@ -1525,6 +1631,11 @@ fn play_command(
     player: Player,
 ) -> Option<Channel<'static>> {
     let found = registry.hosted(id)?;
+    if let Some(visitor) = player.id.as_deref() {
+        found
+            .seats
+            .note(visitor, player.ip, player.account.is_some(), player.admin);
+    }
     let play = Arc::clone(&found.play);
     let hub = Arc::clone(&found.hub);
     let usage = Arc::clone(usage.inner());
@@ -1817,11 +1928,13 @@ fn segment_file(
     mid: &str,
     index: usize,
     registry: &State<Arc<Registry>>,
+    admin: Option<AdminKey>,
 ) -> Option<SegmentBytes> {
-    let source = registry.observable(id)?;
+    let source = registry.watchable(id, admin.is_some())?;
+    // A shared cache must not hand the admin's undelayed segment on.
     segment_bytes(
         source.segment(u64::from_str_radix(mid, 16).ok()?, index, false)?,
-        false,
+        source.view() == View::Live,
     )
 }
 
@@ -1831,11 +1944,13 @@ fn detail_segment_file(
     mid: &str,
     index: usize,
     registry: &State<Arc<Registry>>,
+    admin: Option<AdminKey>,
 ) -> Option<SegmentBytes> {
-    let source = registry.observable(id)?;
+    let source = registry.watchable(id, admin.is_some())?;
+    // A shared cache must not hand the admin's undelayed segment on.
     segment_bytes(
         source.segment(u64::from_str_radix(mid, 16).ok()?, index, true)?,
-        false,
+        source.view() == View::Live,
     )
 }
 
@@ -1847,8 +1962,9 @@ fn match_info(
     registry: &State<Arc<Registry>>,
     usage: &State<Arc<Usage>>,
     cookies: &CookieJar<'_>,
+    admin: Option<AdminKey>,
 ) -> Option<MatchInfo> {
-    let (shown, segments, live) = registry.observable(id)?.info()?;
+    let (shown, segments, live) = registry.watchable(id, admin.is_some())?.info()?;
     usage.replay(cookies, &id.to_string());
     Some(MatchInfo(
         format!("{shown:016x} {segments} {}", u8::from(live)),
@@ -1943,9 +2059,10 @@ fn match_summary(
     turn: Option<u32>,
     accepts: web::AcceptsBrotli,
     registry: &State<Arc<Registry>>,
+    admin: Option<AdminKey>,
 ) -> Option<web::Encoded<SharedBytes>> {
     let summary = registry
-        .observable(id)?
+        .watchable(id, admin.is_some())?
         .summary(u64::from_str_radix(mid, 16).ok()?, turn)?;
     summary_response(summary, accepts.accepts())
 }
@@ -2080,6 +2197,9 @@ struct Args {
     compress_workers: usize,
     /// None: no sign-in.
     accounts: Option<accounts::Settings>,
+    /// The accounts' SQLite file, which holds the admin's bans and switches
+    /// even with accounts off.
+    admin_db: PathBuf,
 }
 
 enum Launch {
@@ -2371,6 +2491,7 @@ fn parse_args() -> Result<Launch, String> {
         stats_key: non_empty(&file.usage.stats_key),
         compress_workers: file.history.compress_workers,
         accounts,
+        admin_db: file.accounts.db.clone(),
     };
     config::set_tuning(file);
     Ok(Launch::Run(Box::new(args)))

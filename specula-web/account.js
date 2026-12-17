@@ -20,7 +20,10 @@
       return me;
     });
 
-  const failed = new URLSearchParams(location.search).get("signin") === "failed";
+  const signin = new URLSearchParams(location.search).get("signin");
+  const failed = signin === "failed";
+  // A Discord user the server admin banned.
+  const banned = signin === "banned";
 
   const show = (me) => {
     const nickname = document.getElementById("nickname");
@@ -61,10 +64,10 @@
         link.href = "/auth/discord";
         link.textContent = T("Sign in with Discord");
         box.append(link);
-        if (failed) {
+        if (failed || banned) {
           const note = document.createElement("span");
           note.className = "account-failed";
-          note.textContent = T("Sign-in failed. Try again.");
+          note.textContent = banned ? T("You are banned from this server.") : T("Sign-in failed. Try again.");
           box.append(note);
         }
       }

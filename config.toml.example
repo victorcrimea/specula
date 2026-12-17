@@ -44,8 +44,14 @@ port_base = 20777
 # Observer connections summed over every match; 0 refuses them all
 # (--max-observers).
 max_observers = 100
-# The key of the admin pages (--admin-key). Empty turns them off.
+# The key of the admin page, /admin?key=KEY (--admin-key). Empty
+# turns it off.
 admin_key = ""
+# The request header that holds the visitor's IP address, which the
+# admin page shows and bans by. Only a proxy that sets it on every
+# request, like a Cloudflare Tunnel, makes it trustworthy. Empty takes
+# the connection's own address.
+ip_header = "CF-Connecting-IP"
 # How late viewers see the game, in seconds; 0 for live (--delay).
 # Long enough that a player cannot scout the opponent through the
 # broadcast.

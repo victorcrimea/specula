@@ -10,6 +10,7 @@
 //! the same member, keeps their place in the join order and their name, and
 //! no other visitor can take the name meanwhile.
 
+use std::net::IpAddr;
 use std::sync::Mutex;
 use std::time::Duration;
 use std::time::Instant;
@@ -65,6 +66,14 @@ struct Member {
     /// Bumped on every kick or ban, so an open setup socket can tell that
     /// its member was removed after it opened.
     kicks: u32,
+    /// The address of their latest socket, for the admin page; never
+    /// stored.
+    ip: Option<IpAddr>,
+    /// Signed in with an account when their latest socket opened, which
+    /// "anonymous play off" asks of a seat.
+    account: bool,
+    /// The server admin, whom neither bans nor switches hold back.
+    admin: bool,
 }
 
 /// Vanilla's ready states (`ReadyController.js`).
@@ -97,6 +106,19 @@ pub struct ChatMember {
     pub nickname: Nickname,
     pub player: Option<u8>,
     pub banned: bool,
+}
+
+/// One member as the admin page shows them.
+pub struct AdminMember {
+    pub cookie: String,
+    pub nickname: Nickname,
+    pub player: Option<u8>,
+    pub host: bool,
+    pub present: bool,
+    pub banned: bool,
+    pub ip: Option<IpAddr>,
+    pub account: bool,
+    pub admin: bool,
 }
 
 /// One member as the setup page shows them.
@@ -175,6 +197,7 @@ impl Seats {
         let member = &mut table.members[index];
         member.cookie = new.to_string();
         member.nickname = names.pop().expect("just pushed");
+        member.account = true;
         Ok(())
     }
 
@@ -323,6 +346,49 @@ impl Seats {
         member.kicks += 1;
         member.banned |= ban;
         Ok(())
+    }
+
+    /// Notes where `cookie`'s socket comes from and whether it is signed
+    /// in; nothing for a visitor who is no member.
+    pub fn note(&self, cookie: &str, ip: Option<IpAddr>, account: bool, admin: bool) {
+        let table = &mut *self.inner.lock().unwrap();
+        if let Some(index) = table.index_of(cookie) {
+            let member = &mut table.members[index];
+            member.ip = ip.or(member.ip);
+            member.account = account;
+            member.admin = admin;
+        }
+    }
+
+    /// Whether `cookie` may take a seat while anonymous play is off: signed
+    /// in, or the admin, when last noted.
+    pub fn may_sit(&self, cookie: &str) -> bool {
+        let table = self.inner.lock().unwrap();
+        table.index_of(cookie).is_some_and(|index| {
+            let member = &table.members[index];
+            member.account || member.admin
+        })
+    }
+
+    /// Every member in join order, for the admin page.
+    pub fn admin_members(&self) -> Vec<AdminMember> {
+        let table = self.inner.lock().unwrap();
+        table
+            .members
+            .iter()
+            .enumerate()
+            .map(|(index, member)| AdminMember {
+                cookie: member.cookie.clone(),
+                nickname: member.nickname.clone(),
+                player: member.player,
+                host: table.host == Some(index),
+                present: member.present,
+                banned: member.banned,
+                ip: member.ip,
+                account: member.account,
+                admin: member.admin,
+            })
+            .collect()
     }
 
     /// Bans `cookie` from a running match's chat and seats (D54), where a
@@ -695,6 +761,9 @@ impl Table {
             played: false,
             banned: false,
             kicks: 0,
+            ip: None,
+            account: false,
+            admin: false,
         });
         self.members.len() - 1
     }

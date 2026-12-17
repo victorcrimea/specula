@@ -1267,6 +1267,9 @@ struct Shown {
     summaries: Vec<Arc<SummaryEntry>>,
     /// The latest thumbnail snapshot released (M41).
     thumb: Option<Arc<Thumb>>,
+    /// The admin's undelayed copy (`View::Live`), which releases nothing
+    /// to the history and to the observers.
+    live: bool,
 }
 
 impl Shown {
@@ -1337,8 +1340,10 @@ impl Shown {
                     return;
                 }
                 self.summaries.push(Arc::clone(&entry));
-                entry.inner.lock().unwrap().released = true;
-                store_summary(history, &entry, &protect);
+                if !self.live {
+                    entry.inner.lock().unwrap().released = true;
+                    store_summary(history, &entry, &protect);
+                }
             }
             Release::End {
                 match_id,
@@ -2021,6 +2026,11 @@ struct State {
     /// Oldest first, each with when it is due.
     pending: VecDeque<(Instant, Release)>,
     shown: Shown,
+    /// `shown` as it will be once the delay has passed (`View::Live`).
+    live: Shown,
+    /// The server admin ended the match (D55), which its history record
+    /// keeps.
+    admin_ended: bool,
     /// Lines of the files in `history.rs` written before the match has an
     /// id (its setup chat), stored with its first turn; timeline lines with
     /// when they are due.
@@ -2278,6 +2288,14 @@ impl Shown {
             previous: None,
             summaries: Vec::new(),
             thumb: None,
+            live: false,
+        }
+    }
+
+    fn live() -> Self {
+        Shown {
+            live: true,
+            ..Shown::new()
         }
     }
 }
@@ -2287,6 +2305,9 @@ impl Shown {
 pub enum View {
     /// `/`, delayed and stored.
     Observer,
+    /// `/`, for the server admin (D55): the observers' stream as soon as it
+    /// is encoded, without the delay.
+    Live,
     /// `/play`, the seat of this player.
     Seat(u32),
 }
@@ -2390,6 +2411,8 @@ impl Hub {
                 actors: Actors::new(),
                 pending: VecDeque::new(),
                 shown: Shown::new(),
+                live: Shown::live(),
+                admin_ended: false,
                 timeline_pending: Vec::new(),
                 chat_log_pending: Vec::new(),
                 timeline_lines: Vec::new(),
@@ -2818,6 +2841,12 @@ impl Hub {
 
     /// A line about the network (a seat left or rejoined, a kick or ban),
     /// for every seat at once and the observers after the delay.
+    /// Marks the match as ended by the server admin, before its engine is
+    /// stopped, so the record the end writes says so.
+    pub fn set_admin_ended(&self) {
+        self.state.lock().unwrap().admin_ended = true;
+    }
+
     pub fn notify_network(&self, json: String) {
         let mut state = self.state.lock().unwrap();
         if !state.has_turn || state.ended {
@@ -3420,11 +3449,12 @@ impl Hub {
     /// shown or the previous match from memory, any other from the
     /// history. The history is written only as a capture is shown, so it
     /// holds nothing ahead of the stream.
-    pub fn summary(&self, match_id: u64, turn: Option<u32>) -> Option<SummaryBody> {
+    /// `view` is `Observer` or `Live`.
+    pub fn summary(&self, match_id: u64, turn: Option<u32>, view: View) -> Option<SummaryBody> {
         {
-            let state = self.state.lock().unwrap();
-            let previous = state
-                .shown
+            let locked = self.state.lock().unwrap();
+            let shown = locked.view(view)?;
+            let previous = shown
                 .previous
                 .as_ref()
                 .filter(|archive| archive.match_id == match_id)
@@ -3432,9 +3462,9 @@ impl Hub {
             if previous.is_some() {
                 return previous;
             }
-            if match_id == state.shown.match_id
-                && state.shown.has_turn
-                && let Some(body) = summary_body(&state.shown.summaries, turn)
+            if match_id == shown.match_id
+                && shown.has_turn
+                && let Some(body) = summary_body(&shown.summaries, turn)
             {
                 return Some(body);
             }
@@ -3530,6 +3560,8 @@ impl Hub {
         {
             let _ = state.shown.visual.sender.send(envelope_starts(state.delay));
         }
+        let encoding = state.match_id;
+        state.live.apply(release.clone(), None, encoding);
         state
             .pending
             .push_back((Instant::now() + state.delay, release));
@@ -3576,6 +3608,7 @@ impl Hub {
                 state
                     .shown
                     .apply(release, self.history.as_deref(), encoding);
+                forget_stored_live(&mut state);
             }
             state = match state.pending.front() {
                 Some((due, _)) => {
@@ -3645,6 +3678,7 @@ impl Hub {
             preview: source.preview,
             ai_known: true,
             demo: source.demo,
+            admin_ended: state.admin_ended,
             // Only the end writes it, so a match cut short stays undecided.
             decided: ended.then_some(decided),
             winners: if ended { winners } else { Vec::new() },
@@ -3811,7 +3845,7 @@ impl Hub {
     ) -> Option<(Message, bool)> {
         match self.memory_segment(match_id, index, detail, view) {
             Lookup::Found(bytes, closed) => return Some((bytes, closed)),
-            Lookup::OnDisk if view != View::Observer => return None,
+            Lookup::OnDisk if matches!(view, View::Seat(_)) => return None,
             Lookup::OnDisk => {}
             Lookup::Missing => return None,
         }
@@ -3899,13 +3933,14 @@ impl Hub {
                 && state.shown.ended.is_none())
     }
 
-    /// The match being shown as `(id, segments, live)`.
-    pub fn shown_info(&self) -> Option<(u64, usize, bool)> {
-        let id = self.state.lock().unwrap().shown.match_id;
+    /// The match being shown as `(id, segments, live)`; `view` is
+    /// `Observer` or `Live`.
+    pub fn shown_info(&self, view: View) -> Option<(u64, usize, bool)> {
+        let id = self.state.lock().unwrap().view(view)?.match_id;
         if id == 0 {
             return None;
         }
-        self.match_info(id)
+        self.match_info(id, view)
             .map(|(segments, live)| (id, segments, live))
     }
 
@@ -3913,9 +3948,10 @@ impl Hub {
     /// (the open one included), and whether it is the match being shown,
     /// which is followed over the WebSocket rather than played from its
     /// segments alone.
-    pub fn match_info(&self, match_id: u64) -> Option<(usize, bool)> {
+    pub fn match_info(&self, match_id: u64, view: View) -> Option<(usize, bool)> {
         {
-            let state = &self.state.lock().unwrap().shown;
+            let locked = self.state.lock().unwrap();
+            let state = locked.view(view)?;
             if let Some(archive) = state
                 .previous
                 .as_ref()
@@ -3986,12 +4022,53 @@ impl State {
     fn view(&self, view: View) -> Option<&Shown> {
         match view {
             View::Observer => Some(&self.shown),
+            View::Live => Some(&self.live),
             View::Seat(player) => self
                 .seats
                 .iter()
                 .find(|seat| seat.player == player)
                 .map(|seat| &seat.shown),
         }
+    }
+}
+
+/// A match's closed visual and detail segments as a `Shown` holds them.
+type StoredTracks<'a> = (&'a [Option<Message>], &'a [Option<Message>]);
+
+/// The live copy's closed segments that the delayed stream has stored are
+/// read from the history as the observers' are, so the copy keeps only
+/// about the delay's worth in memory.
+fn forget_stored_live(state: &mut State) {
+    let State { shown, live, .. } = state;
+    let stored = |match_id: u64| -> Option<StoredTracks<'_>> {
+        if let Some(archive) = shown
+            .previous
+            .as_ref()
+            .filter(|archive| archive.match_id == match_id)
+        {
+            return Some((&archive.segments, &archive.detail_segments));
+        }
+        (shown.match_id == match_id && shown.has_turn)
+            .then(|| (&shown.visual.segments[..], &shown.detail.segments[..]))
+    };
+    let forget = |kept: &mut [Option<Message>], stored: &[Option<Message>]| {
+        for (kept, stored) in kept.iter_mut().zip(stored) {
+            if stored.is_none() {
+                *kept = None;
+            }
+        }
+    };
+    if live.has_turn
+        && let Some((visual, detail)) = stored(live.match_id)
+    {
+        forget(&mut live.visual.segments, visual);
+        forget(&mut live.detail.segments, detail);
+    }
+    if let Some(archive) = live.previous.as_mut()
+        && let Some((visual, detail)) = stored(archive.match_id)
+    {
+        forget(&mut archive.segments, visual);
+        forget(&mut archive.detail_segments, detail);
     }
 }
 

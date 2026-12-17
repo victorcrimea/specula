@@ -1,0 +1,588 @@
+//! The server admin (D55, CHALLENGE.md 1): switches and bans that act at
+//! once, without a restart or a redeploy, and `/admin`, the page that
+//! flips them. Switches and bans are kept in the accounts database, so a
+//! restart keeps them and its nightly backup covers them.
+//!
+//! The page is unlocked by `--admin-key`: `/admin?key=KEY` sets a cookie,
+//! which every admin request then carries. The cookie is SameSite=Strict,
+//! so another site cannot make an admin's browser post to these routes.
+
+use std::collections::HashMap;
+use std::net::IpAddr;
+use std::path::Path;
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::sync::RwLock;
+use std::time::Duration;
+use std::time::SystemTime;
+
+use rocket::Request;
+use rocket::State;
+use rocket::form::Form;
+use rocket::http::Cookie;
+use rocket::http::CookieJar;
+use rocket::http::Header;
+use rocket::http::SameSite;
+use rocket::http::Status;
+use rocket::request::FromRequest;
+use rocket::request::Outcome;
+use rocket::response::Redirect;
+use rocket::response::content::RawHtml;
+use rocket::response::status::BadRequest;
+use rusqlite::Connection;
+use serde_json::json;
+
+use crate::accounts::Accounts;
+use crate::accounts::Player;
+use crate::registry::MatchId;
+use crate::registry::Registry;
+use crate::usage::Referrer;
+use crate::usage::Usage;
+use crate::web;
+
+const COOKIE: &str = "specula_admin";
+const COOKIE_DAYS: i64 = 30;
+const ANONYMOUS_OFF: &str = "anonymous_off";
+const NEW_GAMES_OFF: &str = "new_games_off";
+/// A busy database (a backup copying it) is waited for this long.
+const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// What a ban names: a player id (an account's or an anonymous `sv`
+/// cookie), a Discord user (added with an account's player id, so a
+/// deleted and recreated account stays banned), or an address or range.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Player,
+    Discord,
+    Ip,
+}
+
+impl Kind {
+    fn name(self) -> &'static str {
+        match self {
+            Kind::Player => "player",
+            Kind::Discord => "discord",
+            Kind::Ip => "ip",
+        }
+    }
+
+    fn parse(text: &str) -> Option<Kind> {
+        [Kind::Player, Kind::Discord, Kind::Ip]
+            .into_iter()
+            .find(|kind| kind.name() == text)
+    }
+}
+
+struct Ban {
+    kind: Kind,
+    value: String,
+    note: String,
+    created: i64,
+    /// Parsed `value` of an IP ban.
+    net: Option<Net>,
+}
+
+/// An address and how many of its leading bits a match must share.
+#[derive(Clone, Copy)]
+struct Net {
+    addr: IpAddr,
+    prefix: u8,
+}
+
+impl Net {
+    /// `1.2.3.4`, `1.2.3.0/24`, `2001:db8::1` or `2001:db8::/32`.
+    fn parse(text: &str) -> Option<Net> {
+        let (addr, prefix) = match text.trim().split_once('/') {
+            Some((addr, prefix)) => (addr, Some(prefix.parse::<u8>().ok()?)),
+            None => (text.trim(), None),
+        };
+        let addr = addr.parse::<IpAddr>().ok()?.to_canonical();
+        let bits = if addr.is_ipv4() { 32 } else { 128 };
+        let prefix = prefix.unwrap_or(bits);
+        (prefix <= bits).then_some(Net { addr, prefix })
+    }
+
+    fn contains(self, ip: IpAddr) -> bool {
+        // A proxy may hand an IPv4 client on as IPv4-mapped IPv6.
+        let shared = |a: u128, b: u128, bits: u32| {
+            let prefix = u32::from(self.prefix);
+            prefix == 0 || (a ^ b) >> (bits - prefix) == 0
+        };
+        match (self.addr, ip.to_canonical()) {
+            (IpAddr::V4(net), IpAddr::V4(ip)) => {
+                shared(u128::from(u32::from(net)), u128::from(u32::from(ip)), 32)
+            }
+            (IpAddr::V6(net), IpAddr::V6(ip)) => shared(u128::from(net), u128::from(ip), 128),
+            _ => false,
+        }
+    }
+}
+
+pub struct Admin {
+    /// None: the page is off, and nothing can be banned or switched.
+    key: Option<String>,
+    secure: bool,
+    db: Option<Mutex<Connection>>,
+    bans: RwLock<Vec<Ban>>,
+}
+
+impl Admin {
+    pub fn off() -> Admin {
+        Admin {
+            key: None,
+            secure: false,
+            db: None,
+            bans: RwLock::new(Vec::new()),
+        }
+    }
+
+    /// Opens the bans and switches in `db`, the accounts' SQLite file,
+    /// creating their tables, and applies the switches to `registry`.
+    pub fn open(key: String, db: &Path, registry: &Arc<Registry>) -> Result<Admin, String> {
+        if let Some(dir) = db.parent().filter(|dir| !dir.as_os_str().is_empty()) {
+            std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
+        }
+        let connection = Connection::open(db).map_err(|error| error.to_string())?;
+        connection
+            .busy_timeout(BUSY_TIMEOUT)
+            .map_err(|error| error.to_string())?;
+        connection
+            .execute_batch(
+                "CREATE TABLE IF NOT EXISTS admin_switches (
+                     name TEXT PRIMARY KEY,
+                     value INTEGER NOT NULL
+                 );
+                 CREATE TABLE IF NOT EXISTS admin_bans (
+                     kind TEXT NOT NULL,
+                     value TEXT NOT NULL,
+                     note TEXT NOT NULL,
+                     created INTEGER NOT NULL,
+                     PRIMARY KEY (kind, value)
+                 );",
+            )
+            .map_err(|error| error.to_string())?;
+        let switches = read_switches(&connection).map_err(|error| error.to_string())?;
+        let bans = read_bans(&connection).map_err(|error| error.to_string())?;
+        let on = |name: &str| switches.get(name).copied().unwrap_or(false);
+        registry.set_anonymous_off(on(ANONYMOUS_OFF));
+        registry.set_new_games_off(on(NEW_GAMES_OFF));
+        crate::metrics::admin_switch("anonymous_play", on(ANONYMOUS_OFF));
+        crate::metrics::admin_switch("new_games", on(NEW_GAMES_OFF));
+        let admin = Admin {
+            key: Some(key),
+            secure: crate::config::tuning()
+                .accounts
+                .public_url
+                .starts_with("https://"),
+            db: Some(Mutex::new(connection)),
+            bans: RwLock::new(bans),
+        };
+        admin.count_bans();
+        Ok(admin)
+    }
+
+    /// One line for the startup log.
+    pub fn summary(&self, registry: &Registry) -> String {
+        if self.key.is_none() {
+            return "admin page off (no --admin-key)".to_string();
+        }
+        let mut switches = Vec::new();
+        if registry.anonymous_off() {
+            switches.push(", anonymous play off");
+        }
+        if registry.new_games_off() {
+            switches.push(", new games paused");
+        }
+        format!(
+            "admin page on at /admin, {} ban(s){}",
+            self.bans.read().unwrap().len(),
+            switches.concat()
+        )
+    }
+
+    /// Whether a server-wide ban names `player` by id or address. The
+    /// admin is never banned, so no ban, even of their own address, can
+    /// lock them out.
+    pub fn banned(&self, player: &Player) -> bool {
+        !player.admin && self.names(player.id.as_deref().unwrap_or_default(), player.ip)
+    }
+
+    /// As `banned`, for a match member, whom the server knows by cookie
+    /// and last address.
+    pub fn names(&self, id: &str, ip: Option<IpAddr>) -> bool {
+        let bans = self.bans.read().unwrap();
+        bans.iter().any(|ban| match ban.kind {
+            Kind::Player => !id.is_empty() && ban.value == id,
+            Kind::Discord => false,
+            Kind::Ip => ip.zip(ban.net).is_some_and(|(ip, net)| net.contains(ip)),
+        })
+    }
+
+    pub fn discord_banned(&self, subject: &str) -> bool {
+        let bans = self.bans.read().unwrap();
+        bans.iter()
+            .any(|ban| ban.kind == Kind::Discord && ban.value == subject)
+    }
+
+    pub fn authorized(&self, cookies: &CookieJar<'_>) -> bool {
+        self.key.as_deref().is_some_and(|key| {
+            cookies
+                .get(COOKIE)
+                .is_some_and(|cookie| cookie.value() == key)
+        })
+    }
+
+    fn switch(&self, registry: &Arc<Registry>, name: &str, on: bool) -> Result<(), &'static str> {
+        let label = match name {
+            ANONYMOUS_OFF => "anonymous_play",
+            NEW_GAMES_OFF => "new_games",
+            _ => return Err("no such switch"),
+        };
+        let db = self.db.as_ref().ok_or("admin off")?;
+        db.lock()
+            .unwrap()
+            .execute(
+                "INSERT INTO admin_switches (name, value) VALUES (?1, ?2)
+                 ON CONFLICT (name) DO UPDATE SET value = excluded.value",
+                (name, on),
+            )
+            .map_err(|error| {
+                eprintln!("cannot store an admin switch: {error}");
+                "cannot store the switch"
+            })?;
+        if name == ANONYMOUS_OFF {
+            registry.set_anonymous_off(on);
+        } else {
+            registry.set_new_games_off(on);
+        }
+        crate::metrics::admin_switch(label, on);
+        crate::metrics::admin_action("switch");
+        println!("admin: {name} {}", if on { "on" } else { "off" });
+        Ok(())
+    }
+
+    fn add_ban(&self, kind: Kind, value: &str, note: &str) -> Result<(), &'static str> {
+        let value = value.trim();
+        let net = match kind {
+            Kind::Ip => Some(Net::parse(value).ok_or("not an IP address or range")?),
+            Kind::Player | Kind::Discord if value.is_empty() => return Err("nothing to ban"),
+            Kind::Player | Kind::Discord => None,
+        };
+        let created = unix_now();
+        let db = self.db.as_ref().ok_or("admin off")?;
+        db.lock()
+            .unwrap()
+            .execute(
+                "INSERT INTO admin_bans (kind, value, note, created) VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT (kind, value) DO UPDATE SET note = excluded.note",
+                (kind.name(), value, note, created),
+            )
+            .map_err(|error| {
+                eprintln!("cannot store a ban: {error}");
+                "cannot store the ban"
+            })?;
+        let mut bans = self.bans.write().unwrap();
+        match bans
+            .iter_mut()
+            .find(|ban| ban.kind == kind && ban.value == value)
+        {
+            Some(ban) => ban.note = note.to_string(),
+            None => bans.push(Ban {
+                kind,
+                value: value.to_string(),
+                note: note.to_string(),
+                created,
+                net,
+            }),
+        }
+        drop(bans);
+        self.count_bans();
+        println!("admin: banned {} {value}", kind.name());
+        Ok(())
+    }
+
+    fn remove_ban(&self, kind: Kind, value: &str) -> Result<(), &'static str> {
+        let db = self.db.as_ref().ok_or("admin off")?;
+        db.lock()
+            .unwrap()
+            .execute(
+                "DELETE FROM admin_bans WHERE kind = ?1 AND value = ?2",
+                (kind.name(), value),
+            )
+            .map_err(|error| {
+                eprintln!("cannot remove a ban: {error}");
+                "cannot remove the ban"
+            })?;
+        self.bans
+            .write()
+            .unwrap()
+            .retain(|ban| !(ban.kind == kind && ban.value == value));
+        self.count_bans();
+        println!("admin: unbanned {} {value}", kind.name());
+        Ok(())
+    }
+
+    fn count_bans(&self) {
+        let bans = self.bans.read().unwrap();
+        for kind in [Kind::Player, Kind::Discord, Kind::Ip] {
+            crate::metrics::bans(
+                kind.name(),
+                bans.iter().filter(|ban| ban.kind == kind).count(),
+            );
+        }
+    }
+
+    fn state_json(&self, registry: &Registry) -> String {
+        let bans: Vec<_> = self
+            .bans
+            .read()
+            .unwrap()
+            .iter()
+            .map(|ban| {
+                json!({
+                    "kind": ban.kind.name(),
+                    "value": ban.value,
+                    "note": ban.note,
+                    "created": ban.created,
+                })
+            })
+            .collect();
+        json!({
+            "anonymous_off": registry.anonymous_off(),
+            "new_games_off": registry.new_games_off(),
+            "stopping": registry.stopping(),
+            "bans": bans,
+            "matches": registry.admin_json(|id, ip| self.names(id, ip)),
+        })
+        .to_string()
+    }
+}
+
+fn read_switches(db: &Connection) -> rusqlite::Result<HashMap<String, bool>> {
+    let mut query = db.prepare("SELECT name, value FROM admin_switches")?;
+    query
+        .query_map([], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, bool>(1)?))
+        })?
+        .collect()
+}
+
+fn read_bans(db: &Connection) -> rusqlite::Result<Vec<Ban>> {
+    let mut query = db.prepare("SELECT kind, value, note, created FROM admin_bans")?;
+    let rows = query.query_map([], |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, String>(1)?,
+            row.get::<_, String>(2)?,
+            row.get::<_, i64>(3)?,
+        ))
+    })?;
+    let mut bans = Vec::new();
+    for row in rows {
+        let (kind, value, note, created) = row?;
+        let Some(kind) = Kind::parse(&kind) else {
+            eprintln!("admin: unknown ban kind {kind}, skipped");
+            continue;
+        };
+        let net = match kind {
+            Kind::Ip => match Net::parse(&value) {
+                Some(net) => Some(net),
+                None => {
+                    eprintln!("admin: bad banned address {value}, skipped");
+                    continue;
+                }
+            },
+            Kind::Player | Kind::Discord => None,
+        };
+        bans.push(Ban {
+            kind,
+            value,
+            note,
+            created,
+            net,
+        });
+    }
+    Ok(bans)
+}
+
+fn unix_now() -> i64 {
+    SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |since| {
+            i64::try_from(since.as_secs()).unwrap_or(i64::MAX)
+        })
+}
+
+/// The visitor's address as `[hosting] ip_header` names it, else the
+/// connection's: behind the tunnel every connection is the tunnel's own.
+pub fn client_ip(request: &Request<'_>) -> Option<IpAddr> {
+    let header = &crate::config::tuning().hosting.ip_header;
+    if !header.is_empty()
+        && let Some(value) = request.headers().get_one(header)
+    {
+        // A chain of proxies lists the client first.
+        let first = value.split(',').next().unwrap_or_default().trim();
+        if let Ok(ip) = first.parse::<IpAddr>() {
+            return Some(ip.to_canonical());
+        }
+    }
+    request.remote().map(|remote| remote.ip().to_canonical())
+}
+
+/// An admin's request: the admin cookie holds the key. Anyone else gets
+/// 404, as if the routes did not exist.
+pub struct AdminKey;
+
+#[rocket::async_trait]
+impl<'r> FromRequest<'r> for AdminKey {
+    type Error = ();
+
+    async fn from_request(request: &'r Request<'_>) -> Outcome<Self, ()> {
+        let authorized = request
+            .rocket()
+            .state::<Arc<Admin>>()
+            .is_some_and(|admin| admin.authorized(request.cookies()));
+        if authorized {
+            Outcome::Success(AdminKey)
+        } else {
+            Outcome::Forward(Status::NotFound)
+        }
+    }
+}
+
+#[derive(rocket::Responder)]
+#[response(content_type = "json")]
+pub struct StateJson(String, Header<'static>);
+
+/// `/admin?key=KEY` stores the key in the admin cookie and drops it from
+/// the address bar; `/admin` with the cookie is the page.
+#[rocket::get("/admin?<key>", rank = 1)]
+pub fn login(key: &str, admin: &State<Arc<Admin>>, cookies: &CookieJar<'_>) -> Option<Redirect> {
+    let expected = admin.key.as_deref()?;
+    if key != expected {
+        return None;
+    }
+    cookies.add(
+        Cookie::build((COOKIE, expected.to_string()))
+            .path("/")
+            .max_age(rocket::time::Duration::days(COOKIE_DAYS))
+            .same_site(SameSite::Strict)
+            .http_only(true)
+            .secure(admin.secure)
+            .build(),
+    );
+    Some(Redirect::to("/admin"))
+}
+
+#[allow(clippy::too_many_arguments)]
+#[rocket::get("/admin", rank = 2)]
+pub async fn page(
+    _admin: AdminKey,
+    pkg: &State<web::Pkg>,
+    assets: &State<web::AssetsSize>,
+    atlases: &State<web::AtlasVersions>,
+    usage: &State<Arc<Usage>>,
+    cookies: &CookieJar<'_>,
+    referrer: Referrer,
+) -> Option<AdminPage> {
+    let html = web::render("admin.html", pkg, assets, atlases, usage, cookies, referrer).await?;
+    Some(AdminPage(html, Header::new("Cache-Control", "no-store")))
+}
+
+#[derive(rocket::Responder)]
+pub struct AdminPage(RawHtml<String>, Header<'static>);
+
+#[rocket::get("/admin/state.json")]
+pub fn state(
+    _admin: AdminKey,
+    admin: &State<Arc<Admin>>,
+    registry: &State<Arc<Registry>>,
+) -> StateJson {
+    StateJson(
+        admin.state_json(registry),
+        Header::new("Cache-Control", "no-store"),
+    )
+}
+
+#[rocket::post("/admin/switch/<name>?<on>")]
+pub fn switch(
+    _admin: AdminKey,
+    name: &str,
+    on: bool,
+    admin: &State<Arc<Admin>>,
+    registry: &State<Arc<Registry>>,
+) -> Result<(), BadRequest<&'static str>> {
+    admin.switch(registry, name, on).map_err(BadRequest)
+}
+
+#[derive(rocket::FromForm)]
+pub struct BanForm<'r> {
+    kind: &'r str,
+    value: &'r str,
+    note: Option<&'r str>,
+}
+
+/// Bans and removes the banned from every setup and running match; a
+/// player id that is an account's also bans its Discord user.
+#[rocket::post("/admin/ban", data = "<form>")]
+pub fn ban(
+    _admin: AdminKey,
+    form: Form<BanForm<'_>>,
+    admin: &State<Arc<Admin>>,
+    accounts: &State<Arc<Accounts>>,
+    registry: &State<Arc<Registry>>,
+) -> Result<String, BadRequest<&'static str>> {
+    let kind = Kind::parse(form.kind).ok_or(BadRequest("no such kind"))?;
+    let note = form.note.unwrap_or_default().trim();
+    admin.add_ban(kind, form.value, note).map_err(BadRequest)?;
+    if kind == Kind::Player {
+        for subject in accounts.discord_subjects(form.value.trim()) {
+            admin
+                .add_ban(Kind::Discord, &subject, note)
+                .map_err(BadRequest)?;
+        }
+    }
+    crate::metrics::admin_action("ban");
+    let swept = registry.admin_sweep(|id, ip| admin.names(id, ip));
+    Ok(swept.to_string())
+}
+
+#[rocket::post("/admin/unban", data = "<form>")]
+pub fn unban(
+    _admin: AdminKey,
+    form: Form<BanForm<'_>>,
+    admin: &State<Arc<Admin>>,
+) -> Result<(), BadRequest<&'static str>> {
+    let kind = Kind::parse(form.kind).ok_or(BadRequest("no such kind"))?;
+    admin
+        .remove_ban(kind, form.value.trim())
+        .map_err(BadRequest)?;
+    crate::metrics::admin_action("unban");
+    Ok(())
+}
+
+#[rocket::post("/admin/g/<id>/end")]
+pub fn end(
+    _admin: AdminKey,
+    id: MatchId,
+    registry: &State<Arc<Registry>>,
+) -> Result<(), BadRequest<&'static str>> {
+    registry.admin_end(id).map_err(BadRequest)?;
+    crate::metrics::admin_action("end");
+    println!("admin: ended match {id}");
+    Ok(())
+}
+
+#[rocket::post("/admin/g/<id>/kick/<member>?<ban>")]
+pub fn kick(
+    _admin: AdminKey,
+    id: MatchId,
+    member: usize,
+    ban: Option<bool>,
+    registry: &State<Arc<Registry>>,
+) -> Result<(), BadRequest<&'static str>> {
+    let ban = ban.unwrap_or(false);
+    registry.admin_kick(id, member, ban).map_err(BadRequest)?;
+    crate::metrics::admin_action(if ban { "ban" } else { "kick" });
+    Ok(())
+}

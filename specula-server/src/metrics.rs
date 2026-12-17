@@ -77,6 +77,10 @@ const SLOT_STATES: &[&str] = &[
     "demo_used",
 ];
 const RENDERERS: &[&str] = &["webgpu", "webgl2", "other"];
+const ADMIN_SWITCHES: &[&str] = &["anonymous_play", "new_games"];
+const BAN_KINDS: &[&str] = &["player", "discord", "ip"];
+const BANNED_ACTIONS: &[&str] = &["host", "join", "chat", "flare", "signin"];
+const ADMIN_ACTIONS: &[&str] = &["end", "kick", "ban", "unban", "switch"];
 
 // Matches and slots.
 
@@ -491,6 +495,42 @@ static SESSIONS_CREATED: LazyLock<IntCounter> = LazyLock::new(|| {
     register_int_counter!("specula_sessions_created_total", "Account sessions opened").unwrap()
 });
 
+static ADMIN_SWITCH: LazyLock<IntGaugeVec> = LazyLock::new(|| {
+    register_int_gauge_vec!(
+        "specula_admin_switch",
+        "1 while an admin switch is on: anonymous_play off, new_games paused",
+        &["switch"]
+    )
+    .unwrap()
+});
+
+static BANS: LazyLock<IntGaugeVec> = LazyLock::new(|| {
+    register_int_gauge_vec!(
+        "specula_bans",
+        "Server-wide bans in force, by kind (player, discord, ip)",
+        &["kind"]
+    )
+    .unwrap()
+});
+
+static BANNED_REFUSALS: LazyLock<IntCounterVec> = LazyLock::new(|| {
+    register_int_counter_vec!(
+        "specula_banned_refusals_total",
+        "Requests refused by a server-wide ban, by what was asked",
+        &["action"]
+    )
+    .unwrap()
+});
+
+static ADMIN_ACTIONS_TOTAL: LazyLock<IntCounterVec> = LazyLock::new(|| {
+    register_int_counter_vec!(
+        "specula_admin_actions_total",
+        "What the admin page did, by action",
+        &["action"]
+    )
+    .unwrap()
+});
+
 static FEEDBACK: LazyLock<IntCounterVec> = LazyLock::new(|| {
     register_int_counter_vec!(
         "specula_feedback_total",
@@ -588,6 +628,18 @@ pub fn init() {
     LazyLock::force(&SIGNUPS);
     LazyLock::force(&SESSIONS_CREATED);
     LazyLock::force(&FEEDBACK);
+    for switch in ADMIN_SWITCHES {
+        ADMIN_SWITCH.with_label_values(&[switch]);
+    }
+    for kind in BAN_KINDS {
+        BANS.with_label_values(&[kind]);
+    }
+    for action in BANNED_ACTIONS {
+        BANNED_REFUSALS.with_label_values(&[action]);
+    }
+    for action in ADMIN_ACTIONS {
+        ADMIN_ACTIONS_TOTAL.with_label_values(&[action]);
+    }
 }
 
 pub fn encode() -> String {
@@ -888,4 +940,25 @@ pub fn session_created() {
 
 pub fn feedback(outcome: &'static str) {
     FEEDBACK.with_label_values(&[&slug(outcome)]).inc();
+}
+
+/// `switch` is one of `ADMIN_SWITCHES`.
+pub fn admin_switch(switch: &'static str, on: bool) {
+    ADMIN_SWITCH.with_label_values(&[switch]).set(i64::from(on));
+}
+
+/// `kind` is one of `BAN_KINDS`.
+pub fn bans(kind: &'static str, count: usize) {
+    BANS.with_label_values(&[kind])
+        .set(i64::try_from(count).unwrap_or(i64::MAX));
+}
+
+/// `action` is one of `BANNED_ACTIONS`.
+pub fn banned_refusal(action: &'static str) {
+    BANNED_REFUSALS.with_label_values(&[action]).inc();
+}
+
+/// `action` is one of `ADMIN_ACTIONS`.
+pub fn admin_action(action: &'static str) {
+    ADMIN_ACTIONS_TOTAL.with_label_values(&[action]).inc();
 }

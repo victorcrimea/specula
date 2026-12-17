@@ -20,8 +20,8 @@ select, button, input[type=text] { font: inherit; color: #e6e9eb; background: rg
 button { cursor: pointer; }
 :disabled { opacity: 0.5; }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 12px; }
-#status, #error, #stopping { margin: 0 0 16px; }
-#status[hidden], #error[hidden], #stopping[hidden] { display: none; }
+#status, #error, #stopping, #paused, #sign-in { margin: 0 0 16px; }
+#status[hidden], #error[hidden], #stopping[hidden], #paused[hidden], #sign-in[hidden] { display: none; }
 #error { color: #e8a0a0; }
 #account[hidden] { display: none; }
 .account-failed { color: #e8a0a0; }
@@ -60,6 +60,8 @@ h2 { font-size: 16px; font-weight: 600; margin: 28px 0 12px; }
 <p class="lang"><label data-i18n>Language <select id="language"><option value="">Default (browser)</option></select></label></p>
 <h1 data-i18n>New game</h1>
 <p id="stopping" hidden data-i18n>The server is shutting down. No new game can start; games in progress play on to their end.</p>
+<p id="paused" hidden data-i18n>New games are paused for now. Games in progress play on, and games waiting for a slot start once new games resume.</p>
+<p id="sign-in" hidden data-i18n>Only signed-in players can host or play a game for now. Sign in to play; you can still watch.</p>
 <p id="queued" hidden></p>
 <p id="status" hidden>
 <span data-i18n>A game is in progress.</span>
@@ -106,6 +108,8 @@ let setup = null;
 
 const showStatus = () => {
   document.getElementById("stopping").hidden = !setup.stopping;
+  document.getElementById("paused").hidden = setup.stopping || !setup.paused;
+  document.getElementById("sign-in").hidden = !setup.sign_in;
   // A setup holds no slot, so anyone may open one; Start then waits in the
   // queue for a slot.
   const queued = document.getElementById("queued");
@@ -118,7 +122,7 @@ const showStatus = () => {
   const back = document.getElementById("back");
   if (setup.match) back.href = "/g/" + setup.match;
   back.hidden = !setup.mine;
-  document.getElementById("start").disabled = setup.stopping;
+  document.getElementById("start").disabled = setup.stopping || setup.paused || setup.sign_in;
 };
 
 // Opens a setup, which the page then goes to (D13).
@@ -312,6 +316,7 @@ const render = () => {
     el.append(preview(entry.preview ?? guessPreview(entry.map)));
     badge(el, T("Replay"));
     if (entry.demo) badge(el, T("Demo"));
+    if (entry.admin_ended) badge(el, T("Ended by an administrator"));
     line(el, fill("Map: %(name)s", { name: mapName(entry.map) }));
     if (entry.host) line(el, fill("Host: %(name)s", { name: entry.host }));
     if (entry.players.length) players(el, entry.players);
