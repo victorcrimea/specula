@@ -1973,6 +1973,8 @@ pub struct MetaSource {
     pub ai_players: Vec<u32>,
     /// A `--demo` match, which the lobby hides from its replays by default.
     pub demo: bool,
+    /// The challenge it is an attempt at.
+    pub challenge: Option<String>,
 }
 
 /// Each player's name, civ and colour, gaia left out.
@@ -2061,6 +2063,10 @@ struct State {
     init_attributes: Option<Vec<u8>>,
     /// The running match's attack-waves schedules, from its init attributes.
     waves: Vec<WaveSchedule>,
+    /// By player number, the state a player first left active for and the
+    /// turn the feed said so: a challenge ranks the defeat, not the
+    /// engine's stop a grace later.
+    settled: Vec<Option<(u8, u32)>>,
     /// No players record of the running match has had its active players'
     /// alliances differ from their teams, so the summary may group by team
     /// even with the teams unlocked.
@@ -2435,6 +2441,7 @@ impl Hub {
                 lock_teams: false,
                 init_attributes: None,
                 waves: Vec::new(),
+                settled: Vec::new(),
                 teams_held: true,
                 new_feed: true,
                 ended: false,
@@ -2609,7 +2616,29 @@ impl Hub {
         }
         // The players record does not carry the time notes (kind 31 does).
         players.time_notes = state.observer.players.time_notes.clone();
+        let turn = state.turn;
+        if state.settled.len() < players.players.len() {
+            state.settled.resize(players.players.len(), None);
+        }
+        for (settled, player) in state.settled.iter_mut().zip(&players.players) {
+            if settled.is_none() && player.state != seat::PLAYER_ACTIVE {
+                *settled = Some((player.state, turn));
+            }
+        }
         state.observer.set_players(players);
+    }
+
+    /// The state `player` first left active for (1 defeated, 2 won) and
+    /// the turn of it, in the running or last match.
+    pub fn settled_state(&self, player: u8) -> Option<(u8, u32)> {
+        let state = self.state.lock().unwrap();
+        state.settled.get(usize::from(player)).copied().flatten()
+    }
+
+    /// The history id of the match being encoded, or the last one; 0
+    /// before its first turn.
+    pub fn encoding_match(&self) -> u64 {
+        self.state.lock().unwrap().match_id
     }
 
     /// The engine's time notes, which the players record does not carry.
@@ -3716,6 +3745,7 @@ impl Hub {
             ai_known: true,
             demo: source.demo,
             admin_ended: state.admin_ended,
+            challenge: source.challenge,
             // Only the end writes it, so a match cut short stays undecided.
             decided: ended.then_some(decided),
             winners: if ended { winners } else { Vec::new() },
@@ -3789,6 +3819,7 @@ impl Hub {
             }
             state.ended = false;
             state.final_seen = false;
+            state.settled.clear();
             state.first_turn = turn;
             self.flush_pending(state);
             let players = state.seat_players.clone();

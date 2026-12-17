@@ -130,6 +130,7 @@ pub fn setup_json(status: &Status) -> String {
     json.raw("seat", &status.seat.unwrap_or(0).to_string());
     json.boolean("admin_ended", status.admin_ended);
     json.boolean("admin_live", status.admin_live);
+    json.text("challenge", status.challenge.as_deref().unwrap_or_default());
     if let Some((wall_left, game_limit)) = status.limits {
         json.raw("wall_left_ms", &wall_left.as_millis().to_string());
         json.raw("game_limit_ms", &game_limit.as_millis().to_string());
@@ -195,6 +196,9 @@ pub struct Status {
     pub admin_ended: bool,
     /// The visitor is the server admin, watching without the delay.
     pub admin_live: bool,
+    /// The challenge the game is an attempt at, whose page the match-over
+    /// panel links; the registry fills it in.
+    pub challenge: Option<String>,
 }
 
 pub struct Play {
@@ -240,6 +244,9 @@ pub struct Play {
     metadata_saved: Arc<(Mutex<bool>, Condvar)>,
     /// None for a game without human seats: a leaf lock.
     start_hold: Mutex<Option<StartHold>>,
+    /// A challenge's cap: reaching the game limit is surviving it, so the
+    /// human seats win rather than whoever scores higher.
+    humans_win_limit: AtomicBool,
 }
 
 /// The game's first turns wait until every human seat's page has its first
@@ -398,7 +405,19 @@ impl Play {
             leases: Arc::new(lease::Leases::default()),
             metadata_saved: Arc::new((Mutex::new(false), Condvar::new())),
             start_hold: Mutex::new(None),
+            humans_win_limit: AtomicBool::new(false),
         }
+    }
+
+    pub fn set_humans_win_limit(&self, win: bool) {
+        self.humans_win_limit.store(win, Ordering::SeqCst);
+    }
+
+    /// The newest summary capture of the running or last game, and its
+    /// turn.
+    pub fn last_summary(&self) -> Option<(u32, Arc<[u8]>)> {
+        let inner = self.inner.lock().unwrap();
+        inner.game.as_ref()?.last_full.clone()
     }
 
     pub fn dirs(&self) -> &EngineDirs {
@@ -891,6 +910,7 @@ impl Play {
             next: None,
             admin_ended: self.admin_ended(),
             admin_live: false,
+            challenge: None,
         }
     }
 
@@ -1544,7 +1564,20 @@ impl Play {
                     .copied()
                     .filter(|player| !left.contains(player))
                     .collect();
-                let outcome = score::decide(&scores, &competing);
+                let humans: Vec<u8> = self
+                    .humans
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .copied()
+                    .filter(|player| competing.contains(player))
+                    .collect();
+                let outcome = if self.humans_win_limit.load(Ordering::SeqCst) && !humans.is_empty()
+                {
+                    score::Outcome::Winners(humans)
+                } else {
+                    score::decide(&scores, &competing)
+                };
                 let groups = score::groups(&scores, &competing);
                 let losers: Vec<u8> = match &outcome {
                     score::Outcome::Winners(winners) => active

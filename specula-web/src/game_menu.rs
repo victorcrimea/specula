@@ -244,6 +244,9 @@ pub struct Status {
     pub admin_ended: bool,
     /// The visitor is the server admin, whose stream has no delay.
     pub admin_live: bool,
+    /// The slug of the challenge the game was an attempt at, empty for
+    /// none.
+    pub challenge: String,
 }
 
 pub async fn status() -> Result<Status, String> {
@@ -283,6 +286,10 @@ pub async fn status() -> Result<Status, String> {
             .unwrap_or_default(),
         admin_ended: flag("admin_ended"),
         admin_live: flag("admin_live"),
+        challenge: js_sys::Reflect::get(&json, &"challenge".into())
+            .ok()
+            .and_then(|value| value.as_string())
+            .unwrap_or_default(),
     })
 }
 

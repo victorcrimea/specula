@@ -52,12 +52,16 @@ h2 { font-size: 16px; font-weight: 600; margin: 28px 0 12px; }
 
 .empty { color: #8a949a; margin: 0; }
 #more { margin-top: 12px; }
+#challenges { display: flex; flex-direction: column; gap: 8px; margin: 0 0 16px; }
+#challenges[hidden] { display: none; }
+.challenge { padding: 8px 12px; border: 1px solid #8fc1e3; border-radius: 4px; background: #14181b; }
 #more[hidden] { display: none; }
 </style>
 </head>
 <body>
 <main>
 <p class="lang"><label data-i18n>Language <select id="language"><option value="">Default (browser)</option></select></label></p>
+<div id="challenges" hidden></div>
 <h1 data-i18n>New game</h1>
 <p id="stopping" hidden data-i18n>The server is shutting down. No new game can start; games in progress play on to their end.</p>
 <p id="paused" hidden data-i18n>New games are paused for now. Games in progress play on, and games waiting for a slot start once new games resume.</p>
@@ -318,6 +322,7 @@ const render = () => {
     badge(el, T("Replay"));
     if (entry.demo) badge(el, T("Demo"));
     if (entry.admin_ended) badge(el, T("Ended by an administrator"));
+    if (entry.challenge) badge(el, T("Challenge"));
     line(el, fill("Map: %(name)s", { name: mapName(entry.map) }));
     if (entry.host) line(el, fill("Host: %(name)s", { name: entry.host }));
     if (entry.players.length) players(el, entry.players);
@@ -336,9 +341,41 @@ const render = () => {
   document.getElementById("more").hidden = !lobby.more;
 };
 
+// The challenges open now, each linking its page (rules, Play and its
+// leaderboard).
+let challenges = [];
+const renderChallenges = () => {
+  const box = document.getElementById("challenges");
+  const tag = (document.documentElement.lang || "en").replace("-", "_");
+  box.replaceChildren(...challenges.map((entry) => {
+    const p = document.createElement("p");
+    p.className = "challenge";
+    const title = entry.title[tag] ?? entry.title[tag.split("_")[0]] ?? entry.title.en ?? entry.slug;
+    p.append(fill("Challenge: %(title)s, open until %(end)s.", {
+      title, end: new Date(entry.ends).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }),
+    }) + " ");
+    const a = document.createElement("a");
+    a.href = "/" + entry.slug;
+    a.textContent = T("Rules and leaderboard");
+    p.append(a);
+    return p;
+  }));
+  box.hidden = !challenges.length;
+};
+const loadChallenges = async () => {
+  try {
+    const response = await fetch("/challenges.json");
+    if (response.ok) {
+      challenges = (await response.json()).open;
+      renderChallenges();
+    }
+  } catch {}
+};
+
 const refresh = async () => {
   if (document.hidden) return;
   loadStatus();
+  loadChallenges();
   try {
     const response = await fetch("/lobby.json?replays=" + replayCount + (unfinished.checked ? "&unfinished=true" : "") + (demo.checked ? "&demo=true" : ""));
     if (response.ok) {
@@ -363,6 +400,7 @@ demo.addEventListener("change", () => {
 });
 document.addEventListener("visibilitychange", refresh);
 window.speculaOnLanguage(render);
+window.speculaOnLanguage(renderChallenges);
 refresh();
 setInterval(refresh, REFRESH_MS);
 </script>

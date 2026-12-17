@@ -854,6 +854,18 @@ impl Settings {
     /// The settings a networked host's setup page holds after loading, in
     /// vanilla's order: the `SetupWindow` load handlers, then
     /// `GameSettingsController.onLoad`, then the controls' `onLoad`.
+    /// `open` for a challenge's attributes, which must apply whole: a
+    /// setup quietly back at the defaults would be another challenge.
+    pub fn open_strict(
+        catalog: &Catalog,
+        attributes: &Value,
+        seated: &[u8],
+        default_delay_secs: u32,
+    ) -> Result<Settings, String> {
+        Settings::new(catalog, default_delay_secs)?.from_init_attributes(catalog, attributes)?;
+        Settings::open(catalog, Some(attributes), seated, default_delay_secs)
+    }
+
     pub fn open(
         catalog: &Catalog,
         batch: Option<&Value>,

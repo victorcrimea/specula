@@ -979,12 +979,14 @@ impl MatchOver {
         if !ended {
             self.reason_asked = false;
             self.admin_ended.set(false);
+            show_challenge_link("");
         } else if !self.reason_asked && !match_base().is_empty() {
             self.reason_asked = true;
             let admin_ended = Rc::clone(&self.admin_ended);
             wasm_bindgen_futures::spawn_local(async move {
                 if let Ok(status) = game_menu::status().await {
                     admin_ended.set(status.admin_ended);
+                    show_challenge_link(&status.challenge);
                 }
             });
         }
@@ -1135,6 +1137,23 @@ async fn replay_served() -> bool {
         .ok()
         .and_then(|response| response.dyn_into::<Response>().ok())
         .is_some_and(|response| response.ok())
+}
+
+/// The match over popup's way back to the challenge the game was an
+/// attempt at, its result and its leaderboard; hidden for `""`. An older
+/// page has no such button.
+fn show_challenge_link(slug: &str) {
+    let Some(button) = web_sys::window()
+        .and_then(|window| window.document())
+        .and_then(|document| document.get_element_by_id("match-over-challenge"))
+        .and_then(|element| element.dyn_into::<HtmlElement>().ok())
+    else {
+        return;
+    };
+    if !slug.is_empty() {
+        let _ = button.set_attribute("data-href", &format!("/{slug}"));
+    }
+    button.set_hidden(slug.is_empty());
 }
 
 /// The match over popup's New match and Rematch, and the bar's button
@@ -2991,6 +3010,23 @@ pub fn lobby_main() {
 #[wasm_bindgen]
 pub fn lobby_civ_name(code: &str) -> String {
     setup::civ_name(code)
+}
+
+/// A setup's description, as the setup page and the Match Settings
+/// dialog show it, into `element`: for a challenge's page, which has its
+/// attributes, the observers' `{mode, delay}` and `/catalog.json`.
+#[wasm_bindgen]
+pub fn describe_setup(
+    element: &web_sys::HtmlElement,
+    attributes: &JsValue,
+    observers: &JsValue,
+    catalog: &JsValue,
+) {
+    let Some(document) = web_sys::window().and_then(|window| window.document()) else {
+        return;
+    };
+    let lines = setup::game_description(attributes, observers, catalog);
+    setup::render_description(&document, element, &lines);
 }
 
 /// Entry point of setup.html, a match's setup (D13): the host edits the

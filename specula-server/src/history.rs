@@ -153,6 +153,9 @@ pub struct Meta {
     pub demo: bool,
     /// The server admin ended it (D55), which its pages say.
     pub admin_ended: bool,
+    /// The slug of the challenge it was an attempt at, for the lobby's
+    /// badge.
+    pub challenge: Option<String>,
 }
 
 /// Name, civ code and 0xRRGGBB colour of a player, gaia left out.
@@ -179,6 +182,7 @@ impl Meta {
             "winners": self.winners,
             "demo": self.demo,
             "admin_ended": self.admin_ended,
+            "challenge": self.challenge,
         })
         .to_string()
         .into_bytes()
@@ -222,6 +226,10 @@ impl Meta {
                 .get("admin_ended")
                 .and_then(|ended| ended.as_bool())
                 .unwrap_or(false),
+            challenge: value
+                .get("challenge")
+                .and_then(|slug| slug.as_str())
+                .map(str::to_string),
             winners: value
                 .get("winners")
                 .and_then(|winners| winners.as_array())
@@ -297,6 +305,9 @@ pub struct History {
     /// Matches still being written, by any hub: one hub's write must not
     /// evict another's running match.
     live: HashSet<u64>,
+    /// Matches a challenge board ranks (CHALLENGE.md 2): a disputed result
+    /// must stay checkable, so the limit never evicts them.
+    pinned: HashSet<u64>,
     /// The recompression workers' queue, if they run.
     queue: Option<Arc<Queue>>,
 }
@@ -313,6 +324,7 @@ impl History {
             terrains: HashMap::new(),
             data: HashMap::new(),
             live: HashSet::new(),
+            pinned: HashSet::new(),
             queue: None,
         };
         // Listed before any migration renames a directory: a directory
@@ -377,6 +389,11 @@ impl History {
         {
             queue.push_front(match_id);
         }
+    }
+
+    /// Replaces the challenge boards' matches, which eviction skips.
+    pub fn set_pinned(&mut self, pinned: HashSet<u64>) {
+        self.pinned = pinned;
     }
 
     pub fn set_queue(&mut self, queue: Arc<Queue>) {
@@ -627,6 +644,16 @@ impl History {
             .get(&match_id)
             .and_then(|stored| stored.meta.as_ref())
             .is_some_and(|meta| meta.admin_ended)
+    }
+
+    /// The challenge stored match `match_id` was an attempt at.
+    pub fn challenge(&self, match_id: u64) -> Option<String> {
+        self.matches
+            .get(&match_id)?
+            .meta
+            .as_ref()?
+            .challenge
+            .clone()
     }
 
     pub fn match_of(&self, uuid: MatchId) -> Option<u64> {
@@ -966,7 +993,12 @@ impl History {
             .matches
             .keys()
             .copied()
-            .filter(|id| *id != writing && !protect.contains(id) && !self.live.contains(id))
+            .filter(|id| {
+                *id != writing
+                    && !protect.contains(id)
+                    && !self.live.contains(id)
+                    && !self.pinned.contains(id)
+            })
             .collect();
         // Stable, so each group stays oldest first.
         oldest.sort_by_key(|id| self.matches.get(id).is_some_and(Stored::has_human));

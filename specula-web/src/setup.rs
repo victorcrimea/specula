@@ -1042,6 +1042,11 @@ fn save_settings(state: &JsValue) {
     if you.is_none() || you != get(state, "host").as_f64() {
         return;
     }
+    // A challenge's setup is not the host's own, so their next new game
+    // should not start from it.
+    if get(state, "challenge").is_object() {
+        return;
+    }
     let Some(json) = js_sys::JSON::stringify(&get(state, "attributes"))
         .ok()
         .and_then(|json| json.as_string())
@@ -1999,6 +2004,11 @@ struct View {
     reserved: Vec<JsValue>,
     you: Option<usize>,
     host: bool,
+    /// The host may change the settings: not in a challenge's setup,
+    /// whose host only picks what `challenge` lets them, and starts.
+    edit: bool,
+    /// A challenge's lock (its `seat`, `editable` and `civs`), else null.
+    challenge: JsValue,
     seated: Option<usize>,
     scenario: bool,
     count: usize,
@@ -2019,12 +2029,16 @@ impl View {
                 .and_then(|member| get(member, "player").as_f64())
                 .map(|player| player as usize)
         });
+        let host = you.is_some() && you == host_index;
+        let challenge = get(&state, "challenge");
         View {
             catalog: page.catalog.clone(),
             settings: get(&attributes, "settings"),
             scenario: flag(&offer, "scenario"),
             count: number(&state, "player_count") as usize,
-            host: you.is_some() && you == host_index,
+            host,
+            edit: host && !challenge.is_object(),
+            challenge,
             attributes,
             offer,
             members,
@@ -2033,6 +2047,16 @@ impl View {
             seated,
             state,
         }
+    }
+
+    /// Whether the visitor may change `name` of slot `index` themselves:
+    /// their own slot, and in a challenge only what it leaves open.
+    fn own_pick(&self, name: &str, index: usize) -> bool {
+        self.seated == Some(index + 1)
+            && (!self.challenge.is_object()
+                || strings(&self.challenge, "editable")
+                    .iter()
+                    .any(|editable| editable == name))
     }
 
     fn player(&self, index: usize) -> JsValue {
@@ -2103,7 +2127,10 @@ fn render_chrome(page: &Page, view: &View) {
         ),
     );
 
-    show(&dom.step_down, view.seated.is_some());
+    show(
+        &dom.step_down,
+        view.seated.is_some() && !view.challenge.is_object(),
+    );
     let my_ready = view
         .you
         .and_then(|you| {
@@ -2532,7 +2559,7 @@ fn render_controls(page: &Page, view: &View) {
     let document = &page.dom.document;
     let catalog = &view.catalog;
     let offer = &view.offer;
-    let host = view.host;
+    let host = view.edit;
     let scenario = view.scenario;
     let free = host && !scenario;
 
@@ -3035,8 +3062,8 @@ fn render_players(shared: &Shared, page: &mut Page, view: &View) {
         .as_f64()
         .map(|index| index as usize);
     let unassigned = translate("Unassigned");
-    show(&page.dom.reset_civs, view.host && !view.scenario);
-    show(&page.dom.reset_teams, view.host && !view.scenario);
+    show(&page.dom.reset_civs, view.edit && !view.scenario);
+    show(&page.dom.reset_teams, view.edit && !view.scenario);
     for (index, row) in page.rows.iter().enumerate() {
         let used = index < view.count;
         show(&row.line, used);
@@ -3094,7 +3121,12 @@ fn render_players(shared: &Shared, page: &mut Page, view: &View) {
 
         // Color: a swatch, which the host opens to pick another.
         let color_locked = color_locked.get(index).and_then(JsValue::as_bool) == Some(true);
-        enable(&row.color, view.host && !color_locked && !view.scenario);
+        enable(
+            &row.color,
+            (view.edit || (view.challenge.is_object() && view.own_pick("color", index)))
+                && !color_locked
+                && !view.scenario,
+        );
         let options: Vec<(String, String)> = colors
             .iter()
             .map(|color| {
@@ -3167,7 +3199,7 @@ fn render_players(shared: &Shared, page: &mut Page, view: &View) {
             let shown = ai.map(|ai| ai_label(&text(ai, "bot"))).unwrap_or_default();
             options.push(option(&who_value, shown));
         }
-        show(&row.who, view.host);
+        show(&row.who, view.edit);
         fill(&document, &row.who, &options, &who_value);
         let who_text = if let Some(human) = human {
             let name = text(human, "name");
@@ -3186,8 +3218,11 @@ fn render_players(shared: &Shared, page: &mut Page, view: &View) {
             unassigned.clone()
         };
         let open = human.is_none() && ai.is_none() && !is_removed && reserved_for.is_none();
-        let can_take = open && view.you.is_some() && view.seated != Some(index + 1);
-        show(&row.who_text, !view.host && !can_take);
+        let can_take = open
+            && view.you.is_some()
+            && view.seated != Some(index + 1)
+            && !view.challenge.is_object();
+        show(&row.who_text, !view.edit && !can_take);
         row.who_text.set_text_content(Some(&who_text));
         let _ = row.who_text.set_attribute(
             "style",
@@ -3231,14 +3266,24 @@ fn render_players(shared: &Shared, page: &mut Page, view: &View) {
         }
 
         // Civ and team.
-        let civ_enabled = (view.host || view.seated == Some(index + 1))
+        let civ_enabled = (view.edit || view.own_pick("civ", index))
             && civ_locked.get(index).and_then(JsValue::as_bool) != Some(true);
-        let mut options = vec![option("random", tc("civilization", "Random"))];
+        // A challenge may name the civs its player picks from.
+        let allowed = strings(&view.challenge, "civs");
+        let mut options = Vec::new();
+        if allowed.is_empty() {
+            options.push(option("random", tc("civilization", "Random")));
+        }
         for civ in list(catalog, "civs") {
-            if flag(&civ, "selectable") {
-                let code = text(&civ, "code");
+            let code = text(&civ, "code");
+            if flag(&civ, "selectable") && (allowed.is_empty() || allowed.contains(&code)) {
                 options.push(option(&code, civ_name(&code)));
             }
+        }
+        // The slot's own civ stays shown, even one the list leaves out.
+        let current = text(&data, "Civ");
+        if !options.iter().any(|(value, _)| *value == current) {
+            options.push(option(&current, civ_name(&current)));
         }
         enable(&row.civ, civ_enabled);
         fill(&document, &row.civ, &options, &text(&data, "Civ"));
@@ -3246,7 +3291,7 @@ fn render_players(shared: &Shared, page: &mut Page, view: &View) {
         options.extend((0..max_teams).map(|team| option(team, team + 1)));
         enable(
             &row.team,
-            view.host
+            view.edit
                 && !view.scenario
                 && team_locked.get(index).and_then(JsValue::as_bool) != Some(true),
         );
@@ -3372,7 +3417,7 @@ fn render_ai_waves(page: &Page, view: &View, ai: &JsValue, bot: &str) {
         &dom.ai_waves_interval,
         &dom.ai_waves_survive,
     ] {
-        enable(select, view.host);
+        enable(select, view.edit);
     }
 }
 
@@ -3424,7 +3469,7 @@ fn render_ai_config(page: &mut Page, view: &View) {
         &text(&ai, "behavior"),
     );
     for select in [&dom.ai_bot, &dom.ai_difficulty, &dom.ai_behavior] {
-        enable(select, view.host);
+        enable(select, view.edit);
     }
     render_ai_waves(page, view, &ai, &bot);
     let description = ais
@@ -3467,7 +3512,7 @@ fn render_spectators(shared: &Shared, page: &mut Page, view: &View) {
             tag.set_text_content(Some(&translate("Host")));
             let _ = item.append_child(&tag);
         }
-        if view.host {
+        if view.edit {
             let seat: HtmlSelectElement = create(document, "select");
             let mut options = vec![option("", translate("Seat"))];
             options.extend((0..view.count).map(|slot| option(slot, slot + 1)));

@@ -2,6 +2,7 @@ mod accounts;
 mod actors;
 mod admin;
 mod catalog;
+mod challenge;
 mod chat;
 mod classify;
 mod compress;
@@ -263,11 +264,29 @@ async fn main() {
         Arc::clone(&config),
         path.clone(),
         delay,
-        history,
+        history.clone(),
         broadcast,
         catalog,
         Arc::clone(&usage),
     ));
+    let challenges = match challenge::Challenges::open(
+        &config::tuning().challenges,
+        registry.catalog().map(|(catalog, _)| catalog),
+        &admin_db,
+        accounts.enabled(),
+        history,
+        u32::try_from(delay.as_secs()).unwrap_or(u32::MAX),
+    ) {
+        Ok(challenges) => Arc::new(challenges),
+        Err(error) => {
+            eprintln!("{error}");
+            std::process::exit(1);
+        }
+    };
+    if let Some(summary) = challenges.summary() {
+        println!("{summary}");
+    }
+    registry.set_challenges(Arc::clone(&challenges));
     let admin = match &config.admin_key {
         None => Admin::off(),
         Some(key) => match Admin::open(key.clone(), &admin_db, &registry) {
@@ -323,6 +342,7 @@ async fn main() {
         .manage(config)
         .manage(Arc::new(accounts))
         .manage(Arc::new(admin))
+        .manage(challenges)
         .manage(web::Pkg::default())
         .manage(web::AssetsSize::default())
         .manage(web::AtlasVersions::default())
@@ -393,7 +413,12 @@ async fn main() {
                 admin::ban,
                 admin::unban,
                 admin::end,
-                admin::kick
+                admin::kick,
+                challenge::page,
+                challenge::state,
+                challenge::open_list,
+                challenge::play,
+                challenge::admin_remove
             ],
         )
         .mount("/", FileServer::from(config::web_root()))
@@ -656,6 +681,7 @@ fn play_status(id: MatchId, registry: &State<Arc<Registry>>, player: Player) -> 
                 next: None,
                 admin_ended: registry.admin_ended(id),
                 admin_live: false,
+                challenge: None,
             }
         }
     };
@@ -672,6 +698,7 @@ fn play_status(id: MatchId, registry: &State<Arc<Registry>>, player: Player) -> 
         limits: registry.limits(id),
         next,
         admin_live,
+        challenge: registry.challenge_of(id),
         ..status
     };
     Some(Json(

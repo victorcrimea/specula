@@ -1,0 +1,292 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="/i18n.js"></script>
+<script src="/nickname-hint.js"></script>
+<script src="/account.js"></script>
+<title data-i18n>Challenge</title>
+<style>
+html, body { margin: 0; min-height: 100%; background: #0f1214; color: #e6e9eb;
+  font: 14px system-ui, sans-serif; }
+main { max-width: 960px; margin: 0 auto; padding: 24px 16px 72px; }
+h1 { font-size: 22px; font-weight: 600; margin: 0 0 8px; }
+h2 { font-size: 16px; font-weight: 600; margin: 28px 0 12px; }
+p { margin: 0 0 10px; }
+a { color: #8fc1e3; }
+label { display: inline-flex; align-items: center; gap: 6px; }
+select, button, input[type=text] { font: inherit; color: #e6e9eb; background: rgba(15, 18, 20, 0.85);
+  border: 1px solid #3a4248; border-radius: 4px; padding: 4px 8px; }
+button { cursor: pointer; }
+:disabled { opacity: 0.5; }
+[hidden] { display: none !important; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 12px; }
+.lang { text-align: right; margin: 0 0 8px; }
+.window { color: #b8c0c5; }
+.description { white-space: pre-line; }
+#error, .account-failed { color: #e8a0a0; }
+#unclaimed { padding: 8px 12px; border: 1px solid #8fc1e3; border-radius: 4px; }
+.nickname-hint { display: inline-flex; align-items: center; gap: 6px; }
+.hint-icon { width: 20px; height: 20px; padding: 0; border: 1px solid #3a4248; border-radius: 50%;
+  background: rgba(15, 18, 20, 0.85); color: #8fc1e3; font: italic 700 13px/18px serif; cursor: help; }
+.hint-tip { position: fixed; z-index: 1; max-width: min(320px, calc(100vw - 16px)); box-sizing: border-box;
+  padding: 6px 10px; background: #1b2024; border: 1px solid #3a4248; border-radius: 4px; }
+/* As the setup page's description: one line per setting, its name
+   highlighted. */
+#conditions { white-space: pre-wrap; line-height: 1.6; padding: 8px 12px; border: 1px solid #3a4248;
+  border-radius: 4px; background: #14181b; }
+#conditions .label { color: #ffd24a; font-weight: 600; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #262c31; }
+th { color: #b8c0c5; font-weight: 600; }
+td.number { font-variant-numeric: tabular-nums; }
+tr.removed td { opacity: 0.5; text-decoration: line-through; }
+.empty { color: #8a949a; }
+.badge { padding: 0 6px; border: 1px solid #3a4248; border-radius: 8px; font-size: 12px; color: #b8c0c5; }
+.scroll { overflow-x: auto; }
+</style>
+</head>
+<body>
+<main>
+<p class="lang"><label data-i18n>Language <select id="language"><option value="">Default (browser)</option></select></label></p>
+<p><a href="/" data-i18n>Back to the lobby</a></p>
+<h1 id="title"></h1>
+<p id="window" class="window"></p>
+<p id="description" class="description"></p>
+
+<h2 data-i18n>Rules</h2>
+<p id="ranking"></p>
+<p data-i18n>Every attempt counts and the leaderboard shows your best one. Times are game time, so pauses do not count.</p>
+<p id="picks"></p>
+
+<h2 data-i18n>Take the challenge</h2>
+<p id="account" class="row" hidden></p>
+<p id="unclaimed" hidden data-i18n>You have results that are not on the leaderboard yet. Sign in to put them there: the results you played in this browser move to your account.</p>
+<form id="play">
+<div class="row">
+<span class="nickname-hint"><label><span data-i18n>Nickname</span> <input id="nickname" name="nickname" type="text" required minlength="3" maxlength="20" pattern="(?=.*[A-Za-z])[A-Za-z0-9._\-]+" autocomplete="nickname" spellcheck="false" aria-describedby="nickname-rule"></label><button class="hint-icon" type="button" aria-label="3 to 20 letters, digits, dots, hyphens or underscores, with at least one letter." aria-controls="nickname-rule" aria-expanded="false" data-i18n-attrs="aria-label">i</button><span id="nickname-rule" class="hint-tip" role="tooltip" hidden data-i18n>3 to 20 letters, digits, dots, hyphens or underscores, with at least one letter.</span></span>
+<button id="start" type="submit" data-i18n>Start an attempt</button>
+</div>
+<p id="error" hidden></p>
+</form>
+<p id="closed"></p>
+
+<h2 data-i18n>Leaderboard</h2>
+<div class="scroll"><table id="board"></table></div>
+<p id="board-empty" class="empty" hidden data-i18n>Nobody is on the leaderboard yet.</p>
+
+<h2 data-i18n>Your results</h2>
+<div class="scroll"><table id="mine"></table></div>
+<p id="mine-empty" class="empty" hidden data-i18n>You have not played this challenge yet.</p>
+
+<div id="removed-box" hidden>
+<h2 data-i18n>Removed entries</h2>
+<div class="scroll"><table id="removed"></table></div>
+</div>
+
+<h2 data-i18n>Game settings</h2>
+<div id="conditions"></div>
+</main>
+<script>
+const T = (text) => window.speculaT(text);
+const fill = (text, values) => {
+  let out = T(text);
+  for (const [name, value] of Object.entries(values)) out = out.replace("%(" + name + ")s", () => value);
+  return out;
+};
+const slug = location.pathname.replace(/^\/+|\/+$/g, "");
+const NICKNAME_KEY = "specula.nickname";
+const REFRESH_MS = 15000;
+const form = document.getElementById("play");
+const error = document.getElementById("error");
+const nickname = document.getElementById("nickname");
+try { nickname.value = localStorage.getItem(NICKNAME_KEY) ?? ""; } catch {}
+let state = null;
+let catalog = null;
+let describe = null;
+
+const clock = (seconds) => {
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const s = seconds % 60;
+  const two = (n) => String(n).padStart(2, "0");
+  return h ? h + ":" + two(m) + ":" + two(s) : m + ":" + two(s);
+};
+const when = (ms) => new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+const utc = (ms) => new Date(ms).toISOString().slice(0, 16).replace("T", " ") + " UTC";
+const civName = (code) => (code && window.speculaCivName ? window.speculaCivName(code) : code);
+// The config's text by the page's language: the exact code, then its
+// language alone, then English.
+const localized = (table) => {
+  if (!table) return "";
+  const tag = (document.documentElement.lang || "en").replace("-", "_");
+  return table[tag] ?? table[tag.split("_")[0]] ?? table.en ?? "";
+};
+const outcome = (row) => {
+  const time = clock(row.game_secs);
+  switch (row.outcome) {
+    case "won": return fill("Won in %(time)s", { time });
+    case "survived": return fill("Survived to the end (%(time)s)", { time });
+    case "defeated": return fill("Defeated at %(time)s", { time });
+    default: return fill("Left at %(time)s", { time });
+  }
+};
+const cell = (tr, text, number) => {
+  const td = document.createElement(tr.parentElement?.tagName === "THEAD" ? "th" : "td");
+  if (number) td.className = "number";
+  if (text instanceof Node) td.append(text);
+  else td.textContent = text ?? "";
+  tr.append(td);
+  return td;
+};
+const watch = (row) => {
+  const a = document.createElement("a");
+  a.href = "/g/" + row.match;
+  a.textContent = T("Watch");
+  return a;
+};
+const adminButton = (row, removed) => {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = T(removed ? "Remove" : "Restore");
+  button.addEventListener("click", async () => {
+    if (removed && !confirm(fill("Remove %(name)s's entry from the leaderboard?", { name: row.nickname }))) return;
+    await fetch("/admin/challenge/" + slug + "/" + row.id + "?removed=" + removed, { method: "POST" }).catch(() => null);
+    refresh();
+  });
+  return button;
+};
+const table = (element, rows, ranked, admin) => {
+  element.replaceChildren();
+  if (!rows.length) return;
+  const head = document.createElement("thead");
+  const top = document.createElement("tr");
+  head.append(top);
+  if (ranked) cell(top, T("Rank"));
+  cell(top, T("Player"));
+  cell(top, T("Civilization"));
+  cell(top, T("Result"));
+  cell(top, T("Economy score"));
+  cell(top, T("Date"));
+  cell(top, "");
+  if (admin) cell(top, "");
+  const body = document.createElement("tbody");
+  for (const row of rows) {
+    const tr = document.createElement("tr");
+    if (row.removed) tr.className = "removed";
+    if (ranked) cell(tr, String(row.rank), true);
+    cell(tr, row.nickname);
+    cell(tr, civName(row.civ));
+    const result = cell(tr, outcome(row));
+    if (!ranked && !row.owned && state.accounts && !state.signed_in) {
+      const badge = document.createElement("span");
+      badge.className = "badge";
+      badge.textContent = T("Not ranked until you sign in");
+      result.append(" ", badge);
+    }
+    cell(tr, String(row.economy), true);
+    cell(tr, when(row.ended));
+    cell(tr, watch(row));
+    if (admin) cell(tr, adminButton(row, !row.removed));
+    body.append(tr);
+  }
+  element.append(head, body);
+};
+
+const render = () => {
+  if (!state) return;
+  const title = localized(state.title) || slug;
+  document.getElementById("title").textContent = title;
+  document.title = title;
+  document.getElementById("description").textContent = localized(state.description);
+  const windowLine = document.getElementById("window");
+  const range = { start: when(state.starts), end: when(state.ends) };
+  windowLine.textContent = fill("Open from %(start)s to %(end)s", range) + " (" + utc(state.starts) + " - " + utc(state.ends) + ")";
+  document.getElementById("ranking").textContent = fill(
+    "The longer you survive, up to %(minutes)s minutes of game time, the higher you rank. Beating the AI before then ranks above everyone who only survived, the faster the better. Ties go to the higher economy score.",
+    { minutes: state.cap_mins });
+  const picks = [];
+  if (state.editable.includes("civ")) {
+    picks.push(state.civs.length
+      ? fill("You pick your civilization from: %(civs)s.", { civs: state.civs.map(civName).join(", ") })
+      : T("You pick your civilization."));
+  }
+  if (state.editable.includes("color")) picks.push(T("You pick your color."));
+  picks.push(T("Everything else is fixed."));
+  document.getElementById("picks").textContent = picks.join(" ");
+
+  const open = state.status === "open";
+  const closed = document.getElementById("closed");
+  closed.textContent = state.status === "upcoming"
+    ? fill("The challenge opens %(start)s.", range)
+    : state.status === "ended" ? T("The challenge has ended. The leaderboard is final.") : "";
+  closed.hidden = open;
+  // The admin may try a challenge outside its window.
+  form.hidden = !open && !state.admin;
+  document.getElementById("unclaimed").hidden = !state.unclaimed;
+
+  table(document.getElementById("board"), state.board, true, state.admin);
+  document.getElementById("board-empty").hidden = state.board.length > 0;
+  table(document.getElementById("mine"), state.mine, false, false);
+  document.getElementById("mine-empty").hidden = state.mine.length > 0;
+  document.getElementById("removed-box").hidden = !state.removed.length;
+  table(document.getElementById("removed"), state.removed, false, state.admin);
+
+  if (describe && catalog) {
+    describe(document.getElementById("conditions"), state.attributes, state.observers, catalog);
+  }
+};
+
+const refresh = async () => {
+  if (document.hidden) return;
+  try {
+    const response = await fetch("/" + slug + "/state", { cache: "no-store" });
+    if (response.ok) {
+      state = await response.json();
+      render();
+    }
+  } catch {}
+};
+
+form.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  error.hidden = true;
+  const body = new URLSearchParams(new FormData(form));
+  const response = await fetch("/" + slug + "/play", { method: "POST", body }).catch(() => null);
+  if (response?.ok) {
+    try { localStorage.setItem(NICKNAME_KEY, nickname.value); } catch {}
+    location.href = "/g/" + (await response.text());
+    return;
+  }
+  const reason = response ? await response.text() : "";
+  if (reason === "bad nickname") window.speculaNicknameHint(nickname);
+  error.textContent = fill("Cannot start the game: %(error)s", { error: T(reason) });
+  error.hidden = false;
+});
+
+window.speculaOnLanguage(render);
+document.addEventListener("visibilitychange", refresh);
+refresh();
+setInterval(refresh, REFRESH_MS);
+window.speculaChallengeReady = (describeSetup) => {
+  describe = describeSetup;
+  fetch("/catalog.json").then((response) => (response.ok ? response.json() : null)).then((json) => {
+    catalog = json;
+    render();
+  }).catch(() => {});
+};
+</script>
+<script type="module">
+const glue = "/pkg/specula_web.js?v=GLUE";
+const wasm = "/pkg/specula_web_bg.wasm?v=WASM";
+const { default: init, lobby_main, lobby_civ_name, describe_setup } = await import(glue);
+await init({ module_or_path: wasm });
+window.speculaCivName = lobby_civ_name;
+lobby_main();
+window.speculaChallengeReady(describe_setup);
+</script>
+<script src="/feedback.js?v=FEEDBACK" defer></script>
+<script src="/cookie-notice.js" defer></script>
+</body>
+</html>

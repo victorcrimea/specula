@@ -64,6 +64,10 @@ use serde_json::Value;
 use serde_json::json;
 
 use crate::catalog::Catalog;
+use crate::challenge::Challenges;
+use crate::challenge::Finished;
+use crate::challenge::Outcome;
+use crate::challenge::Tag;
 use crate::chat::Chat;
 use crate::config::Config;
 use crate::history::History;
@@ -79,6 +83,7 @@ use crate::setup::CLOSED_KEEP;
 use crate::setup::CloseReason;
 use crate::setup::QueueSpot;
 use crate::setup::Request;
+use crate::setup::SetupLock;
 use crate::setup::SetupRoom;
 use crate::setup::catalog_json;
 use crate::usage::Usage;
@@ -270,6 +275,8 @@ pub struct Match {
     /// The host's observer mode and the delay it was launched with; `None`
     /// before the launch.
     observers: Mutex<Option<(ObserverMode, Duration)>>,
+    /// An attempt at this challenge.
+    pub challenge: Option<Tag>,
 }
 
 impl Match {
@@ -345,7 +352,9 @@ impl Match {
     }
 
     fn game_limit(&self, config: &Config) -> Duration {
-        if self.demo {
+        if let Some(tag) = &self.challenge {
+            config.game_limit.min(tag.cap)
+        } else if self.demo {
             config.game_limit.min(crate::config::secs(
                 crate::config::tuning().demo.game_limit_minutes * 60,
             ))
@@ -527,6 +536,8 @@ enum SetupKind {
     /// A match's settings opened by a visitor, who hosts it unseated.
     Copy,
     Demo,
+    /// An attempt at a challenge, its setup locked.
+    Challenge,
 }
 
 impl SetupKind {
@@ -536,6 +547,7 @@ impl SetupKind {
             SetupKind::Rematch => "rematch",
             SetupKind::Copy => "copy",
             SetupKind::Demo => "demo",
+            SetupKind::Challenge => "challenge",
         }
     }
 }
@@ -572,6 +584,8 @@ pub struct Registry {
     /// The admin's "no anonymous play": only signed-in visitors host or
     /// take a seat.
     anonymous_off: AtomicBool,
+    /// Set once at startup, after the catalog the challenges open with.
+    challenges: std::sync::OnceLock<Arc<Challenges>>,
 }
 
 /// How many observer sockets are open server-wide against `--max-observers`
@@ -618,6 +632,7 @@ struct Ended {
     players: Followers,
     /// The setup a rematch opened for this match (M35).
     rematch: Option<MatchId>,
+    challenge: Option<Tag>,
 }
 
 struct Inner {
@@ -728,6 +743,7 @@ impl Registry {
             dispatching: Mutex::new(()),
             new_games_off: AtomicBool::new(false),
             anonymous_off: AtomicBool::new(false),
+            challenges: std::sync::OnceLock::new(),
             inner: Mutex::new(Inner {
                 demo_slot,
                 matches: HashMap::new(),
@@ -976,6 +992,7 @@ impl Registry {
                     "replay": info.replay,
                     "demo": meta.is_some_and(|meta| meta.demo),
                     "admin_ended": meta.is_some_and(|meta| meta.admin_ended),
+                    "challenge": meta.and_then(|meta| meta.challenge.clone()),
                 })
             })
             .collect();
@@ -1048,7 +1065,7 @@ impl Registry {
         } else {
             SetupKind::Human
         };
-        let opened = self.open_in(owner, nickname, from, batch, host, kind, held_from);
+        let opened = self.open_in(owner, nickname, from, batch, host, kind, held_from, None);
         // A replaced setup may have left the queue or a hold.
         self.dispatch();
         opened
@@ -1066,8 +1083,11 @@ impl Registry {
         host: Host,
         kind: SetupKind,
         held_from: Option<MatchId>,
+        challenge: Option<(Tag, SetupLock)>,
     ) -> Result<MatchId, &'static str> {
-        let opened = self.open_unmetered(owner, nickname, from, batch, host, kind, held_from);
+        let opened = self.open_unmetered(
+            owner, nickname, from, batch, host, kind, held_from, challenge,
+        );
         match opened {
             Ok(_) => crate::metrics::setup_opened(kind.name()),
             Err(reason) => crate::metrics::setup_refused(reason),
@@ -1085,8 +1105,10 @@ impl Registry {
         host: Host,
         kind: SetupKind,
         held_from: Option<MatchId>,
+        challenge: Option<(Tag, SetupLock)>,
     ) -> Result<MatchId, &'static str> {
         let demo = kind == SetupKind::Demo;
+        let (tag, lock) = challenge.unzip();
         let catalog = self.catalog.as_ref().ok_or("not hosting")?;
         let default_delay = u32::try_from(self.delay.as_secs()).unwrap_or(u32::MAX);
         let id = MatchId::new_v4();
@@ -1213,6 +1235,7 @@ impl Registry {
                     settings,
                     reserved,
                     self.config.ai_only || demo,
+                    lock,
                 )),
                 chat: Arc::new(Chat::new(self.delay)),
                 state: Mutex::new(MatchState::Setup),
@@ -1225,6 +1248,7 @@ impl Registry {
                 host_gone: Mutex::new(None),
                 rematch: Mutex::new(None),
                 observers: Mutex::new(None),
+                challenge: tag,
             }),
         );
         inner.order.push(id);
@@ -1496,7 +1520,9 @@ impl Registry {
             preview: launch.settings.map_preview.clone(),
             ai_players: ai_players.clone(),
             demo: found.demo,
+            challenge: found.challenge.as_ref().map(|tag| tag.slug.clone()),
         });
+        found.play.set_humans_win_limit(found.challenge.is_some());
         let engine_done = Arc::new(AtomicBool::new(false));
         {
             let (hub, play) = (Arc::clone(&found.hub), Arc::clone(&found.play));
@@ -1578,7 +1604,7 @@ impl Registry {
         id: MatchId,
         host: Host,
     ) -> Result<MatchId, &'static str> {
-        let (settings, seat, nickname, followers) = {
+        let (settings, seat, nickname, followers, challenge) = {
             let inner = self.inner.lock().unwrap();
             match inner.matches.get(&id) {
                 Some(found) => found.play.rematch_settings_of(owner).and_then(|settings| {
@@ -1592,6 +1618,7 @@ impl Registry {
                             .into_iter()
                             .filter(|(cookie, _, _)| cookie != owner)
                             .collect(),
+                        found.challenge.clone(),
                     ))
                 }),
                 None => inner
@@ -1604,11 +1631,22 @@ impl Registry {
                             ended.seat,
                             ended.nickname.clone(),
                             ended.players.clone(),
+                            ended.challenge.clone(),
                         )
                     }),
             }
         }
         .ok_or("no game to repeat")?;
+        if let Some(tag) = challenge {
+            let new = self.challenge_rematch(owner, nickname, &settings, &tag, host)?;
+            let inner = &mut *self.inner.lock().unwrap();
+            if let Some(found) = inner.matches.get(&id) {
+                *found.rematch.lock().unwrap() = Some(new);
+            } else if let Some(ended) = inner.ended.get_mut(&id) {
+                ended.rematch = Some(new);
+            }
+            return Ok(new);
+        }
         // A game of one human goes back to the queue: nobody else waits on
         // it to play on.
         let humans = followers.len() + usize::from(seat.is_some());
@@ -1683,9 +1721,139 @@ impl Registry {
             host,
             SetupKind::Copy,
             None,
+            None,
         );
         self.dispatch();
         opened
+    }
+
+    /// Opens an attempt at a challenge for `owner`, who hosts it seated in
+    /// the challenge's slot with every other setting fixed (`SetupLock`).
+    /// Like a new game it replaces the game they host (D14), which is what
+    /// keeps them to one attempt at a time.
+    pub fn open_challenge(
+        self: &Arc<Self>,
+        owner: &str,
+        nickname: Nickname,
+        settings: Settings,
+        tag: Tag,
+        lock: SetupLock,
+        host: Host,
+    ) -> Result<MatchId, &'static str> {
+        let seat = tag.seat;
+        let opened = self.open_in(
+            owner,
+            nickname,
+            Some((settings, Some(seat), Vec::new())),
+            None,
+            host,
+            SetupKind::Challenge,
+            None,
+            Some((tag, lock)),
+        );
+        self.dispatch();
+        opened
+    }
+
+    pub fn set_challenges(&self, challenges: Arc<Challenges>) {
+        let _ = self.challenges.set(challenges);
+    }
+
+    /// A rematch of a challenge game is a new attempt: the challenge's own
+    /// setup, with the civ and colour the player last picked if it lets
+    /// them pick.
+    fn challenge_rematch(
+        self: &Arc<Self>,
+        owner: &str,
+        nickname: Nickname,
+        old: &Settings,
+        tag: &Tag,
+        host: Host,
+    ) -> Result<MatchId, &'static str> {
+        let challenges = self.challenges.get().ok_or("no such challenge")?;
+        let catalog = self.catalog.as_ref().ok_or("not hosting")?;
+        let (mut settings, tag, lock) = challenges.setup_for(&tag.slug, host.admin)?;
+        let slot = usize::from(tag.seat) - 1;
+        let picked = &old.to_init_attributes()["settings"]["PlayerData"][slot];
+        let mut changes = Vec::new();
+        if lock.editable.iter().any(|name| name == "civ")
+            && let Some(civ) = picked["Civ"].as_str()
+        {
+            changes.push(crate::settings::gamesetup::Change::Civ {
+                index: slot,
+                civ: crate::settings::Choice::from_name(civ),
+            });
+        }
+        let channel = |name: &str| {
+            picked["Color"][name]
+                .as_u64()
+                .and_then(|value| u8::try_from(value).ok())
+        };
+        if lock.editable.iter().any(|name| name == "color")
+            && let (Some(r), Some(g), Some(b)) = (channel("r"), channel("g"), channel("b"))
+        {
+            changes.push(crate::settings::gamesetup::Change::Color {
+                index: slot,
+                color: [r, g, b],
+            });
+        }
+        for change in changes {
+            // A pick the challenge no longer allows keeps its default.
+            let mut trial = settings.clone();
+            if trial.apply(catalog, change, &[tag.seat]).is_ok() {
+                settings = trial;
+            }
+        }
+        self.open_challenge(owner, nickname, settings, tag, lock, host)
+    }
+
+    /// The registry's part of a challenge game's result, taken when its
+    /// engine has exited: the player's defeat or win from the feed, else
+    /// the game time at the stop, and the economy score of the last
+    /// summary. A game the admin ended or one with no summary is not
+    /// ranked.
+    fn record_challenge(&self, id: MatchId, found: &Match) {
+        let (Some(tag), Some(challenges)) = (&found.challenge, self.challenges.get()) else {
+            return;
+        };
+        let ranked = (|| {
+            if found.play.admin_ended() {
+                return None;
+            }
+            let cookie = found.seats.cookie_of_player(tag.seat)?;
+            let nickname = found.seats.nickname_of(&cookie)?.as_str().to_string();
+            let (_, summary) = found.play.last_summary()?;
+            let economy = crate::score::scores(&summary)?
+                .into_iter()
+                .find(|score| score.player == tag.seat)?
+                .economy;
+            let settled = found
+                .hub
+                .settled_state(tag.seat)
+                .map(|(state, turn)| (state, TURN_LENGTH * turn));
+            let (outcome, game) = Outcome::of(settled, found.game_time(), tag.cap);
+            let civ = found
+                .hub
+                .lobby_players()
+                .get(usize::from(tag.seat) - 1)
+                .map(|player| player.civ.clone())
+                .unwrap_or_default();
+            Some(Finished {
+                slug: tag.slug.clone(),
+                uuid: id,
+                match_id: found.hub.encoding_match(),
+                player: cookie,
+                nickname,
+                civ,
+                outcome,
+                game,
+                economy,
+            })
+        })();
+        if ranked.is_none() {
+            println!("match {id}: challenge {} game not ranked", tag.slug);
+        }
+        challenges.record(ranked, &tag.slug);
     }
 
     /// The setup `visitor` follows `id` into (M35), while it is still open:
@@ -2051,6 +2219,7 @@ impl Registry {
                         seat,
                         players,
                         rematch,
+                        challenge: found.challenge.clone(),
                     },
                 );
             }
@@ -2062,6 +2231,11 @@ impl Registry {
 
     fn finished(self: &Arc<Self>, id: MatchId) {
         self.finished_in(id);
+        // Off the registry lock: it writes the results file.
+        let found = self.inner.lock().unwrap().matches.get(&id).cloned();
+        if let Some(found) = found {
+            self.record_challenge(id, &found);
+        }
         self.dispatch();
     }
 
@@ -2271,6 +2445,7 @@ impl Registry {
                     },
                     SetupKind::Demo,
                     None,
+                    None,
                 )
                 .and_then(|id| self.launch_setup(id, DEMO_OWNER, None).map(|_| id));
             match started {
@@ -2337,6 +2512,19 @@ impl Registry {
         history
             .match_of(id)
             .is_some_and(|match_id| history.admin_ended(match_id))
+    }
+
+    /// The slug of the challenge `id` is an attempt at, while hosted, once
+    /// dropped, or from its history record.
+    pub fn challenge_of(&self, id: MatchId) -> Option<String> {
+        if let Some(found) = self.hosted(id) {
+            return found.challenge.as_ref().map(|tag| tag.slug.clone());
+        }
+        if let Some(ended) = self.inner.lock().unwrap().ended.get(&id) {
+            return ended.challenge.as_ref().map(|tag| tag.slug.clone());
+        }
+        let history = self.history.as_ref()?.lock().unwrap();
+        history.challenge(history.match_of(id)?)
     }
 
     /// The admin ends a match (D55): a setup closes, a running game's

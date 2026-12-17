@@ -88,6 +88,40 @@ pub struct SetupRoom {
     revision: watch::Sender<u64>,
     /// The server lets a game start with AI players alone.
     ai_only: bool,
+    /// A challenge's setup: fixed but for what the challenge lets its
+    /// player change.
+    lock: Option<SetupLock>,
+}
+
+/// What a challenge's player may do in its setup: they host it and sit in
+/// `seat`, which they cannot leave, and change only their own slot's
+/// `editable` settings, a civ only to one of `civs` if any are named.
+#[derive(Clone)]
+pub struct SetupLock {
+    pub seat: u8,
+    pub editable: Vec<String>,
+    pub civs: Vec<String>,
+}
+
+const LOCKED: &str = "the challenge fixes this setting";
+
+impl SetupLock {
+    fn editable(&self, name: &str) -> bool {
+        self.editable.iter().any(|editable| editable == name)
+    }
+
+    fn allows(&self, change: &Change) -> Result<(), &'static str> {
+        let own = usize::from(self.seat) - 1;
+        match change {
+            Change::Civ { index, civ } if *index == own && self.editable("civ") => match civ {
+                _ if self.civs.is_empty() => Ok(()),
+                Choice::Fixed(code) if self.civs.contains(code) => Ok(()),
+                _ => Err("this civ is not open in the challenge"),
+            },
+            Change::Color { index, .. } if *index == own && self.editable("color") => Ok(()),
+            _ => Err(LOCKED),
+        }
+    }
 }
 
 struct RoomInner {
@@ -145,7 +179,12 @@ pub enum Request {
 }
 
 impl SetupRoom {
-    pub fn new(settings: Settings, reserved: Vec<(String, Nickname, u8)>, ai_only: bool) -> Self {
+    pub fn new(
+        settings: Settings,
+        reserved: Vec<(String, Nickname, u8)>,
+        ai_only: bool,
+        lock: Option<SetupLock>,
+    ) -> Self {
         let until =
             Instant::now() + crate::config::secs(crate::config::tuning().game.reserve_for_secs);
         SetupRoom {
@@ -168,6 +207,7 @@ impl SetupRoom {
             }),
             revision: watch::channel(0).0,
             ai_only,
+            lock,
         }
     }
 
@@ -314,6 +354,16 @@ impl SetupRoom {
         }
         let host = seats.is_host(cookie);
         let own = seats.player_of(cookie);
+        if let Some(lock) = &self.lock {
+            match &request {
+                Request::Change(change) if host => lock.allows(change)?,
+                Request::Take(_)
+                | Request::StepDown
+                | Request::Move { .. }
+                | Request::Unseat(_) => return Err(LOCKED),
+                _ => {}
+            }
+        }
         // Whether the change resets everyone's Ready (U3).
         let mut reset = true;
         match request {
@@ -691,6 +741,11 @@ impl SetupRoom {
             },
             "offer": offer,
             "launch_blocker": blocker(seats, &inner.reserved, &inner.settings, self.ai_only),
+            "challenge": self.lock.as_ref().map(|lock| json!({
+                "seat": lock.seat,
+                "editable": lock.editable,
+                "civs": lock.civs,
+            })),
             "reserved": inner.reserved.iter().map(|hold| json!({
                 "slot": hold.player - 1,
                 "name": hold.name.as_str(),

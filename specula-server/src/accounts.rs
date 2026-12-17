@@ -154,6 +154,11 @@ impl Accounts {
     }
 
     /// One line for the startup log.
+    /// Sign-in is set up.
+    pub fn enabled(&self) -> bool {
+        self.enabled.is_some()
+    }
+
     pub fn summary(&self) -> String {
         match &self.enabled {
             Some(enabled) => format!(
@@ -585,6 +590,7 @@ pub async fn signup_page(
 #[rocket::get("/me")]
 pub fn me(
     accounts: &State<Arc<Accounts>>,
+    challenges: &State<Arc<crate::challenge::Challenges>>,
     player: Player,
     cookies: &CookieJar<'_>,
 ) -> RawJson<String> {
@@ -592,6 +598,12 @@ pub fn me(
         return RawJson(json!({ "enabled": false }).to_string());
     };
     if let Some(account) = &player.account {
+        // Every page asks this after a sign-in, so the challenge results
+        // the browser played anonymously go to the account here (the `sv`
+        // cookie outlives the sign-in).
+        if let Some(cookie) = usage::visitor(cookies) {
+            challenges.claim(&cookie, &account.player);
+        }
         return RawJson(
             json!({ "enabled": true, "nickname": account.nickname.as_str() }).to_string(),
         );

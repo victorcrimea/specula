@@ -130,6 +130,8 @@ impl<'r> FromParam<'r> for Page {
             "setup.html",
             "signup.html",
             "terms.html",
+            // Served at each challenge's /<slug>, by `challenge::page`.
+            "challenge.html",
             // Served only to the admin, by `admin::page`.
             "admin.html",
         ]

@@ -1,6 +1,7 @@
 //! The server's configuration: the TOML file (`--config`), which every
 //! command line flag overrides, and the hosting limits built from it.
 
+use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::Path;
 use std::path::PathBuf;
@@ -99,6 +100,76 @@ pub struct FileConfig {
     pub engine: EngineSection,
     pub thumbnails: ThumbnailSection,
     pub live: LiveSection,
+    /// Left out of the generated file while empty: an array of tables has
+    /// no empty form, so the example is written commented out instead.
+    #[serde(rename = "challenge", skip_serializing_if = "Vec::is_empty")]
+    pub challenges: Vec<ChallengeSection>,
+}
+
+/// A challenge: a fixed setup a visitor plays from its own page,
+/// /<slug>, with a leaderboard. Repeat [[challenge]] for more. The setup
+/// itself is a file outside the repository, so the code never names it.
+#[derive(Debug, Clone, Serialize, Deserialize, Documented, DocumentedFields)]
+#[serde(default, deny_unknown_fields)]
+pub struct ChallengeSection {
+    /// The page's path, /<slug>: lowercase letters, digits, "-" and "_".
+    pub slug: String,
+    /// When Play opens, in UTC, as YYYY-MM-DDTHH:MM:SSZ.
+    pub starts: String,
+    /// When Play closes and the board is final, in UTC, as
+    /// YYYY-MM-DDTHH:MM:SSZ.
+    pub ends: String,
+    /// The game attributes as JSON, as a replay's start line or a stored
+    /// match's attributes.json.br holds them; an optional "specula" object
+    /// sets "observerMode" and "delay". Its Seed and AISeed are kept.
+    pub attributes: PathBuf,
+    /// The player number the visitor plays (1 is the first slot); it must
+    /// be a slot no AI holds.
+    pub human_slot: u8,
+    /// What the player may change on the setup page, of "civ" and
+    /// "color"; everything else is fixed.
+    pub editable: Vec<String>,
+    /// The civ codes the player may pick when "civ" is editable; empty
+    /// allows every civ and random.
+    pub civs: Vec<String>,
+    /// Game time ranked at most, in minutes; the game ends there with the
+    /// player as the winner.
+    pub time_cap_mins: u32,
+    /// How results rank: "survival_then_economy" (a win before the cap
+    /// first, the faster the better; then the longer survival; ties by the
+    /// summary's economy score).
+    pub rank: String,
+    /// Days after the end the board's matches are kept from history
+    /// eviction.
+    pub keep_days: u32,
+    /// The page's title by language code ("en", "ru", "pt_BR"); "en" is
+    /// the fallback.
+    pub title: BTreeMap<String, String>,
+    /// The page's description by language code, plain text; "en" is the
+    /// fallback.
+    pub description: BTreeMap<String, String>,
+}
+
+impl Default for ChallengeSection {
+    fn default() -> Self {
+        Self {
+            slug: "example".to_string(),
+            starts: "2027-01-01T00:00:00Z".to_string(),
+            ends: "2027-01-08T00:00:00Z".to_string(),
+            attributes: PathBuf::from("challenges/example.json"),
+            human_slot: 1,
+            editable: vec!["civ".to_string(), "color".to_string()],
+            civs: Vec::new(),
+            time_cap_mins: 180,
+            rank: "survival_then_economy".to_string(),
+            keep_days: 14,
+            title: BTreeMap::from([("en".to_string(), "Example challenge".to_string())]),
+            description: BTreeMap::from([(
+                "en".to_string(),
+                "Survive as long as you can.".to_string(),
+            )]),
+        }
+    }
 }
 
 /// Where the server listens, what it serves and which engine it runs.
@@ -740,6 +811,7 @@ impl FileConfig {
         if demo.game_limit_minutes == 0 {
             return Err("[demo] game_limit_minutes must be at least 1".to_string());
         }
+        crate::challenge::validate(&self.challenges)?;
         // A table whose weights add up to 0 has nothing to pick.
         if demo.resources.iter().map(|(_, weight)| weight).sum::<u32>() == 0
             || demo
@@ -810,6 +882,7 @@ impl FileConfig {
         decorate_section::<EngineSection>(&mut doc, "engine");
         decorate_section::<ThumbnailSection>(&mut doc, "thumbnails");
         decorate_section::<LiveSection>(&mut doc, "live");
+        let challenge = challenge_example()?;
         // create_new, so a regenerate never wipes a tuned config.
         let mut file = std::fs::OpenOptions::new()
             .write(true)
@@ -818,8 +891,56 @@ impl FileConfig {
             .map_err(|error| format!("cannot create {}: {error}", path.display()))?;
         file.write_all(GENERATED_HEADER.as_bytes())
             .and_then(|()| file.write_all(doc.to_string().as_bytes()))
+            .and_then(|()| file.write_all(challenge.as_bytes()))
             .map_err(|error| format!("cannot write {}: {error}", path.display()))
     }
+}
+
+// No challenge runs unless one is configured, so the example is all
+// comment: its prose and its keys, ready to uncomment.
+fn challenge_example() -> Result<String, String> {
+    #[derive(Serialize)]
+    struct Example {
+        challenge: Vec<ChallengeSection>,
+    }
+    let body = toml::to_string(&Example {
+        challenge: vec![ChallengeSection::default()],
+    })
+    .map_err(|error| format!("cannot serialize the example challenge: {error}"))?;
+    let mut doc: DocumentMut = body
+        .parse()
+        .map_err(|error| format!("cannot parse the example challenge: {error}"))?;
+    if let Some(table) = doc
+        .get_mut("challenge")
+        .and_then(|item| item.as_array_of_tables_mut())
+        .and_then(|tables| tables.get_mut(0))
+    {
+        for (key, comment) in ChallengeSection::FIELD_NAMES
+            .iter()
+            .zip(ChallengeSection::FIELD_DOCS)
+        {
+            // A map is written as a table of its own, whose comment goes
+            // before its header rather than inside it.
+            if let Some(subtable) = table.get_mut(key).and_then(|item| item.as_table_mut()) {
+                subtable
+                    .decor_mut()
+                    .set_prefix(format!("\n{}", comment_text(comment)));
+            } else if let Some(mut key) = table.key_mut(key) {
+                key.leaf_decor_mut().set_prefix(comment_text(comment));
+            }
+        }
+    }
+    let mut out = format!("\n{}", comment_text(ChallengeSection::DOCS));
+    for line in doc.to_string().lines() {
+        if line.starts_with('#') || line.is_empty() {
+            out.push_str(line);
+        } else {
+            out.push_str("# ");
+            out.push_str(line);
+        }
+        out.push('\n');
+    }
+    Ok(out)
 }
 
 // The operator reads a section's doc comments as the generated file's

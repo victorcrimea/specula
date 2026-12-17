@@ -14,6 +14,8 @@ use serde_json::Value;
 pub struct PlayerScore {
     pub player: u8,
     pub total: f64,
+    /// The summary's economy score, which a challenge breaks ties by.
+    pub economy: f64,
     pub allies: Vec<u8>,
 }
 
@@ -91,6 +93,7 @@ pub fn scores(full: &[u8]) -> Option<Vec<PlayerScore>> {
         scores.push(PlayerScore {
             player,
             total: economy + military + exploration,
+            economy,
             allies,
         });
     }

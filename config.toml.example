@@ -284,3 +284,48 @@ every_turns = 50
 # The brotli quality of live frames and segments, 0 to 11; finished
 # matches are recompressed at [history] compress_quality.
 brotli_quality = 5
+
+# A challenge: a fixed setup a visitor plays from its own page,
+# /<slug>, with a leaderboard. Repeat [[challenge]] for more. The setup
+# itself is a file outside the repository, so the code never names it.
+# [[challenge]]
+# The page's path, /<slug>: lowercase letters, digits, "-" and "_".
+# slug = "example"
+# When Play opens, in UTC, as YYYY-MM-DDTHH:MM:SSZ.
+# starts = "2027-01-01T00:00:00Z"
+# When Play closes and the board is final, in UTC, as
+# YYYY-MM-DDTHH:MM:SSZ.
+# ends = "2027-01-08T00:00:00Z"
+# The game attributes as JSON, as a replay's start line or a stored
+# match's attributes.json.br holds them; an optional "specula" object
+# sets "observerMode" and "delay". Its Seed and AISeed are kept.
+# attributes = "challenges/example.json"
+# The player number the visitor plays (1 is the first slot); it must
+# be a slot no AI holds.
+# human_slot = 1
+# What the player may change on the setup page, of "civ" and
+# "color"; everything else is fixed.
+# editable = ["civ", "color"]
+# The civ codes the player may pick when "civ" is editable; empty
+# allows every civ and random.
+# civs = []
+# Game time ranked at most, in minutes; the game ends there with the
+# player as the winner.
+# time_cap_mins = 180
+# How results rank: "survival_then_economy" (a win before the cap
+# first, the faster the better; then the longer survival; ties by the
+# summary's economy score).
+# rank = "survival_then_economy"
+# Days after the end the board's matches are kept from history
+# eviction.
+# keep_days = 14
+
+# The page's title by language code ("en", "ru", "pt_BR"); "en" is
+# the fallback.
+# [challenge.title]
+# en = "Example challenge"
+
+# The page's description by language code, plain text; "en" is the
+# fallback.
+# [challenge.description]
+# en = "Survive as long as you can."

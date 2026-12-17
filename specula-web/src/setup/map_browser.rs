@@ -519,7 +519,7 @@ pub(super) fn open(page: &Shared) {
         let filter = text(&get(&view.state, "gui"), "map_filter");
         let current = text(&view.attributes, "map");
         let browser = &mut page.map_browser;
-        browser.allow_selection = view.host;
+        browser.allow_selection = view.edit;
         browser.hidden = strings(&view.offer, "hidden_maps");
         browser.open = true;
         show(&browser.root, true);
@@ -557,8 +557,8 @@ pub(super) fn close(page: &mut Page) {
 /// The host stepping down or passing the powers while the dialog is open.
 pub(super) fn sync_host(page: &mut Page, view: &View) {
     let browser = &mut page.map_browser;
-    if browser.open && browser.allow_selection != view.host {
-        browser.allow_selection = view.host;
+    if browser.open && browser.allow_selection != view.edit {
+        browser.allow_selection = view.edit;
         browser.render_mode();
     }
 }
@@ -568,7 +568,7 @@ fn submit(page: &Shared) {
     let entry = {
         let guard = page.borrow();
         let browser = &guard.map_browser;
-        if !browser.open || !browser.allow_selection || !View::new(&guard).host {
+        if !browser.open || !browser.allow_selection || !View::new(&guard).edit {
             return;
         }
         let Some(entry) = browser.selected.map(|index| browser.list[index].clone()) else {

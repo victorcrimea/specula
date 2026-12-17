@@ -1,8 +1,8 @@
 //! Prometheus metrics, served on their own listener (`[metrics]`).
 //!
 //! Every label value comes from a fixed set or from a `&'static str` of the
-//! server's own, never from what a visitor sent, so no request can add
-//! series. Nothing is labelled by match: a dashboard shows the server, the
+//! server's own (or, for a challenge, its slug from the config), never from
+//! what a visitor sent, so no request can add series. Nothing is labelled by match: a dashboard shows the server, the
 //! history and the logs show a match.
 
 use std::collections::HashMap;
@@ -80,7 +80,7 @@ const RENDERERS: &[&str] = &["webgpu", "webgl2", "other"];
 const ADMIN_SWITCHES: &[&str] = &["anonymous_play", "new_games"];
 const BAN_KINDS: &[&str] = &["player", "discord", "ip"];
 const BANNED_ACTIONS: &[&str] = &["host", "join", "chat", "flare", "signin"];
-const ADMIN_ACTIONS: &[&str] = &["end", "kick", "ban", "unban", "switch"];
+const ADMIN_ACTIONS: &[&str] = &["end", "kick", "ban", "unban", "switch", "challenge_entry"];
 
 // Matches and slots.
 
@@ -540,6 +540,35 @@ static FEEDBACK: LazyLock<IntCounterVec> = LazyLock::new(|| {
     .unwrap()
 });
 
+const CHALLENGE_OUTCOMES: &[&str] = &["won", "survived", "defeated", "stopped", "unranked"];
+
+static CHALLENGE_GAMES: LazyLock<IntCounterVec> = LazyLock::new(|| {
+    register_int_counter_vec!(
+        "specula_challenge_games_total",
+        "Challenge games ended, by challenge and outcome (won, survived, defeated, stopped, unranked)",
+        &["challenge", "outcome"]
+    )
+    .unwrap()
+});
+
+static CHALLENGE_CLAIMS: LazyLock<IntCounterVec> = LazyLock::new(|| {
+    register_int_counter_vec!(
+        "specula_challenge_claims_total",
+        "Anonymous challenge results moved to an account on sign-in, by challenge",
+        &["challenge"]
+    )
+    .unwrap()
+});
+
+static CHALLENGE_ENTRIES: LazyLock<IntGaugeVec> = LazyLock::new(|| {
+    register_int_gauge_vec!(
+        "specula_challenge_entries",
+        "Rows on a challenge's leaderboard, by challenge",
+        &["challenge"]
+    )
+    .unwrap()
+});
+
 /// The pid of every running engine and the CPU time it had used at the
 /// last scrape, so the counter grows by what each used since.
 static ENGINES: LazyLock<Mutex<HashMap<u32, Duration>>> = LazyLock::new(Mutex::default);
@@ -555,7 +584,7 @@ pub fn init() {
         MATCHES.with_label_values(&[phase]);
     }
     LazyLock::force(&STOPPING);
-    for kind in ["human", "rematch", "copy", "demo"] {
+    for kind in ["human", "rematch", "copy", "demo", "challenge"] {
         SETUPS_OPENED.with_label_values(&[kind]);
     }
     LazyLock::force(&SETUPS_REFUSED);
@@ -640,6 +669,38 @@ pub fn init() {
     for action in ADMIN_ACTIONS {
         ADMIN_ACTIONS_TOTAL.with_label_values(&[action]);
     }
+    LazyLock::force(&CHALLENGE_GAMES);
+    LazyLock::force(&CHALLENGE_CLAIMS);
+    LazyLock::force(&CHALLENGE_ENTRIES);
+}
+
+/// The configured challenges' series, so each shows 0 before its first
+/// game.
+pub fn challenges_configured(slugs: &[&str]) {
+    for slug in slugs {
+        for outcome in CHALLENGE_OUTCOMES {
+            CHALLENGE_GAMES.with_label_values(&[slug, outcome]);
+        }
+        CHALLENGE_CLAIMS.with_label_values(&[slug]);
+        CHALLENGE_ENTRIES.with_label_values(&[slug]);
+    }
+}
+
+/// `outcome` is one of `CHALLENGE_OUTCOMES`.
+pub fn challenge_game(slug: &str, outcome: &'static str) {
+    CHALLENGE_GAMES.with_label_values(&[slug, outcome]).inc();
+}
+
+pub fn challenge_claims(slug: &str, count: usize) {
+    CHALLENGE_CLAIMS
+        .with_label_values(&[slug])
+        .inc_by(count as u64);
+}
+
+pub fn challenge_entries(slug: &str, count: usize) {
+    CHALLENGE_ENTRIES
+        .with_label_values(&[slug])
+        .set(i64::try_from(count).unwrap_or(i64::MAX));
 }
 
 pub fn encode() -> String {
