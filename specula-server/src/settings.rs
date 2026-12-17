@@ -336,7 +336,7 @@ pub struct Ai {
 
 /// The AI that plays attack waves: the game mode lives in its code, the
 /// setup only passes the settings (`PlayerData[i].AttackWaves`).
-pub const WAVES_BOT: &str = "atlas";
+pub const WAVES_BOT: &str = "argus";
 pub const WAVE_PRESETS: [&str; 3] = ["light", "normal", "heavy"];
 /// Minutes the setup offers for each wave setting.
 pub const WAVE_FIRST_CHOICES: [u32; 9] = [5, 10, 15, 20, 25, 30, 40, 50, 60];

@@ -531,7 +531,7 @@ pub struct EngineSection {
     pub keep_logs: usize,
     /// Mods each hosted match's engine loads on top of public (--mod DIR,
     /// repeatable): directories holding a mod.json, such as
-    /// ../atlas-specula/mod for the Atlas bot. The AIs they hold can be
+    /// ../argus-specula/mod for the Argus bot. The AIs they hold can be
     /// picked in the setup. Each game gets a copy as the mod is when the
     /// game starts.
     pub mods: Vec<PathBuf>,
