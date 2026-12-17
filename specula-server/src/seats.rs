@@ -145,6 +145,40 @@ impl Seats {
         table.members[index].nickname.clone()
     }
 
+    /// Moves `old`'s membership (seat, host powers, ready, bans) to `new`,
+    /// under `nickname`: a member who signed in during the setup, whose
+    /// identity is now the account's. Their page reconnects as `new`, so
+    /// the entry is away until then. An entry `new` already had (the
+    /// account open in another tab) gets `old`, which nothing uses any
+    /// more; one with a seat is refused, as two seats cannot merge.
+    pub fn rekey(&self, old: &str, new: &str, nickname: Nickname) -> Result<(), &'static str> {
+        let table = &mut *self.inner.lock().unwrap();
+        let index = table.index_of(old).ok_or("not joined")?;
+        if let Some(other) = table.index_of(new) {
+            if table.members[other].player.is_some() {
+                return Err("you are already in this game");
+            }
+            let entry = &mut table.members[other];
+            entry.cookie = old.to_string();
+            entry.present = false;
+        }
+        let mut names: Vec<Nickname> = table
+            .members
+            .iter()
+            .enumerate()
+            .filter(|(at, _)| *at != index)
+            .map(|(_, member)| member.nickname.clone())
+            .collect();
+        names.push(nickname);
+        suffix_duplicates(&mut names);
+        let member = &mut table.members[index];
+        member.cookie = new.to_string();
+        member.nickname = names.pop().expect("just pushed");
+        member.sockets = 0;
+        member.away_since = Some(Instant::now());
+        Ok(())
+    }
+
     /// Adds `cookie` as a member without a player, for chat in a running
     /// match (M31), or finds them if they are one. Unlike `join` it never
     /// makes them host, never marks a returning member present (host

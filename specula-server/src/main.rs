@@ -325,6 +325,7 @@ async fn main() {
                 setup_socket,
                 chat_socket,
                 play_action,
+                claim_setup,
                 play_kick,
                 play_ban_member,
                 observer_flare,
@@ -936,6 +937,24 @@ fn play_action(
         _ => Err("unknown action"),
     }
     .map_err(refuse)
+}
+
+/// A setup member who signed in from the setup page's offer, in another
+/// tab: their membership moves from the browser's anonymous cookie, which
+/// the request still carries, to the account.
+#[rocket::post("/g/<id>/claim")]
+fn claim_setup(
+    id: MatchId,
+    registry: &State<Arc<Registry>>,
+    cookies: &CookieJar<'_>,
+    player: Player,
+) -> Result<(), rocket::response::status::BadRequest<&'static str>> {
+    let refuse = rocket::response::status::BadRequest;
+    let account = player.account.ok_or(refuse("not signed in"))?;
+    let old = usage::visitor(cookies).ok_or(refuse("no visitor cookie"))?;
+    registry
+        .claim_account(id, &old, &account.player, account.nickname)
+        .map_err(refuse)
 }
 
 /// The refusal of an action from a page that no longer holds the seat

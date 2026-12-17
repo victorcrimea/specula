@@ -168,6 +168,23 @@ static QUEUE_ESTIMATE_ERROR: LazyLock<Histogram> = LazyLock::new(|| {
     .unwrap()
 });
 
+static SIGNIN_OFFERS: LazyLock<IntCounterVec> = LazyLock::new(|| {
+    register_int_counter_vec!(
+        "specula_signin_offers_total",
+        "Sign-in offers shown, by where: setup (an anonymous queued host while a slot kept for signed-in hosts is free)",
+        &["where"]
+    )
+    .unwrap()
+});
+
+static SETUP_SIGNINS: LazyLock<IntCounter> = LazyLock::new(|| {
+    register_int_counter!(
+        "specula_setup_signins_total",
+        "Setup members moved to the account they signed in to during the setup"
+    )
+    .unwrap()
+});
+
 static GAMES_STARTED: LazyLock<IntCounterVec> = LazyLock::new(|| {
     register_int_counter_vec!(
         "specula_games_started_total",
@@ -509,6 +526,8 @@ pub fn init() {
         QUEUE_LEFT.with_label_values(&[reason]);
     }
     LazyLock::force(&QUEUE_ESTIMATE_ERROR);
+    SIGNIN_OFFERS.with_label_values(&["setup"]);
+    LazyLock::force(&SETUP_SIGNINS);
     for demo in ["false", "true"] {
         GAMES_STARTED.with_label_values(&[demo]);
         GAME_DURATION.with_label_values(&[demo]);
@@ -625,6 +644,15 @@ pub fn queue_launched(waited: Duration, estimate: Option<Duration>) {
     if let Some(estimate) = estimate {
         QUEUE_ESTIMATE_ERROR.observe(waited.as_secs_f64() - estimate.as_secs_f64());
     }
+}
+
+/// `place` is a fixed name, such as "setup".
+pub fn signin_offered(place: &'static str) {
+    SIGNIN_OFFERS.with_label_values(&[place]).inc();
+}
+
+pub fn setup_signin() {
+    SETUP_SIGNINS.inc();
 }
 
 pub fn game_started(demo: bool) {

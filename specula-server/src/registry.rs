@@ -226,9 +226,9 @@ pub struct Match {
     slot: Mutex<Option<u16>>,
     /// A `--demo` match: nobody hosts it, and it is stored as a demo.
     pub demo: bool,
-    /// Its host was signed in when the setup opened, so it fills a slot
-    /// kept for signed-in hosts first.
-    pub registered: bool,
+    /// Its host was signed in when the setup opened, or signed in during
+    /// it, so it fills a slot kept for signed-in hosts first.
+    registered: AtomicBool,
     /// `<SOCKET>.<uuid>`; its pid file is `<socket>.observer`.
     pub socket: String,
     pub hub: Arc<Hub>,
@@ -267,6 +267,10 @@ pub struct Match {
 }
 
 impl Match {
+    pub fn registered(&self) -> bool {
+        self.registered.load(Ordering::SeqCst)
+    }
+
     pub fn slot(&self) -> Option<u16> {
         *self.slot.lock().unwrap()
     }
@@ -573,6 +577,8 @@ struct Inner {
     holds: HashMap<MatchId, (u16, Instant)>,
     /// When the queued setups last got an estimate.
     estimated: Option<Instant>,
+    /// A slot was free at the last dispatch.
+    slot_idle: bool,
 }
 
 impl Inner {
@@ -662,6 +668,7 @@ impl Registry {
                 queue: VecDeque::new(),
                 holds: HashMap::new(),
                 estimated: None,
+                slot_idle: false,
             }),
         }
     }
@@ -912,7 +919,12 @@ impl Registry {
             }
             match inner.holder(slot) {
                 None => free += 1,
-                Some(id) if inner.matches.get(&id).is_some_and(|found| found.registered) => {
+                Some(id)
+                    if inner
+                        .matches
+                        .get(&id)
+                        .is_some_and(|found| found.registered()) =>
+                {
                     registered_used += 1;
                 }
                 Some(_) => used += 1,
@@ -1095,7 +1107,7 @@ impl Registry {
             Arc::new(Match {
                 slot: Mutex::new(None),
                 demo,
-                registered: registered && !demo,
+                registered: AtomicBool::new(registered && !demo),
                 socket,
                 hub,
                 play,
@@ -1227,7 +1239,7 @@ impl Registry {
                         || inner
                             .matches
                             .get(&queued.id)
-                            .is_some_and(|found| found.registered)
+                            .is_some_and(|found| found.registered())
                 }) else {
                     break;
                 };
@@ -1255,7 +1267,16 @@ impl Registry {
                 }
             }
         }
-        if changed {
+        // A slot that freed for nobody in the queue may be a kept one, which
+        // the anonymous hosts waiting are offered to sign in for.
+        let idle = {
+            let mut inner = self.inner.lock().unwrap();
+            let idle = inner.free_slot().is_some();
+            let newly = idle && !inner.slot_idle;
+            inner.slot_idle = idle;
+            newly
+        };
+        if changed || idle {
             self.refresh_queue(true);
         }
         failed
@@ -1505,6 +1526,36 @@ impl Registry {
         (inner.matches.get(&next)?.state() == MatchState::Setup).then_some(next)
     }
 
+    /// A member of setup `id` who signed in meanwhile: their membership
+    /// moves from the anonymous `old` cookie to the account's player id
+    /// `new`, under the account's nickname. A host's setup then counts as
+    /// a signed-in one, and may take a kept slot at once.
+    pub fn claim_account(
+        self: &Arc<Self>,
+        id: MatchId,
+        old: &str,
+        new: &str,
+        nickname: Nickname,
+    ) -> Result<(), &'static str> {
+        {
+            let inner = self.inner.lock().unwrap();
+            let found = inner
+                .matches
+                .get(&id)
+                .filter(|found| found.state() == MatchState::Setup)
+                .ok_or("no such setup")?;
+            found.seats.rekey(old, new, nickname)?;
+            if found.seats.is_host(new) {
+                found.registered.store(true, Ordering::SeqCst);
+            }
+            found.room.bump();
+        }
+        crate::metrics::setup_signin();
+        println!("match {id}: a member signed in");
+        self.dispatch();
+        Ok(())
+    }
+
     /// Whether `id` is an open setup, or one that closed (its page says why).
     pub fn setup_page(&self, id: MatchId) -> bool {
         let inner = self.inner.lock().unwrap();
@@ -1630,7 +1681,7 @@ impl Registry {
             },
             Frees(Duration),
         }
-        let (queued, busy, free) = {
+        let (queued, busy, free, kept_free) = {
             let mut inner = self.inner.lock().unwrap();
             if !now
                 && inner
@@ -1678,7 +1729,11 @@ impl Registry {
                     ),
                 });
             }
-            (queued, busy, free)
+            let pools = self.pools_in(&inner);
+            // A setup waits next to a free slot only if it is kept for
+            // signed-in hosts and the setup's host is anonymous.
+            let kept_free = pools.free.min(pools.kept);
+            (queued, busy, free - usize::from(kept_free), kept_free > 0)
         };
         if queued.is_empty() {
             return;
@@ -1743,6 +1798,7 @@ impl Registry {
                 Some(QueueSpot {
                     position: position + 1,
                     wait: wait.map(|wait| (wait, at)),
+                    signin: kept_free && !found.registered(),
                 }),
                 None,
             );

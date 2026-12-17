@@ -195,6 +195,8 @@ input[type=text] { height: 26px; box-sizing: border-box; padding: 0 6px; border:
 #tip:not([hidden]) + #status { visibility: hidden; }
 #status { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; font-weight: 400; }
 #error { color: rgb(255, 120, 120); margin: 0; }
+#signin-offer:not([hidden]) { display: flex; align-items: center; gap: 10px; }
+#signin-offer a { display: inline-flex; align-items: center; text-decoration: none; }
 #connection { margin: 0; color: orange; }
 
 #closed, #kicked { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center;
@@ -347,6 +349,8 @@ input[type=text] { height: 26px; box-sizing: border-box; padding: 0 6px; border:
 <div id="tip" role="tooltip" hidden></div>
 <div id="status">
 <span id="countdown"></span>
+<span id="signin-offer" hidden><span data-i18n>A slot for signed-in players is free. Sign in or sign up to start now.</span>
+<a class="red" href="/auth/discord" target="_blank" rel="noopener" data-i18n>Sign in or sign up</a></span>
 <button id="copy-link" class="red" type="button" data-i18n>Copy link</button>
 <p id="connection" hidden data-i18n>Connection lost. Reconnecting...</p>
 <p id="error" hidden></p>
@@ -421,6 +425,38 @@ await init({ module_or_path: wasm });
 // signed in.
 await window.speculaAccount;
 setup_main();
+</script>
+<script>
+// The offer's sign-in runs in another tab; once it is done the account
+// takes this browser's place in the setup, and the page reconnects as it.
+(() => {
+  const offer = document.getElementById("signin-offer");
+  let busy = false;
+  let failed = false;
+  setInterval(async () => {
+    if (offer.hidden || busy || failed) return;
+    busy = true;
+    try {
+      const me = await fetch("/me", { cache: "no-store" }).then((response) => response.json());
+      if (!me.nickname) return;
+      const id = location.pathname.split("/")[2];
+      const response = await fetch(`/g/${id}/claim`, { method: "POST" });
+      if (response.ok) {
+        try { localStorage.setItem("specula.nickname", me.nickname); } catch {}
+        location.reload();
+        return;
+      }
+      failed = true;
+      const error = document.getElementById("error");
+      const reason = await response.text();
+      error.textContent = speculaT("Cannot start the game: %(error)s").replace("%(error)s", () => speculaT(reason));
+      error.hidden = false;
+    } catch {
+    } finally {
+      busy = false;
+    }
+  }, 3000);
+})();
 </script>
 <script src="/feedback.js?v=FEEDBACK" defer></script>
 <script src="/cookie-notice.js" defer></script>

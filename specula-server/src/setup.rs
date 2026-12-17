@@ -109,6 +109,9 @@ pub struct QueueSpot {
     pub position: usize,
     /// The estimated wait when it was taken, if any history allows one.
     pub wait: Option<(Duration, Instant)>,
+    /// A slot kept for signed-in hosts is free and this host is
+    /// anonymous: signing in would start the game.
+    pub signin: bool,
 }
 
 struct Reservation {
@@ -480,6 +483,9 @@ impl SetupRoom {
             if error.is_none() && same_spot(inner.queue, spot) {
                 return;
             }
+            if spot.is_some_and(|spot| spot.signin) && !inner.queue.is_some_and(|old| old.signin) {
+                crate::metrics::signin_offered("setup");
+            }
             inner.queue = spot;
         }
         self.bump();
@@ -639,6 +645,8 @@ impl SetupRoom {
             "host": host,
             "queue": inner.queue.map(|spot| json!({
                 "position": spot.position,
+                // The offer is the host's to take.
+                "signin": spot.signin && viewer.is_some_and(|cookie| seats.is_host(cookie)),
                 "wait_ms": spot.wait.map(|(wait, at)| u64::try_from(wait.saturating_sub(at.elapsed()).as_millis()).unwrap_or(u64::MAX)),
             })),
             "queue_error": inner.queue_error,
@@ -670,6 +678,7 @@ fn same_spot(old: Option<QueueSpot>, new: Option<QueueSpot>) -> bool {
         (None, None) => true,
         (Some(old), Some(new)) => {
             old.position == new.position
+                && old.signin == new.signin
                 && match (old.wait, new.wait) {
                     (None, None) => true,
                     (Some((old, old_at)), Some((new, new_at))) => {

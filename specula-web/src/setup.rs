@@ -376,6 +376,9 @@ struct Dom {
     maps_note: HtmlElement,
     description: HtmlElement,
     copy_link: HtmlElement,
+    /// Sign in to take a free slot kept for signed-in hosts; the page's
+    /// own script moves the setup to the account once that is done.
+    signin_offer: HtmlElement,
     back: HtmlElement,
     reset_civs: HtmlElement,
     reset_teams: HtmlElement,
@@ -446,9 +449,10 @@ struct Page {
     rows: Vec<Row>,
     /// The slot whose AI configuration dialog is open.
     ai_slot: Option<usize>,
-    /// The setup's place in the launch queue, and the `Date.now()` its
-    /// estimated wait ends at, if the server could estimate one.
-    queue: Option<(u64, Option<f64>)>,
+    /// The setup's place in the launch queue, the `Date.now()` its
+    /// estimated wait ends at, if the server could estimate one, and
+    /// whether signing in would start it.
+    queue: Option<(u64, Option<f64>, bool)>,
     retry_ms: i32,
     /// `launched` or `closed` came: the socket is not reopened.
     done: bool,
@@ -492,6 +496,7 @@ pub async fn run() -> Result<(), String> {
         maps_note: by_id(&document, "maps-hidden-note")?,
         description: by_id(&document, "description")?,
         copy_link: by_id(&document, "copy-link")?,
+        signin_offer: by_id(&document, "signin-offer")?,
         back: by_id(&document, "back")?,
         reset_civs: by_id(&document, "reset-civs")?,
         reset_teams: by_id(&document, "reset-teams")?,
@@ -1084,7 +1089,11 @@ fn on_message_value(page: &Shared, message: JsValue) {
                     let until = get(&queue, "wait_ms")
                         .as_f64()
                         .map(|ms| js_sys::Date::now() + ms);
-                    (number(&queue, "position") as u64, until)
+                    (
+                        number(&queue, "position") as u64,
+                        until,
+                        flag(&queue, "signin"),
+                    )
                 });
                 page.state = message;
             }
@@ -2024,7 +2033,11 @@ impl View {
 
 /// The launch queue's line: the setup's place and the wait left.
 fn render_queue(page: &Page) {
-    let Some((position, until)) = page.queue else {
+    show(
+        &page.dom.signin_offer,
+        page.queue.is_some_and(|(_, _, signin)| signin),
+    );
+    let Some((position, until, _)) = page.queue else {
         page.dom.countdown.set_text_content(None);
         return;
     };
