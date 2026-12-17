@@ -363,5 +363,13 @@
   "LIVE. Others see it %(delay)ss later": "NAŽIVO. Ostatní to vidia o %(delay)s s neskôr",
   "Match over: the server administrator ended it.": "Hra skončila: ukončil ju správca servera.",
   "Ended by an administrator": "Ukončené správcom",
-  "Terms and privacy": "Podmienky a súkromie"
+  "Terms and privacy": "Podmienky a súkromie",
+  "Play this setup": "Hrať toto nastavenie",
+  "Same seeds": "Rovnaké semienka",
+  "New seeds": "Nové semienka",
+  "Use the same map and AI seeds? The same map seed makes the same random map.": "Použiť rovnaké semienka mapy a AI? Rovnaké semienko mapy vytvorí rovnakú náhodnú mapu.",
+  "The seeds stay hidden until the match ends.": "Semienka zostanú skryté do konca zápasu.",
+  "no settings are stored for this match": "pre tento zápas nie je uložené žiadne nastavenie",
+  "the seeds stay hidden until the match ends": "semienka zostanú skryté do konca zápasu",
+  "this match's settings cannot be opened": "nastavenie tohto zápasu nemožno otvoriť"
 }

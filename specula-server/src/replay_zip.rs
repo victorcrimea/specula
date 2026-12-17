@@ -6,6 +6,7 @@ use std::io;
 use std::io::Write;
 
 use flate2::Compression;
+use flate2::read::DeflateDecoder;
 use flate2::write::DeflateEncoder;
 
 use crate::usage::civil_from_days;
@@ -84,6 +85,49 @@ pub fn build(folder: &str, files: &[(&str, Vec<u8>)], unix: u64) -> io::Result<V
     // Comment length.
     put_u16(&mut out, 0);
     Ok(out)
+}
+
+/// The first file whose name ends in `suffix`, from an archive `build`
+/// wrote: the local headers are walked in order, so no central directory
+/// is needed.
+pub fn read_entry(zip: &[u8], suffix: &str) -> io::Result<Vec<u8>> {
+    let mut at = 0usize;
+    while let Some(head) = zip.get(at..at + 30) {
+        if u32::from_le_bytes([head[0], head[1], head[2], head[3]]) != LOCAL_HEADER {
+            break;
+        }
+        let u16_at = |i: usize| usize::from(u16::from_le_bytes([head[i], head[i + 1]]));
+        let u32_at = |i: usize| {
+            u32::from_le_bytes([head[i], head[i + 1], head[i + 2], head[i + 3]]) as usize
+        };
+        let method = u16::try_from(u16_at(8)).unwrap_or(u16::MAX);
+        let packed = u32_at(18);
+        let (name_len, extra_len) = (u16_at(26), u16_at(28));
+        let name_end = at + 30 + name_len;
+        let data = name_end + extra_len;
+        let body = zip.get(data..data + packed).ok_or_else(truncated)?;
+        let name = zip.get(at + 30..name_end).ok_or_else(truncated)?;
+        if name.ends_with(suffix.as_bytes()) {
+            return match method {
+                0 => Ok(body.to_vec()),
+                METHOD_DEFLATE => {
+                    let mut out = Vec::new();
+                    io::Read::read_to_end(&mut DeflateDecoder::new(body), &mut out)?;
+                    Ok(out)
+                }
+                _ => Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "unsupported zip method",
+                )),
+            };
+        }
+        at = data + packed;
+    }
+    Err(io::Error::new(io::ErrorKind::NotFound, "no such entry"))
+}
+
+fn truncated() -> io::Error {
+    io::Error::new(io::ErrorKind::UnexpectedEof, "truncated zip")
 }
 
 struct Entry<'a> {

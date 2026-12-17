@@ -363,5 +363,13 @@
   "LIVE. Others see it %(delay)ss later": "실시간. 다른 사람에게는 %(delay)s초 늦게 보입니다",
   "Match over: the server administrator ended it.": "게임 종료: 서버 관리자가 게임을 끝냈습니다.",
   "Ended by an administrator": "관리자가 종료함",
-  "Terms and privacy": "이용 약관 및 개인정보"
+  "Terms and privacy": "이용 약관 및 개인정보",
+  "Play this setup": "이 설정으로 플레이",
+  "Same seeds": "같은 시드",
+  "New seeds": "새 시드",
+  "Use the same map and AI seeds? The same map seed makes the same random map.": "같은 맵 및 AI 시드를 사용할까요? 같은 맵 시드는 같은 무작위 맵을 만듭니다.",
+  "The seeds stay hidden until the match ends.": "시드는 경기가 끝날 때까지 숨겨집니다.",
+  "no settings are stored for this match": "이 경기의 설정이 저장되어 있지 않습니다",
+  "the seeds stay hidden until the match ends": "시드는 경기가 끝날 때까지 숨겨집니다",
+  "this match's settings cannot be opened": "이 경기의 설정을 열 수 없습니다"
 }

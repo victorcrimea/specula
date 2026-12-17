@@ -363,5 +363,13 @@
   "LIVE. Others see it %(delay)ss later": "НАЖИВО. Інші бачать це на %(delay)s с пізніше",
   "Match over: the server administrator ended it.": "Гру закінчено: її завершив адміністратор сервера.",
   "Ended by an administrator": "Завершено адміністратором",
-  "Terms and privacy": "Умови та конфіденційність"
+  "Terms and privacy": "Умови та конфіденційність",
+  "Play this setup": "Грати з цими налаштуваннями",
+  "Same seeds": "Ті самі зерна",
+  "New seeds": "Нові зерна",
+  "Use the same map and AI seeds? The same map seed makes the same random map.": "Використати ті самі зерна карти та ШІ? Те саме зерно карти дає ту саму випадкову карту.",
+  "The seeds stay hidden until the match ends.": "Зерна приховано до кінця матчу.",
+  "no settings are stored for this match": "для цього матчу налаштування не збережено",
+  "the seeds stay hidden until the match ends": "зерна приховано до кінця матчу",
+  "this match's settings cannot be opened": "налаштування цього матчу не вдалося відкрити"
 }

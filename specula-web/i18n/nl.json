@@ -363,5 +363,13 @@
   "LIVE. Others see it %(delay)ss later": "LIVE. Anderen zien het %(delay)s s later",
   "Match over: the server administrator ended it.": "Spel voorbij: de serverbeheerder heeft het beëindigd.",
   "Ended by an administrator": "Beëindigd door een beheerder",
-  "Terms and privacy": "Voorwaarden en privacy"
+  "Terms and privacy": "Voorwaarden en privacy",
+  "Play this setup": "Deze opstelling spelen",
+  "Same seeds": "Zelfde seeds",
+  "New seeds": "Nieuwe seeds",
+  "Use the same map and AI seeds? The same map seed makes the same random map.": "Dezelfde kaart- en AI-seeds gebruiken? Dezelfde kaartseed geeft dezelfde willekeurige kaart.",
+  "The seeds stay hidden until the match ends.": "De seeds blijven verborgen tot het spel voorbij is.",
+  "no settings are stored for this match": "voor dit spel zijn geen instellingen opgeslagen",
+  "the seeds stay hidden until the match ends": "de seeds blijven verborgen tot het spel voorbij is",
+  "this match's settings cannot be opened": "de instellingen van dit spel kunnen niet worden geopend"
 }

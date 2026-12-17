@@ -363,5 +363,13 @@
   "LIVE. Others see it %(delay)ss later": "ΖΩΝΤΑΝΑ. Οι άλλοι το βλέπουν %(delay)s δ. αργότερα",
   "Match over: the server administrator ended it.": "Το παιχνίδι τελείωσε: το τερμάτισε ο διαχειριστής του διακομιστή.",
   "Ended by an administrator": "Τερματίστηκε από διαχειριστή",
-  "Terms and privacy": "Όροι και απόρρητο"
+  "Terms and privacy": "Όροι και απόρρητο",
+  "Play this setup": "Παίξτε αυτή τη ρύθμιση",
+  "Same seeds": "Ίδια σπόρια",
+  "New seeds": "Νέα σπόρια",
+  "Use the same map and AI seeds? The same map seed makes the same random map.": "Να χρησιμοποιηθούν οι ίδιοι σπόροι χάρτη και ΤΝ; Ο ίδιος σπόρος χάρτη δίνει τον ίδιο τυχαίο χάρτη.",
+  "The seeds stay hidden until the match ends.": "Οι σπόροι παραμένουν κρυφοί μέχρι να τελειώσει ο αγώνας.",
+  "no settings are stored for this match": "δεν υπάρχουν αποθηκευμένες ρυθμίσεις για αυτόν τον αγώνα",
+  "the seeds stay hidden until the match ends": "οι σπόροι παραμένουν κρυφοί μέχρι να τελειώσει ο αγώνας",
+  "this match's settings cannot be opened": "οι ρυθμίσεις αυτού του αγώνα δεν μπορούν να ανοιχθούν"
 }

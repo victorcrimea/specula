@@ -365,6 +365,9 @@ async fn main() {
                 match_info,
                 match_uuid,
                 match_summary,
+                match_settings,
+                match_copy,
+                catalog_json,
                 beat,
                 stats,
                 web::index,
@@ -899,6 +902,32 @@ fn new_status(registry: &State<Arc<Registry>>, player: Player) -> Option<Json> {
     ))
 }
 
+/// What opening a setup for a visitor needs first, for `/new` and a copy:
+/// play mode, no server ban, the visitor's cookie (the page set it when it
+/// loaded) and the nickname they play under.
+fn host_prelude(
+    registry: &Registry,
+    accounts: &Accounts,
+    admin: &Admin,
+    form: &HashMap<String, String>,
+    player: &Player,
+) -> Result<(String, nickname::Nickname), rocket::response::status::BadRequest<&'static str>> {
+    let refuse = rocket::response::status::BadRequest;
+    if registry.broadcast().is_some() {
+        return Err(refuse("not in play mode"));
+    }
+    if admin.banned(player) {
+        metrics::banned_refusal("host");
+        return Err(refuse(SERVER_BAN_REASON));
+    }
+    let visitor = player.id.clone().ok_or(refuse("no visitor cookie"))?;
+    let typed = form
+        .get("nickname")
+        .and_then(|name| nickname::Nickname::parse(name));
+    let nickname = accounts.nickname_for(player, typed).map_err(refuse)?;
+    Ok((visitor, nickname))
+}
+
 /// Opens a setup for the visitor (D13) and answers its UUID; the text says
 /// why not. The form is the nickname only.
 #[rocket::post("/new", data = "<form>")]
@@ -912,19 +941,7 @@ fn play_new(
     player: Player,
 ) -> Result<String, rocket::response::status::BadRequest<&'static str>> {
     let refuse = rocket::response::status::BadRequest;
-    if registry.broadcast().is_some() {
-        return Err(refuse("not in play mode"));
-    }
-    if admin.banned(&player) {
-        metrics::banned_refusal("host");
-        return Err(refuse(SERVER_BAN_REASON));
-    }
-    // The page set the cookie when it loaded.
-    let visitor = player.id.clone().ok_or(refuse("no visitor cookie"))?;
-    let typed = form
-        .get("nickname")
-        .and_then(|name| nickname::Nickname::parse(name));
-    let nickname = accounts.nickname_for(&player, typed).map_err(refuse)?;
+    let (visitor, nickname) = host_prelude(registry, accounts, admin, &form, &player)?;
     // A stale batch is the browser's, so it only means defaults, never a
     // refusal.
     let batch = form
@@ -954,6 +971,104 @@ fn play_new(
             id.to_string()
         })
         .map_err(refuse)
+}
+
+/// Opens a setup from the settings match `mid` of game `id` started with,
+/// for the visitor to host with no seat (Play this setup); `seeds` is
+/// "same" or "new". Answers the new UUID; the text says why not.
+#[rocket::post("/g/<id>/match/<mid>/copy", data = "<form>")]
+#[allow(clippy::too_many_arguments)]
+fn match_copy(
+    id: MatchId,
+    mid: &str,
+    form: rocket::form::Form<HashMap<String, String>>,
+    registry: &State<Arc<Registry>>,
+    usage: &State<Arc<Usage>>,
+    accounts: &State<Arc<Accounts>>,
+    admin: &State<Arc<Admin>>,
+    cookies: &CookieJar<'_>,
+    player: Player,
+) -> Result<String, rocket::response::status::BadRequest<&'static str>> {
+    let refuse = rocket::response::status::BadRequest;
+    let (visitor, nickname) = host_prelude(registry, accounts, admin, &form, &player)?;
+    let mid = u64::from_str_radix(mid, 16).map_err(|_| refuse("no such match"))?;
+    let same_seeds = match form.get("seeds").map(String::as_str) {
+        Some("same") => true,
+        Some("new") => false,
+        _ => return Err(refuse("no seeds choice")),
+    };
+    registry
+        .copy_setup(
+            &visitor,
+            nickname,
+            id,
+            mid,
+            same_seeds,
+            registry::Host {
+                registered: player.account.is_some(),
+                admin: player.admin,
+            },
+        )
+        .map(|id| {
+            usage.setup(
+                usage::visitor(cookies)
+                    .filter(|_| usage::consented(cookies))
+                    .as_deref(),
+                &id.to_string(),
+            );
+            id.to_string()
+        })
+        .map_err(refuse)
+}
+
+/// The settings a match started with, for its Match Settings dialog. The
+/// seeds are left out: vanilla's description does not show them either.
+#[rocket::get("/g/<id>/match/<mid>/settings")]
+fn match_settings(
+    id: MatchId,
+    mid: &str,
+    registry: &State<Arc<Registry>>,
+    admin: Option<AdminKey>,
+) -> Option<Json> {
+    registry.catalog()?;
+    let admin = admin.is_some();
+    let (mut attributes, live) = registry
+        .watchable(id, admin)?
+        .attributes(u64::from_str_radix(mid, 16).ok()?)?;
+    if let Some(settings) = attributes["settings"].as_object_mut() {
+        settings.remove("Seed");
+        settings.remove("AISeed");
+    }
+    let observers = attributes
+        .get("specula")
+        .filter(|block| block.is_object())
+        .map(|block| {
+            serde_json::json!({
+                "mode": block["observerMode"],
+                "delay": block["delay"],
+            })
+        });
+    let body = serde_json::json!({
+        "attributes": attributes,
+        "observers": observers,
+        "copy": true,
+        "same_seeds": !live || admin,
+    });
+    Some(Json(
+        body.to_string(),
+        Header::new("Cache-Control", "no-store"),
+    ))
+}
+
+/// The setup catalog (maps, civs, AIs, ...) the setup socket sends first,
+/// for the pages that describe a match's settings.
+#[rocket::get("/catalog.json")]
+fn catalog_json(registry: &State<Arc<Registry>>) -> Option<Json> {
+    let (_, json) = registry.catalog()?;
+    Some(Json(
+        json.to_string(),
+        Header::new("Cache-Control", "public, max-age=60"),
+    ))
 }
 
 /// The player's page's Resign, Pause, Claim, End, Exit, Rematch and Flare,
@@ -2580,6 +2695,7 @@ pub(crate) fn serve(
             Record::InitAttributes(json) => {
                 hub.set_lock_teams(&json);
                 hub.set_waves(&json);
+                hub.set_init_attributes(stored_attributes(&json, play.map(|play| &**play)));
                 // The broadcast has no game to compare with.
                 if let Some(play) = play {
                     play.check_attributes(&json);
@@ -2618,4 +2734,26 @@ pub(crate) fn serve(
         }
     }
     Ok(())
+}
+
+/// The init attributes as the match's history keeps them: in the form a
+/// setup is opened from, so without the gaia slot the engine puts first in
+/// `PlayerData`, and with the observers' mode and delay the engine does not
+/// know.
+fn stored_attributes(json: &[u8], play: Option<&play::Play>) -> Vec<u8> {
+    let Ok(mut attributes) = serde_json::from_slice::<serde_json::Value>(json) else {
+        return json.to_vec();
+    };
+    if let Some(players) = attributes["settings"]["PlayerData"].as_array_mut()
+        && players.first().is_some_and(serde_json::Value::is_null)
+    {
+        players.remove(0);
+    }
+    if let Some(observers) = play.and_then(play::Play::observers) {
+        attributes["specula"] = serde_json::json!({
+            "observerMode": observers.mode.name(),
+            "delay": observers.delay_secs,
+        });
+    }
+    serde_json::to_vec(&attributes).unwrap_or_else(|_| json.to_vec())
 }

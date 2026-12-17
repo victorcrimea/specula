@@ -363,5 +363,13 @@
   "LIVE. Others see it %(delay)ss later": "SUORA. Muut näkevät sen %(delay)s s myöhemmin",
   "Match over: the server administrator ended it.": "Peli päättyi: palvelimen ylläpitäjä lopetti sen.",
   "Ended by an administrator": "Ylläpitäjän lopettama",
-  "Terms and privacy": "Ehdot ja tietosuoja"
+  "Terms and privacy": "Ehdot ja tietosuoja",
+  "Play this setup": "Pelaa tällä asetelmalla",
+  "Same seeds": "Samat siemenet",
+  "New seeds": "Uudet siemenet",
+  "Use the same map and AI seeds? The same map seed makes the same random map.": "Käytetäänkö samoja kartan ja tekoälyn siemeniä? Sama karttasiemen tekee saman satunnaisen kartan.",
+  "The seeds stay hidden until the match ends.": "Siemenet pysyvät piilossa ottelun loppuun asti.",
+  "no settings are stored for this match": "tälle ottelulle ei ole tallennettu asetuksia",
+  "the seeds stay hidden until the match ends": "siemenet pysyvät piilossa ottelun loppuun asti",
+  "this match's settings cannot be opened": "tämän ottelun asetuksia ei voi avata"
 }

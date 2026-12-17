@@ -363,5 +363,13 @@
   "LIVE. Others see it %(delay)ss later": "ÉLŐ. Mások %(delay)s mp késéssel látják",
   "Match over: the server administrator ended it.": "A játéknak vége: a szerver adminisztrátora befejezte.",
   "Ended by an administrator": "Adminisztrátor fejezte be",
-  "Terms and privacy": "Feltételek és adatvédelem"
+  "Terms and privacy": "Feltételek és adatvédelem",
+  "Play this setup": "Játék ezzel a beállítással",
+  "Same seeds": "Ugyanazok a magok",
+  "New seeds": "Új magok",
+  "Use the same map and AI seeds? The same map seed makes the same random map.": "Ugyanazt a térkép- és MI-magot használjuk? Ugyanaz a térképmag ugyanazt a véletlen térképet adja.",
+  "The seeds stay hidden until the match ends.": "A magok a meccs végéig rejtve maradnak.",
+  "no settings are stored for this match": "ehhez a meccshez nincs mentett beállítás",
+  "the seeds stay hidden until the match ends": "a magok a meccs végéig rejtve maradnak",
+  "this match's settings cannot be opened": "a meccs beállításai nem nyithatók meg"
 }

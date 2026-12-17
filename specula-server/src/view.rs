@@ -2056,6 +2056,9 @@ struct State {
     has_turn: bool,
     /// `settings.LockTeams` of the running match.
     lock_teams: bool,
+    /// The init attributes as stored, held until the first turn gives the
+    /// match its id.
+    init_attributes: Option<Vec<u8>>,
     /// The running match's attack-waves schedules, from its init attributes.
     waves: Vec<WaveSchedule>,
     /// No players record of the running match has had its active players'
@@ -2430,6 +2433,7 @@ impl Hub {
                 los: Los::default(),
                 has_turn: false,
                 lock_teams: false,
+                init_attributes: None,
                 waves: Vec::new(),
                 teams_held: true,
                 new_feed: true,
@@ -2623,6 +2627,11 @@ impl Hub {
         let mut players = observer.players.clone();
         players.time_notes = notes;
         observer.set_players(players);
+    }
+
+    /// The attributes the next match starts with, as JSON, for its history.
+    pub fn set_init_attributes(&self, json: Vec<u8>) {
+        self.state.lock().unwrap().init_attributes = Some(json);
     }
 
     /// Whether the match locks the teams (`settings.LockTeams`), which
@@ -3772,6 +3781,12 @@ impl Hub {
                 }
             }
             self.store_meta(state, false);
+            if let Some(json) = state.init_attributes.take() {
+                let packed = crate::compress::compress(&json, 22);
+                self.store(state, |history, protect| {
+                    history.write_attributes(state.match_id, &packed, protect)
+                });
+            }
             state.ended = false;
             state.final_seen = false;
             state.first_turn = turn;

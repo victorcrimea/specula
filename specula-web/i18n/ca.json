@@ -363,5 +363,13 @@
   "LIVE. Others see it %(delay)ss later": "EN DIRECTE. Els altres ho veuen %(delay)s s més tard",
   "Match over: the server administrator ended it.": "Partida acabada: l'administrador del servidor l'ha finalitzada.",
   "Ended by an administrator": "Finalitzada per un administrador",
-  "Terms and privacy": "Condicions i privadesa"
+  "Terms and privacy": "Condicions i privadesa",
+  "Play this setup": "Juga aquesta configuració",
+  "Same seeds": "Mateixes llavors",
+  "New seeds": "Llavors noves",
+  "Use the same map and AI seeds? The same map seed makes the same random map.": "Voleu usar les mateixes llavors de mapa i d'IA? La mateixa llavor de mapa crea el mateix mapa aleatori.",
+  "The seeds stay hidden until the match ends.": "Les llavors queden amagades fins que acabi la partida.",
+  "no settings are stored for this match": "no hi ha configuració desada per a aquesta partida",
+  "the seeds stay hidden until the match ends": "les llavors queden amagades fins que acabi la partida",
+  "this match's settings cannot be opened": "no es pot obrir la configuració d'aquesta partida"
 }

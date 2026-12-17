@@ -363,5 +363,13 @@
   "LIVE. Others see it %(delay)ss later": "LIVE. Andra ser det %(delay)s s senare",
   "Match over: the server administrator ended it.": "Spelet är slut: serveradministratören avslutade det.",
   "Ended by an administrator": "Avslutat av en administratör",
-  "Terms and privacy": "Villkor och integritet"
+  "Terms and privacy": "Villkor och integritet",
+  "Play this setup": "Spela den här uppsättningen",
+  "Same seeds": "Samma frön",
+  "New seeds": "Nya frön",
+  "Use the same map and AI seeds? The same map seed makes the same random map.": "Använda samma kart- och AI-frön? Samma kartfrö ger samma slumpmässiga karta.",
+  "The seeds stay hidden until the match ends.": "Fröna hålls dolda tills matchen är slut.",
+  "no settings are stored for this match": "inga inställningar är sparade för den här matchen",
+  "the seeds stay hidden until the match ends": "fröna hålls dolda tills matchen är slut",
+  "this match's settings cannot be opened": "den här matchens inställningar kan inte öppnas"
 }

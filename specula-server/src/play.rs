@@ -1784,6 +1784,12 @@ impl Play {
         Some((host, rematch_settings(&game.launch)))
     }
 
+    /// The observers' mode and delay the running game was launched with.
+    pub fn observers(&self) -> Option<crate::settings::Observers> {
+        let inner = self.inner.lock().unwrap();
+        Some(inner.game.as_ref()?.launch.settings.observers)
+    }
+
     /// The map of the launched game, for the lobby.
     pub fn lobby_info(&self) -> Option<MapInfo> {
         let inner = self.inner.lock().unwrap();

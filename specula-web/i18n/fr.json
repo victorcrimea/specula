@@ -363,5 +363,13 @@
   "LIVE. Others see it %(delay)ss later": "EN DIRECT. Les autres le voient %(delay)s s plus tard",
   "Match over: the server administrator ended it.": "Partie terminée : l'administrateur du serveur l'a arrêtée.",
   "Ended by an administrator": "Arrêtée par un administrateur",
-  "Terms and privacy": "Conditions et confidentialité"
+  "Terms and privacy": "Conditions et confidentialité",
+  "Play this setup": "Jouer cette configuration",
+  "Same seeds": "Mêmes graines",
+  "New seeds": "Nouvelles graines",
+  "Use the same map and AI seeds? The same map seed makes the same random map.": "Utiliser les mêmes graines de carte et d'IA ? La même graine de carte donne la même carte aléatoire.",
+  "The seeds stay hidden until the match ends.": "Les graines restent cachées jusqu'à la fin de la partie.",
+  "no settings are stored for this match": "aucun réglage n'est enregistré pour cette partie",
+  "the seeds stay hidden until the match ends": "les graines restent cachées jusqu'à la fin de la partie",
+  "this match's settings cannot be opened": "les réglages de cette partie ne peuvent pas être ouverts"
 }

@@ -363,5 +363,13 @@
   "LIVE. Others see it %(delay)ss later": "ライブ。他の人には %(delay)s 秒遅れて表示されます",
   "Match over: the server administrator ended it.": "ゲーム終了: サーバー管理者が終了しました。",
   "Ended by an administrator": "管理者により終了",
-  "Terms and privacy": "利用規約とプライバシー"
+  "Terms and privacy": "利用規約とプライバシー",
+  "Play this setup": "この設定で遊ぶ",
+  "Same seeds": "同じシード",
+  "New seeds": "新しいシード",
+  "Use the same map and AI seeds? The same map seed makes the same random map.": "マップとAIの同じシードを使いますか？同じマップシードなら同じランダムマップになります。",
+  "The seeds stay hidden until the match ends.": "シードは試合が終わるまで非公開です。",
+  "no settings are stored for this match": "この試合の設定は保存されていません",
+  "the seeds stay hidden until the match ends": "シードは試合が終わるまで非公開です",
+  "this match's settings cannot be opened": "この試合の設定を開けません"
 }

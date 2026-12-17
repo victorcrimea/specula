@@ -363,5 +363,13 @@
   "LIVE. Others see it %(delay)ss later": "NA ŻYWO. Inni widzą to %(delay)s s później",
   "Match over: the server administrator ended it.": "Koniec gry: administrator serwera ją zakończył.",
   "Ended by an administrator": "Zakończona przez administratora",
-  "Terms and privacy": "Regulamin i prywatność"
+  "Terms and privacy": "Regulamin i prywatność",
+  "Play this setup": "Zagraj z tymi ustawieniami",
+  "Same seeds": "Te same ziarna",
+  "New seeds": "Nowe ziarna",
+  "Use the same map and AI seeds? The same map seed makes the same random map.": "Użyć tych samych ziaren mapy i SI? To samo ziarno mapy daje tę samą mapę losową.",
+  "The seeds stay hidden until the match ends.": "Ziarna pozostają ukryte do końca meczu.",
+  "no settings are stored for this match": "dla tego meczu nie zapisano ustawień",
+  "the seeds stay hidden until the match ends": "ziarna pozostają ukryte do końca meczu",
+  "this match's settings cannot be opened": "nie można otworzyć ustawień tego meczu"
 }

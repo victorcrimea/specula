@@ -113,7 +113,7 @@ pub static STOPPING: LazyLock<IntGauge> = LazyLock::new(|| {
 static SETUPS_OPENED: LazyLock<IntCounterVec> = LazyLock::new(|| {
     register_int_counter_vec!(
         "specula_setups_opened_total",
-        "Setups opened, by kind (human, rematch, demo)",
+        "Setups opened, by kind (human, rematch, copy, demo)",
         &["kind"]
     )
     .unwrap()
@@ -555,7 +555,7 @@ pub fn init() {
         MATCHES.with_label_values(&[phase]);
     }
     LazyLock::force(&STOPPING);
-    for kind in ["human", "rematch", "demo"] {
+    for kind in ["human", "rematch", "copy", "demo"] {
         SETUPS_OPENED.with_label_values(&[kind]);
     }
     LazyLock::force(&SETUPS_REFUSED);

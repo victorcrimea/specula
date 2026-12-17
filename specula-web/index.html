@@ -115,13 +115,15 @@ body { cursor: var(--gui-cursor-default, default); }
 /* diplomacyButton (top_panel/IconButtons/DiplomacyDialogButton.xml,
    100%-254 4 100%-226 32) and tradeButton (TradeDialogButton.xml,
    100%-224 4 100%-196 32). */
-#top-buttons { position: absolute; right: 196px; top: 0; width: 58px; height: 36px;
+#top-buttons { position: absolute; right: 166px; top: 0; width: 88px; height: 36px;
   transform: scale(var(--top-scale)); transform-origin: 100% 0; }
 #top-buttons > button { position: absolute; top: 4px; width: 28px; height: 28px; padding: 0;
   border: 0; background-color: transparent;
   background-size: 100% 100%; background-repeat: no-repeat; }
 #top-diplomacy { left: 0; background-image: var(--gui-diplomacy); }
 #top-trade { left: 30px; background-image: var(--gui-command-economics); }
+/* matchSettingsButton (MatchSettingsDialogButton.xml, 100%-194 4 100%-166 32) */
+#top-match-settings { left: 60px; background-image: var(--gui-match-settings); }
 #top-buttons > button[hidden] { display: none; }
 #top-buttons > button:hover::after { content: ""; position: absolute; inset: 0;
   background: rgb(42, 42, 42); mix-blend-mode: plus-lighter; pointer-events: none; }
@@ -289,17 +291,17 @@ body { cursor: var(--gui-cursor-default, default); }
   var(--gui-panel-shader-top-edge) 0 0 / 100% 1px no-repeat; }
 /* The engine's `-stroke` fonts: a 1 px black outline. The top panel
    shares the text and bar styles. */
-:is(#details, #top-panel, #diplomacy-window, #trade-window, #match-summary, #message-box, #research, #chat-window, #control-groups) .text { position: absolute; display: flex; align-items: center;
+:is(#details, #top-panel, #diplomacy-window, #trade-window, #match-settings, #match-summary, #message-box, #research, #chat-window, #control-groups) .text { position: absolute; display: flex; align-items: center;
   white-space: pre; overflow: hidden; line-height: 1.1;
   -webkit-text-stroke: 2px black; paint-order: stroke fill; }
 /* `.text` sets display, which would otherwise beat the [hidden] rules. */
-:is(#details, #top-panel, #diplomacy-window, #trade-window, #match-summary, #message-box, #research, #chat-window, #control-groups) .text[hidden] { display: none; }
-:is(#details, #top-panel, #diplomacy-window, #trade-window, #match-summary, #message-box, #research, #chat-window, #control-groups) .center { justify-content: center; text-align: center; }
+:is(#details, #top-panel, #diplomacy-window, #trade-window, #match-settings, #match-summary, #message-box, #research, #chat-window, #control-groups) .text[hidden] { display: none; }
+:is(#details, #top-panel, #diplomacy-window, #trade-window, #match-settings, #match-summary, #message-box, #research, #chat-window, #control-groups) .center { justify-content: center; text-align: center; }
 :is(#details, #top-panel) .right { justify-content: flex-end; text-align: right; }
 :is(#details, #top-panel) .sans-stroke-12 { font-size: 12px; font-weight: 400; }
 :is(#details, #top-panel, #research) .sans-stroke-14 { font-size: 14px; font-weight: 400; }
 :is(#details, #top-panel) .sans-bold-stroke-13 { font-size: 13px; font-weight: 700; }
-:is(#details, #top-panel, #diplomacy-window, #trade-window, #match-summary, #message-box, #chat-window, #control-groups) .sans-bold-stroke-14 { font-size: 14px; font-weight: 700; }
+:is(#details, #top-panel, #diplomacy-window, #trade-window, #match-settings, #match-summary, #message-box, #chat-window, #control-groups) .sans-bold-stroke-14 { font-size: 14px; font-weight: 700; }
 :is(#details, #top-panel) .gold { color: var(--gui-gold); }
 /* A bar: barBorder around it, the background, the foreground and
    statsBarShaderHorizontal or ...Vertical over them. */
@@ -851,32 +853,32 @@ body:not([data-debug="storage"]) #stats-storage { display: none; }
   font-family: "0ad sans", "0ad sans fallback", sans-serif; color: white;
   user-select: none; -webkit-user-select: none; }
 #diplomacy-window[hidden], #diplomacy-window [hidden] { display: none; }
-:is(#diplomacy-window, #trade-window, #message-box-dialog, #match-summary, #chat-window) > .frame { position: absolute; pointer-events: none; background-repeat: no-repeat; }
-:is(#diplomacy-window, #trade-window, #message-box-dialog, #match-summary, #chat-window) > .background { left: 4px; top: 0; right: 4px; bottom: 4px;
+:is(#diplomacy-window, #trade-window, #match-settings, #message-box-dialog, #match-summary, #chat-window) > .frame { position: absolute; pointer-events: none; background-repeat: no-repeat; }
+:is(#diplomacy-window, #trade-window, #match-settings, #message-box-dialog, #match-summary, #chat-window) > .background { left: 4px; top: 0; right: 4px; bottom: 4px;
   background: var(--gui-dialog-background) 0 0 / 512px 512px repeat; }
-:is(#diplomacy-window, #trade-window, #message-box-dialog, #match-summary, #chat-window) > .shade { left: 4px; right: 4px; height: 128px;
+:is(#diplomacy-window, #trade-window, #match-settings, #message-box-dialog, #match-summary, #chat-window) > .shade { left: 4px; right: 4px; height: 128px;
   background-image: var(--gui-dialog-shadow); background-size: 100% 100%; }
-:is(#diplomacy-window, #trade-window, #message-box-dialog, #match-summary, #chat-window) > .shade.top { top: 0; scale: -1 -1; }
-:is(#diplomacy-window, #trade-window, #message-box-dialog, #match-summary, #chat-window) > .shade.bottom { bottom: 4px; }
-:is(#diplomacy-window, #trade-window, #message-box-dialog, #match-summary, #chat-window) > .edge { left: 4px; right: 4px; height: 8px;
+:is(#diplomacy-window, #trade-window, #match-settings, #message-box-dialog, #match-summary, #chat-window) > .shade.top { top: 0; scale: -1 -1; }
+:is(#diplomacy-window, #trade-window, #match-settings, #message-box-dialog, #match-summary, #chat-window) > .shade.bottom { bottom: 4px; }
+:is(#diplomacy-window, #trade-window, #match-settings, #message-box-dialog, #match-summary, #chat-window) > .edge { left: 4px; right: 4px; height: 8px;
   background: var(--gui-dialog-border) 0 0 / 2048px 8px repeat-x; }
-:is(#diplomacy-window, #trade-window, #message-box-dialog, #match-summary, #chat-window) > .edge.top { top: -4px; }
-:is(#diplomacy-window, #trade-window, #message-box-dialog, #match-summary, #chat-window) > .edge.bottom { bottom: 0; }
-:is(#diplomacy-window, #trade-window, #message-box-dialog, #match-summary, #chat-window) > .deco { width: 64px; height: 32px; background-size: 100% 100%; }
-:is(#diplomacy-window, #trade-window, #message-box-dialog, #match-summary, #chat-window) > .deco.top-left { left: -14px; top: -21px;
+:is(#diplomacy-window, #trade-window, #match-settings, #message-box-dialog, #match-summary, #chat-window) > .edge.top { top: -4px; }
+:is(#diplomacy-window, #trade-window, #match-settings, #message-box-dialog, #match-summary, #chat-window) > .edge.bottom { bottom: 0; }
+:is(#diplomacy-window, #trade-window, #match-settings, #message-box-dialog, #match-summary, #chat-window) > .deco { width: 64px; height: 32px; background-size: 100% 100%; }
+:is(#diplomacy-window, #trade-window, #match-settings, #message-box-dialog, #match-summary, #chat-window) > .deco.top-left { left: -14px; top: -21px;
   background-image: var(--gui-dialog-deco-top); scale: -1 1; }
-:is(#diplomacy-window, #trade-window, #message-box-dialog, #match-summary, #chat-window) > .deco.top-right { right: -14px; top: -21px;
+:is(#diplomacy-window, #trade-window, #match-settings, #message-box-dialog, #match-summary, #chat-window) > .deco.top-right { right: -14px; top: -21px;
   background-image: var(--gui-dialog-deco-top); }
-:is(#diplomacy-window, #trade-window, #message-box-dialog, #match-summary, #chat-window) > .deco.bottom-left { left: -31px; bottom: -10px;
+:is(#diplomacy-window, #trade-window, #match-settings, #message-box-dialog, #match-summary, #chat-window) > .deco.bottom-left { left: -31px; bottom: -10px;
   background-image: var(--gui-dialog-deco-bottom); scale: -1 1; }
-:is(#diplomacy-window, #trade-window, #message-box-dialog, #match-summary, #chat-window) > .deco.bottom-right { right: -31px; bottom: -10px;
+:is(#diplomacy-window, #trade-window, #match-settings, #message-box-dialog, #match-summary, #chat-window) > .deco.bottom-right { right: -31px; bottom: -10px;
   background-image: var(--gui-dialog-deco-bottom); }
-:is(#diplomacy-window, #trade-window, #message-box-dialog, #match-summary, #chat-window) > .titlebar { top: -18px; height: 33px; background-size: 100% 100%; }
-:is(#diplomacy-window, #trade-window, #message-box-dialog, #match-summary, #chat-window) > .titlebar.middle { left: calc(50% - 108px); width: 216px;
+:is(#diplomacy-window, #trade-window, #match-settings, #message-box-dialog, #match-summary, #chat-window) > .titlebar { top: -18px; height: 33px; background-size: 100% 100%; }
+:is(#diplomacy-window, #trade-window, #match-settings, #message-box-dialog, #match-summary, #chat-window) > .titlebar.middle { left: calc(50% - 108px); width: 216px;
   background: var(--gui-dialog-titlebar-middle) 0 0 / 128px 100% repeat-x; }
-:is(#diplomacy-window, #trade-window, #message-box-dialog, #match-summary, #chat-window) > .titlebar.left { left: calc(50% - 134px); width: 32px;
+:is(#diplomacy-window, #trade-window, #match-settings, #message-box-dialog, #match-summary, #chat-window) > .titlebar.left { left: calc(50% - 134px); width: 32px;
   background-image: var(--gui-dialog-titlebar-left); }
-:is(#diplomacy-window, #trade-window, #message-box-dialog, #match-summary, #chat-window) > .titlebar.right { left: calc(50% + 102px); width: 32px;
+:is(#diplomacy-window, #trade-window, #match-settings, #message-box-dialog, #match-summary, #chat-window) > .titlebar.right { left: calc(50% + 102px); width: 32px;
   background-image: var(--gui-dialog-titlebar-left); scale: -1 -1; }
 #diplomacy-title { left: calc(50% - 96px); top: -16px; width: 192px; height: 32px; }
 /* Specula: past 8 player rows (up to 15) the table stops growing and scrolls;
@@ -1029,6 +1031,24 @@ body:not([data-debug="storage"]) #stats-storage { display: none; }
   user-select: none; -webkit-user-select: none; }
 #trade-window[hidden], #trade-window [hidden] { display: none; }
 #trade-window .block { position: absolute; }
+/* matchSettingsPanel (MatchSettingsDialog.xml, 50%-300 24%-70 50%+300 76%-70)
+   in the ModernDialog sprite. */
+#match-settings { position: fixed; left: 50%; top: calc(24% - 70px); translate: -50% 0;
+  width: 600px; height: 52%; max-width: calc(100vw - 32px);
+  font-family: "0ad sans", "0ad sans fallback", sans-serif; color: white;
+  user-select: none; -webkit-user-select: none; }
+#match-settings[hidden], #match-settings [hidden] { display: none; }
+#match-settings-title { left: calc(50% - 128px); top: -16px; width: 256px; height: 32px; }
+#match-settings-description { position: absolute; left: 20px; right: 20px; top: 24px; bottom: 60px;
+  overflow: auto; padding: 4px 6px; white-space: pre-wrap; font-size: 14px; line-height: 1.3;
+  background: rgba(0, 0, 0, 0.45); border: 1px solid #8a7a3c; user-select: text; -webkit-user-select: text; }
+#match-settings-description .label { color: #ffd24a; }
+#match-settings-close { left: calc(50% - 64px); bottom: 22px; width: 128px; height: 28px;
+  padding: 0; border: 0; color: white; font-family: inherit; }
+#match-settings-copy { left: 20px; bottom: 22px; width: 160px; height: 28px;
+  padding: 0; border: 0; color: white; font-family: inherit; }
+#match-settings-error { left: 190px; right: 20px; bottom: 22px; height: 28px; color: #ff8a8a; }
+#message-box-yes:disabled { opacity: 0.5; cursor: not-allowed; }
 #trade-title { left: calc(50% - 96px); top: -16px; width: 192px; height: 32px; }
 #trade-barter { left: 24px; right: 24px; top: 24px; height: 122px; }
 #trade-trade { left: 24px; right: 24px; top: 168px; bottom: 64px; }
@@ -1067,7 +1087,7 @@ body:not([data-debug="storage"]) #stats-storage { display: none; }
 #message-box-dialog { position: absolute; left: 50%; top: 50%; translate: -50% -50%;
   width: 400px; height: 200px; max-width: calc(100vw - 32px); }
 #message-box-title { left: calc(50% - 128px); top: -18px; width: 256px; height: 32px; }
-#message-box-caption { left: 18px; top: 18px; right: 18px; bottom: 64px; }
+#message-box #message-box-caption { left: 18px; top: 18px; right: 18px; bottom: 64px; white-space: pre-wrap; overflow-wrap: anywhere; }
 #message-box .red { position: absolute; top: calc(100% - 46px); height: 28px; padding: 0;
   border: 0; background: none; color: white; font-family: inherit; }
 #message-box .red > .slice { position: absolute; pointer-events: none; }
@@ -1232,6 +1252,7 @@ body:not([data-debug="storage"]) #stats-storage { display: none; }
 <div id="top-buttons">
 <button id="top-diplomacy" type="button" aria-label="Diplomacy" data-tooltip="Diplomacy" data-i18n-attrs="aria-label data-tooltip"></button>
 <button id="top-trade" type="button" hidden aria-label="Barter &amp; Trade" data-i18n-attrs="aria-label"></button>
+<button id="top-match-settings" type="button" hidden aria-label="Match Settings" data-tooltip="Match Settings" data-i18n-attrs="aria-label data-tooltip"></button>
 </div>
 <div id="game-menu" hidden>
 <div id="game-menu-panel" hidden>
@@ -1491,6 +1512,18 @@ body:not([data-debug="storage"]) #stats-storage { display: none; }
 <div id="summary-charts" hidden></div>
 </div>
 <button id="summary-close" type="button" class="text center sans-bold-stroke-14 stone"></button>
+</div>
+<div id="match-settings" role="dialog" aria-labelledby="match-settings-title" hidden>
+<span class="frame background"></span><span class="frame shade top"></span><span class="frame shade bottom"></span>
+<span class="frame edge top"></span><span class="frame edge bottom"></span>
+<span class="frame deco top-left"></span><span class="frame deco top-right"></span>
+<span class="frame deco bottom-left"></span><span class="frame deco bottom-right"></span>
+<span class="frame titlebar middle"></span><span class="frame titlebar left"></span><span class="frame titlebar right"></span>
+<div id="match-settings-title" class="text center sans-bold-stroke-14"></div>
+<div id="match-settings-description"></div>
+<button id="match-settings-copy" type="button" hidden class="text center sans-bold-stroke-14 stone" data-i18n>Play this setup</button>
+<div id="match-settings-error" class="text sans-bold-stroke-14" role="alert"></div>
+<button id="match-settings-close" type="button" class="text center sans-bold-stroke-14 stone"></button>
 </div>
 <div id="trade-window" role="dialog" aria-labelledby="trade-title" hidden>
 <span class="frame background"></span><span class="frame shade top"></span><span class="frame shade bottom"></span>

@@ -23,6 +23,11 @@
 //! - `commands-ai.txt.br`: the engine's un-baked replay log of a match whose
 //!   engine-mod AI was baked into `replay.zip` as a human's commands; only
 //!   a re-run with that mod reproduces it. Brotli, never served.
+//! - `attributes.json.br`: the attributes the game started with (what the
+//!   engine's `StartGame` got, plus a `specula` block with the observer
+//!   mode and delay), for the Match Settings dialog and its copy. Brotli
+//!   already, so packing leaves it alone. Older matches fall back to the
+//!   replay's `start` line.
 //! - `timeline.jsonl`: the public chat, flares and observer notifications
 //!   by turn (M43), served; `timeline.jsonl.br` once packed.
 //! - `chat-log.jsonl`: every chat line of every channel, for the operator to
@@ -63,6 +68,7 @@ pub const SUMMARY_PACK_FILE: &str = "summary.pack.br";
 pub const REPLAY_DIR: &str = "replay";
 const REPLAY_ZIP: &str = "replay.zip";
 const COMMANDS_AI_FILE: &str = "commands-ai.txt.br";
+const ATTRIBUTES_FILE: &str = "attributes.json.br";
 /// What the engine writes it as, beside `commands.txt`.
 pub const REPLAY_COMMANDS_AI: &str = "commands-ai.txt";
 /// The allocation unit sizes are rounded to before a write.
@@ -824,6 +830,62 @@ impl History {
         self.write(match_id, &path, packed, protect)
     }
 
+    /// The start attributes as JSON, brotli compressed by the caller.
+    pub fn write_attributes(
+        &mut self,
+        match_id: u64,
+        packed: &[u8],
+        protect: &[u64],
+    ) -> io::Result<()> {
+        let path = self
+            .match_dir(match_id)
+            .ok_or_else(not_stored)?
+            .join(ATTRIBUTES_FILE);
+        self.write(match_id, &path, packed, protect)
+    }
+
+    /// True from the match's first turn until viewers have seen its end.
+    pub fn is_live(&self, match_id: u64) -> bool {
+        self.live.contains(&match_id)
+    }
+
+    /// What the match started with: the stored attributes, else the first
+    /// line of whichever replay log survives.
+    pub fn attributes(&self, match_id: u64) -> Option<serde_json::Value> {
+        let dir = self.match_dir(match_id)?;
+        let first_line = |bytes: &[u8]| {
+            let text = String::from_utf8_lossy(bytes);
+            start_attributes(text.lines().next()?).map(without_gaia)
+        };
+        if let Some(json) = fs::read(dir.join(ATTRIBUTES_FILE))
+            .ok()
+            .and_then(|bytes| crate::compress::decompress(&bytes).ok())
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        {
+            return Some(json);
+        }
+        if let Some(found) = fs::read(dir.join(COMMANDS_AI_FILE))
+            .ok()
+            .and_then(|bytes| crate::compress::decompress(&bytes).ok())
+            .and_then(|bytes| first_line(&bytes))
+        {
+            return Some(found);
+        }
+        if let Some(found) = fs::File::open(dir.join(REPLAY_DIR).join(REPLAY_COMMANDS))
+            .ok()
+            .and_then(|file| {
+                let mut first = String::new();
+                std::io::BufReader::new(file).read_line(&mut first).ok()?;
+                start_attributes(&first).map(without_gaia)
+            })
+        {
+            return Some(found);
+        }
+        let zip = fs::read(dir.join(REPLAY_ZIP)).ok()?;
+        let commands = crate::replay_zip::read_entry(&zip, "/commands.txt").ok()?;
+        first_line(&commands)
+    }
+
     /// None without a replay.
     pub fn replay(&self, match_id: u64) -> Option<StoredReplay> {
         let stored = self.matches.get(&match_id)?;
@@ -1159,6 +1221,22 @@ pub fn parse_size(text: &str) -> Option<u64> {
     digits.parse::<u64>().ok()?.checked_mul(1 << shift)
 }
 
+/// The attributes in a replay log's `start` line.
+fn start_attributes(line: &str) -> Option<serde_json::Value> {
+    serde_json::from_str(line.trim_end().strip_prefix("start ")?).ok()
+}
+
+/// A replay's attributes may carry the engine's null gaia slot first in
+/// `PlayerData`, which a setup is not opened with.
+fn without_gaia(mut attributes: serde_json::Value) -> serde_json::Value {
+    if let Some(players) = attributes["settings"]["PlayerData"].as_array_mut()
+        && players.first().is_some_and(serde_json::Value::is_null)
+    {
+        players.remove(0);
+    }
+    attributes
+}
+
 /// A record from before the AI flag: the replay's start settings say which
 /// slots had a bot; without a replay, whoever is not the host is taken for
 /// one, since a hosted match is mostly the host against bots.
@@ -1171,8 +1249,7 @@ fn guess_ai(dir: &Path, meta: &mut Meta) {
         .and_then(|file| {
             let mut first = String::new();
             std::io::BufReader::new(file).read_line(&mut first).ok()?;
-            let start: serde_json::Value =
-                serde_json::from_str(first.strip_prefix("start ")?).ok()?;
+            let start = start_attributes(&first)?;
             Some(
                 start
                     .get("settings")?

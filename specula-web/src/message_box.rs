@@ -54,6 +54,9 @@ pub enum Pending {
     Result {
         won: bool,
     },
+    /// Play this setup: Same seeds (Yes) or New seeds (No); Escape only
+    /// closes the box.
+    CopySeeds,
 }
 
 impl MessageBox {
@@ -124,6 +127,34 @@ impl MessageBox {
         );
     }
 
+    /// Play this setup's question. The same seeds are refused while the
+    /// match is live, which the caption says.
+    pub fn offer_seeds(&mut self, same_allowed: bool) {
+        let mut caption = lang::translate(
+            "Use the same map and AI seeds? The same map seed makes the same random map.",
+        );
+        if !same_allowed {
+            caption.push(' ');
+            caption.push_str(&lang::translate(
+                "The seeds stay hidden until the match ends.",
+            ));
+        }
+        self.open_text(
+            &lang::translate("Play this setup"),
+            &caption,
+            (
+                &lang::translate("New seeds"),
+                &lang::translate("Same seeds"),
+            ),
+            Pending::CopySeeds,
+        );
+        let _ = if same_allowed {
+            self.yes.remove_attribute("disabled")
+        } else {
+            self.yes.set_attribute("disabled", "")
+        };
+    }
+
     /// Whether the open box is the result offer.
     pub fn is_offer(&self) -> bool {
         matches!(self.pending, Some(Pending::Result { .. }))
@@ -149,6 +180,7 @@ impl MessageBox {
         self.no_label.text(buttons.0);
         self.yes_label.text(buttons.1);
         self.set_single(false);
+        let _ = self.yes.remove_attribute("disabled");
         self.pending = Some(pending);
         self.root.hidden(false);
     }

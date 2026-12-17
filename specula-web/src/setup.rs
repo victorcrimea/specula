@@ -2079,8 +2079,10 @@ fn render_chrome(page: &Page, view: &View) {
     show(&dom.join, view.you.is_none());
     show(&dom.countdown, true);
     // `MapPreview`'s name and the stock image `session-gui` wrote for it.
-    dom.preview_title
-        .set_text_content(Some(&map_name(view, &text(&view.attributes, "map"))));
+    dom.preview_title.set_text_content(Some(&map_name(
+        &view.catalog,
+        &text(&view.attributes, "map"),
+    )));
     let key = preview_key(&view.attributes);
     let _ = dom.preview.style().set_property(
         "background-image",
@@ -2091,7 +2093,15 @@ fn render_chrome(page: &Page, view: &View) {
         &dom.maps_note,
         !strings(&view.offer, "hidden_maps").is_empty(),
     );
-    render_description(dom, view);
+    render_description(
+        &dom.document,
+        &dom.description,
+        &game_description(
+            &view.attributes,
+            &get(&view.state, "observers"),
+            &view.catalog,
+        ),
+    );
 
     show(&dom.step_down, view.seated.is_some());
     let my_ready = view
@@ -2175,11 +2185,11 @@ fn preview_stem(preview: &str) -> String {
 }
 
 /// `MapCache.translateMapName` of `path`'s map.
-fn map_name(view: &View, path: &str) -> String {
+fn map_name(catalog: &JsValue, path: &str) -> String {
     if path == "random" {
         return tc("map selection", "Random");
     }
-    list(&view.catalog, "maps")
+    list(catalog, "maps")
         .into_iter()
         .find(|map| text(map, "path") == path)
         .map(|map| translate(&text(&map, "name")))
@@ -2188,17 +2198,21 @@ fn map_name(view: &View, path: &str) -> String {
 
 /// A line's details in `getGameDescription`: a flag reads enabled or
 /// disabled, as does an empty text.
-enum Details {
+pub(crate) enum Details {
     Text(String),
     Flag(bool),
 }
 
 /// `getGameDescription` (`gui/common/gamedescription.js`), from the
 /// settings as they stand; the rated game line is left out, since no game
-/// here is rated (V58).
-fn game_description(view: &View) -> Vec<(String, Details)> {
-    let settings = &view.settings;
-    let catalog = &view.catalog;
+/// here is rated (V58). `attributes` are the init attributes, and `observers`
+/// the mode and delay (null: the line is left out).
+pub(crate) fn game_description(
+    attributes: &JsValue,
+    observers: &JsValue,
+    catalog: &JsValue,
+) -> Vec<(String, Details)> {
+    let settings = &get(attributes, "settings");
     let mut lines = Vec::new();
     let text_line = |label: String, details: String| (label, Details::Text(details));
     let active = strings(settings, "VictoryConditions");
@@ -2303,30 +2317,31 @@ fn game_description(view: &View) -> Vec<(String, Details)> {
             )
         },
     ));
-    let observers = get(&view.state, "observers");
-    let mode = text(&observers, "mode");
-    lines.push(text_line(
-        translate("Observers"),
-        if mode == "none" {
-            observer_mode_text(&mode)
-        } else {
-            lang::format(
-                &translate("%(mode)s, %(delay)s behind"),
-                &[
-                    ("mode", &observer_mode_text(&mode)),
-                    ("delay", &delay_text(number(&observers, "delay") as u32)),
-                ],
-            )
-        },
-    ));
-    let path = text(&view.attributes, "map");
+    if observers.is_object() {
+        let mode = text(observers, "mode");
+        lines.push(text_line(
+            translate("Observers"),
+            if mode == "none" {
+                observer_mode_text(&mode)
+            } else {
+                lang::format(
+                    &translate("%(mode)s, %(delay)s behind"),
+                    &[
+                        ("mode", &observer_mode_text(&mode)),
+                        ("delay", &delay_text(number(observers, "delay") as u32)),
+                    ],
+                )
+            },
+        ));
+    }
+    let path = text(attributes, "map");
     if path == "random" {
         lines.push(text_line(
             tc("Map Selection", "Random Map"),
             translate("Randomly select a map from the list."),
         ));
     } else {
-        lines.push(text_line(translate("Map Name"), map_name(view, &path)));
+        lines.push(text_line(translate("Map Name"), map_name(catalog, &path)));
         let description = list(catalog, "maps")
             .into_iter()
             .find(|map| text(map, "path") == path)
@@ -2334,7 +2349,7 @@ fn game_description(view: &View) -> Vec<(String, Details)> {
             .unwrap_or_default();
         lines.push(text_line(translate("Map Description"), description));
     }
-    let kind = text(&view.attributes, "mapType");
+    let kind = text(attributes, "mapType");
     lines.push(text_line(
         translate("Map Type"),
         tc("map", &title_case(&kind)),
@@ -2488,24 +2503,26 @@ fn game_description(view: &View) -> Vec<(String, Details)> {
 }
 
 /// Each line as `"%(label)s %(details)s"` with the label highlighted.
-fn render_description(dom: &Dom, view: &View) {
-    let document = &dom.document;
-    let element = &dom.description;
+pub(crate) fn render_description(
+    document: &Document,
+    element: &HtmlElement,
+    lines: &[(String, Details)],
+) {
     clear(element);
     let template = translate("%(label)s %(details)s");
-    for (label, details) in game_description(view) {
+    for (label, details) in lines {
         let details = match details {
             Details::Flag(true) => tc("game setup option", "enabled"),
             Details::Flag(false) => tc("game setup option", "disabled"),
             Details::Text(text) if text.is_empty() => tc("game setup option", "disabled"),
-            Details::Text(text) => text,
+            Details::Text(text) => text.clone(),
         };
         let line = template.replace("%(details)s", &details);
         let (before, after) = line.split_once("%(label)s").unwrap_or(("", &line));
         let _ = element.append_with_str_1(before);
         let span: HtmlElement = create(document, "span");
         span.set_class_name("label");
-        span.set_text_content(Some(&label));
+        span.set_text_content(Some(label));
         let _ = element.append_child(&span);
         let _ = element.append_with_str_1(&format!("{after}\n"));
     }

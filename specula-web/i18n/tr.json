@@ -363,5 +363,13 @@
   "LIVE. Others see it %(delay)ss later": "CANLI. Diğerleri %(delay)s sn sonra görüyor",
   "Match over: the server administrator ended it.": "Oyun bitti: sunucu yöneticisi oyunu sonlandırdı.",
   "Ended by an administrator": "Bir yönetici tarafından sonlandırıldı",
-  "Terms and privacy": "Koşullar ve gizlilik"
+  "Terms and privacy": "Koşullar ve gizlilik",
+  "Play this setup": "Bu kurulumu oyna",
+  "Same seeds": "Aynı tohumlar",
+  "New seeds": "Yeni tohumlar",
+  "Use the same map and AI seeds? The same map seed makes the same random map.": "Aynı harita ve YZ tohumları kullanılsın mı? Aynı harita tohumu aynı rastgele haritayı oluşturur.",
+  "The seeds stay hidden until the match ends.": "Tohumlar maç bitene kadar gizli kalır.",
+  "no settings are stored for this match": "bu maç için kayıtlı ayar yok",
+  "the seeds stay hidden until the match ends": "tohumlar maç bitene kadar gizli kalır",
+  "this match's settings cannot be opened": "bu maçın ayarları açılamıyor"
 }

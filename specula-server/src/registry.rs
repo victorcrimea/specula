@@ -72,6 +72,7 @@ use crate::nickname::Nickname;
 use crate::observer;
 use crate::play::Play;
 use crate::seats::Seats;
+use crate::settings::Choice;
 use crate::settings::ObserverMode;
 use crate::settings::Settings;
 use crate::setup::CLOSED_KEEP;
@@ -409,6 +410,16 @@ impl Source {
         }
     }
 
+    /// What the match started with, and whether it is still live (so its
+    /// seeds are not to be shown).
+    pub fn attributes(&self, mid: u64) -> Option<(Value, bool)> {
+        if !self.names(mid) {
+            return None;
+        }
+        let history = self.history.as_deref()?.lock().unwrap();
+        Some((history.attributes(mid)?, history.is_live(mid)))
+    }
+
     pub fn summary(&self, mid: u64, turn: Option<u32>) -> Option<SummaryBody> {
         if !self.names(mid) {
             return None;
@@ -503,6 +514,28 @@ impl Source {
                 .as_ref()
                 .and_then(|hub| hub.uuid_of(mid))
                 .or_else(|| self.history.as_ref()?.lock().unwrap().uuid_of(mid)),
+        }
+    }
+}
+
+/// Why a setup is opened, which the metric counts and `open_unmetered`
+/// seats by.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SetupKind {
+    Human,
+    Rematch,
+    /// A match's settings opened by a visitor, who hosts it unseated.
+    Copy,
+    Demo,
+}
+
+impl SetupKind {
+    fn name(self) -> &'static str {
+        match self {
+            SetupKind::Human => "human",
+            SetupKind::Rematch => "rematch",
+            SetupKind::Copy => "copy",
+            SetupKind::Demo => "demo",
         }
     }
 }
@@ -1010,7 +1043,12 @@ impl Registry {
         host: Host,
         held_from: Option<MatchId>,
     ) -> Result<MatchId, &'static str> {
-        let opened = self.open_in(owner, nickname, from, batch, host, false, held_from);
+        let kind = if from.is_some() {
+            SetupKind::Rematch
+        } else {
+            SetupKind::Human
+        };
+        let opened = self.open_in(owner, nickname, from, batch, host, kind, held_from);
         // A replaced setup may have left the queue or a hold.
         self.dispatch();
         opened
@@ -1026,17 +1064,12 @@ impl Registry {
         from: Option<(Settings, Option<u8>, Followers)>,
         batch: Option<&Value>,
         host: Host,
-        demo: bool,
+        kind: SetupKind,
         held_from: Option<MatchId>,
     ) -> Result<MatchId, &'static str> {
-        let kind = match &from {
-            _ if demo => "demo",
-            Some(_) => "rematch",
-            None => "human",
-        };
-        let opened = self.open_unmetered(owner, nickname, from, batch, host, demo, held_from);
+        let opened = self.open_unmetered(owner, nickname, from, batch, host, kind, held_from);
         match opened {
-            Ok(_) => crate::metrics::setup_opened(kind),
+            Ok(_) => crate::metrics::setup_opened(kind.name()),
             Err(reason) => crate::metrics::setup_refused(reason),
         }
         opened
@@ -1050,9 +1083,10 @@ impl Registry {
         from: Option<(Settings, Option<u8>, Followers)>,
         batch: Option<&Value>,
         host: Host,
-        demo: bool,
+        kind: SetupKind,
         held_from: Option<MatchId>,
     ) -> Result<MatchId, &'static str> {
+        let demo = kind == SetupKind::Demo;
         let catalog = self.catalog.as_ref().ok_or("not hosting")?;
         let default_delay = u32::try_from(self.delay.as_secs()).unwrap_or(u32::MAX);
         let id = MatchId::new_v4();
@@ -1102,6 +1136,11 @@ impl Registry {
                 )?,
                 Vec::new(),
             ),
+            // The host takes a slot themselves, so none is seated yet.
+            Some((mut settings, _, players)) if kind == SetupKind::Copy => {
+                settings.on_seated(catalog, &[]);
+                (settings, players)
+            }
             Some((mut settings, _, players)) => {
                 settings.on_seated(catalog, &[seat]);
                 (settings, players)
@@ -1130,7 +1169,7 @@ impl Registry {
                 name.as_str()
             );
         }
-        if !demo {
+        if !demo && kind != SetupKind::Copy {
             seats.set_player(owner, Some(seat))?;
         }
         seats.force_host_stay();
@@ -1590,6 +1629,63 @@ impl Registry {
             ended.rematch = Some(new);
         }
         Ok(new)
+    }
+
+    /// Opens a setup for `owner` from the settings match `mid` of `id`
+    /// started with. `owner` hosts it with no seat, and nothing is held or
+    /// reserved: it is an ordinary new game (the queue, the registered
+    /// slots, the bans and the admin switches apply).
+    pub fn copy_setup(
+        self: &Arc<Self>,
+        owner: &str,
+        nickname: Nickname,
+        id: MatchId,
+        mid: u64,
+        same_seeds: bool,
+        host: Host,
+    ) -> Result<MatchId, &'static str> {
+        let (catalog, _) = self.catalog().ok_or("not hosting")?;
+        let source = self
+            .watchable(id, host.admin)
+            .ok_or("no settings are stored for this match")?;
+        let (attributes, live) = source
+            .attributes(mid)
+            .ok_or("no settings are stored for this match")?;
+        if same_seeds && live && !host.admin {
+            return Err("the seeds stay hidden until the match ends");
+        }
+        let default_delay = u32::try_from(self.delay.as_secs()).unwrap_or(u32::MAX);
+        let mut settings =
+            Settings::open(catalog, Some(&attributes), &[], default_delay).map_err(|error| {
+                eprintln!("cannot open a match's settings: {error}");
+                "this match's settings cannot be opened"
+            })?;
+        let seed = |name: &str| {
+            attributes["settings"][name]
+                .as_u64()
+                .and_then(|value| u32::try_from(value).ok())
+        };
+        settings.seeds.seed = Choice::Random;
+        settings.seeds.ai_seed = Choice::Random;
+        if same_seeds {
+            if let Some(value) = seed("Seed") {
+                settings.seeds.seed = Choice::Fixed(value);
+            }
+            if let Some(value) = seed("AISeed") {
+                settings.seeds.ai_seed = Choice::Fixed(value);
+            }
+        }
+        let opened = self.open_in(
+            owner,
+            nickname,
+            Some((settings, None, Vec::new())),
+            None,
+            host,
+            SetupKind::Copy,
+            None,
+        );
+        self.dispatch();
+        opened
     }
 
     /// The setup `visitor` follows `id` into (M35), while it is still open:
@@ -2173,7 +2269,7 @@ impl Registry {
                         registered: false,
                         admin: false,
                     },
-                    true,
+                    SetupKind::Demo,
                     None,
                 )
                 .and_then(|id| self.launch_setup(id, DEMO_OWNER, None).map(|_| id));

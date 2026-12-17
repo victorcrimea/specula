@@ -363,5 +363,13 @@
   "LIVE. Others see it %(delay)ss later": "ZUZENEAN. Besteek %(delay)s s geroago ikusten dute",
   "Match over: the server administrator ended it.": "Jokoa amaitu da: zerbitzariaren administratzaileak amaitu du.",
   "Ended by an administrator": "Administratzaile batek amaitua",
-  "Terms and privacy": "Baldintzak eta pribatutasuna"
+  "Terms and privacy": "Baldintzak eta pribatutasuna",
+  "Play this setup": "Jolastu konfigurazio hau",
+  "Same seeds": "Hazi berdinak",
+  "New seeds": "Hazi berriak",
+  "Use the same map and AI seeds? The same map seed makes the same random map.": "Mapako eta AAko hazi berberak erabili? Mapako hazi berak mapa aleatorio bera sortzen du.",
+  "The seeds stay hidden until the match ends.": "Haziak ezkutuan geratzen dira partida amaitu arte.",
+  "no settings are stored for this match": "partida honetarako ez dago ezarpenik gordeta",
+  "the seeds stay hidden until the match ends": "haziak ezkutuan geratzen dira partida amaitu arte",
+  "this match's settings cannot be opened": "partida honen ezarpenak ezin dira ireki"
 }

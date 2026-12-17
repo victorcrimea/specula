@@ -363,5 +363,13 @@
   "LIVE. Others see it %(delay)ss later": "LIVE. Andere sehen es %(delay)s s später",
   "Match over: the server administrator ended it.": "Spiel vorbei: Der Serveradministrator hat es beendet.",
   "Ended by an administrator": "Von einem Administrator beendet",
-  "Terms and privacy": "Nutzungsbedingungen und Datenschutz"
+  "Terms and privacy": "Nutzungsbedingungen und Datenschutz",
+  "Play this setup": "Dieses Setup spielen",
+  "Same seeds": "Gleiche Seeds",
+  "New seeds": "Neue Seeds",
+  "Use the same map and AI seeds? The same map seed makes the same random map.": "Dieselben Karten- und KI-Seeds verwenden? Derselbe Kartenseed ergibt dieselbe Zufallskarte.",
+  "The seeds stay hidden until the match ends.": "Die Seeds bleiben bis zum Ende des Spiels verborgen.",
+  "no settings are stored for this match": "für dieses Spiel sind keine Einstellungen gespeichert",
+  "the seeds stay hidden until the match ends": "die Seeds bleiben bis zum Ende des Spiels verborgen",
+  "this match's settings cannot be opened": "die Einstellungen dieses Spiels können nicht geöffnet werden"
 }

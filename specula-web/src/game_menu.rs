@@ -23,7 +23,7 @@ use crate::lang;
 /// so that the page stays on that match's end instead.
 const DEFEAT_SETTLE_MS: i32 = 3000;
 /// `localStorage` key of the nickname, which `lobby.html` keeps too.
-const NICKNAME_KEY: &str = "specula.nickname";
+pub(crate) const NICKNAME_KEY: &str = "specula.nickname";
 /// The host's last settings, which `/new` takes (D34).
 const SETTINGS_KEY: &str = "specula.matchsettings";
 /// `/new` refuses a settings body longer than this, as `lobby.html` knows.
@@ -339,7 +339,7 @@ pub fn new_match(error: Rc<RefCell<Option<String>>>) {
 
 /// Posts a URL-encoded form to `path` (not under the match's base) and
 /// answers its body; the error is the server's reason.
-async fn post_form(path: &str, body: &str) -> Result<String, String> {
+pub(crate) async fn post_form(path: &str, body: &str) -> Result<String, String> {
     let window = web_sys::window().ok_or("no window")?;
     // As `post_path`: RequestInit is not among web-sys's enabled features.
     let fetch = js_sys::Reflect::get(&window, &"fetch".into())

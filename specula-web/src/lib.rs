@@ -23,6 +23,7 @@ mod lang;
 mod left;
 mod los;
 mod march;
+mod match_settings;
 mod message_box;
 mod minimap;
 mod notices;
@@ -111,6 +112,7 @@ use crate::diplomacy_window::DiplomacyWindow;
 use crate::field::Field;
 use crate::game_menu::GameMenu;
 use crate::icons::IconAtlas;
+use crate::match_settings::MatchSettings;
 use crate::message_box::MessageBox;
 use crate::message_box::Pending;
 use crate::minimap::Minimap;
@@ -711,6 +713,8 @@ struct App {
     notice_settings: notices::Settings,
     /// Only the 3D page has the Barter & Trade dialog.
     trade_window: Option<TradeWindow>,
+    /// Only the 3D page has the Match Settings dialog.
+    match_settings: Option<MatchSettings>,
     /// session.massbarter (Shift) is held.
     mass_barter: bool,
     /// Only `/play` asks before deleting.
@@ -1828,6 +1832,11 @@ impl App {
     /// the match from the seat once it is known. Elsewhere the clicks are
     /// dropped.
     fn toggle_trade(&mut self, open: Option<bool>) {
+        if open != Some(false)
+            && let Some(match_settings) = &mut self.match_settings
+        {
+            match_settings.close();
+        }
         toggle_trade(
             &mut self.trade_window,
             &mut self.diplomacy_window,
@@ -3122,6 +3131,15 @@ async fn run(
             })
             .ok(),
     };
+    let match_settings = match page {
+        Page::Map => None,
+        // An older page has no Match Settings dialog; the match still shows.
+        Page::Observer => MatchSettings::new(&document)
+            .inspect_err(|error| {
+                web_sys::console::error_1(&format!("match settings: {error}").into())
+            })
+            .ok(),
+    };
     let tooltips = match page {
         Page::Map => None,
         // An older page has no tooltip box; the panels still show.
@@ -3189,7 +3207,11 @@ async fn run(
     }
     // An older page has no message box; Delete then does nothing without
     // Shift.
-    let message_box = if owner || ai_end.is_some() {
+    // Also on a hosted match's observer page, for Play this setup's question.
+    let message_box = if owner
+        || ai_end.is_some()
+        || (page == Page::Observer && !match_base().is_empty())
+    {
         MessageBox::new(&document)
             .inspect_err(|error| web_sys::console::error_1(&format!("message box: {error}").into()))
             .ok()
@@ -3403,6 +3425,7 @@ async fn run(
         chat_notify_attack: chat::setting(chat::NOTIFY_ATTACK_KEY, true),
         notice_settings: stored_notice_settings(),
         trade_window,
+        match_settings,
         mass_barter: false,
         message_box,
         game_menu,
@@ -3446,6 +3469,7 @@ async fn run(
     wire_research(&app);
     wire_diplomacy_window(&app, &window);
     wire_trade_window(&app, &window);
+    wire_match_settings(&app, &window);
     wire_chat_window(&app, &window);
     wire_message_box(&app, &window);
     wire_game_menu(&app);
@@ -4005,6 +4029,9 @@ fn wire_diplomacy_window(app: &Rc<RefCell<App>>, window: &web_sys::Window) {
             if open && let Some(trade_window) = &mut app.trade_window {
                 trade_window.set_open(false, app.perspective);
             }
+            if open && let Some(match_settings) = &mut app.match_settings {
+                match_settings.close();
+            }
             diplomacy_window.set_open(open);
         }
     };
@@ -4070,6 +4097,9 @@ fn open_chat(app: &mut App, channel: chat::Channel, to: Option<usize>) {
     }
     if let Some(trade_window) = &mut app.trade_window {
         trade_window.set_open(false, app.perspective);
+    }
+    if let Some(match_settings) = &mut app.match_settings {
+        match_settings.close();
     }
     chat_window.open(channel, to, &app.palette);
 }
@@ -4335,6 +4365,109 @@ fn wire_chat_window(app: &Rc<RefCell<App>>, window: &web_sys::Window) {
             }
         }
     }
+}
+
+/// The Match Settings dialog: `#top-match-settings`, its Close, Play this
+/// setup, and the engine's session.gui.matchsettings.toggle (Ctrl+O) and
+/// Escape. Opening closes the diplomacy and trade windows, as
+/// `closeOpenDialogs`.
+fn wire_match_settings(app: &Rc<RefCell<App>>, window: &web_sys::Window) {
+    let Some((button, close, copy)) = app.borrow().match_settings.as_ref().map(|dialog| {
+        (
+            dialog.button().clone(),
+            dialog.close_button().clone(),
+            dialog.copy_button().clone(),
+        )
+    }) else {
+        return;
+    };
+    if !match_base().is_empty()
+        && let Some(dialog) = &app.borrow().match_settings
+    {
+        dialog.probe();
+    }
+    let set = |app: &Rc<RefCell<App>>, open: Option<bool>| {
+        let Ok(mut app) = app.try_borrow_mut() else {
+            return;
+        };
+        let app = &mut *app;
+        let mid = app.scene.match_id;
+        let Some(dialog) = &mut app.match_settings else {
+            return;
+        };
+        let open = open.unwrap_or(!dialog.is_open());
+        if open {
+            if let Some(diplomacy_window) = &mut app.diplomacy_window {
+                diplomacy_window.set_open(false);
+            }
+            if let Some(trade_window) = &mut app.trade_window {
+                trade_window.set_open(false, app.perspective);
+            }
+        }
+        dialog.set_open(open, mid);
+    };
+    let target = Rc::clone(app);
+    on_click(&close, move || set(&target, Some(false)));
+    let target = Rc::clone(app);
+    on_click(&button, move || set(&target, None));
+    let target = Rc::clone(app);
+    on_click(&copy, move || {
+        let Ok(mut app) = target.try_borrow_mut() else {
+            return;
+        };
+        let app = &mut *app;
+        let (Some(dialog), Some(message_box)) = (&app.match_settings, &mut app.message_box) else {
+            return;
+        };
+        // An open question is not replaced by this one.
+        if !message_box.is_open() && dialog.loaded().is_some() {
+            message_box.offer_seeds(dialog.same_seeds());
+        }
+    });
+    let target = Rc::clone(app);
+    let on_key = Closure::<dyn FnMut(web_sys::Event)>::new(move |event: web_sys::Event| {
+        let text = |object: &JsValue, name: &str| {
+            js_sys::Reflect::get(object, &name.into())
+                .ok()
+                .and_then(|value| value.as_string())
+                .unwrap_or_default()
+        };
+        let flag = |name: &str| {
+            js_sys::Reflect::get(&event, &name.into()).is_ok_and(|value| value.is_truthy())
+        };
+        let tag = event
+            .target()
+            .map(|element| text(&element, "tagName"))
+            .unwrap_or_default();
+        if matches!(tag.as_str(), "INPUT" | "SELECT" | "TEXTAREA")
+            || flag("altKey")
+            || flag("metaKey")
+        {
+            return;
+        }
+        match text(&event, "code").as_str() {
+            "KeyO" if flag("ctrlKey") && !flag("shiftKey") => {
+                // The browser's open file dialog would take it otherwise.
+                event.prevent_default();
+                if !flag("repeat") {
+                    set(&target, None);
+                }
+            }
+            "Escape" if !flag("ctrlKey") && !flag("shiftKey") => {
+                // The seeds question over it takes the Escape first.
+                let asking = target
+                    .try_borrow()
+                    .is_ok_and(|app| app.message_box.as_ref().is_some_and(MessageBox::is_open));
+                if !asking {
+                    set(&target, Some(false));
+                }
+            }
+            _ => {}
+        }
+    });
+    let _ = window.add_event_listener_with_callback("keydown", on_key.as_ref().unchecked_ref());
+    // The dialog lives as long as the page, so its handler does too.
+    on_key.forget();
 }
 
 /// The Barter & Trade dialog: `#top-trade` (`tradeButton`), its Close, its
@@ -4810,7 +4943,18 @@ fn cancel_message_box(app: &Rc<RefCell<App>>, no_button: bool) {
         Some(Pending::Result { won: false }) => game_menu::after_defeat(),
         Some(Pending::ReturnQuestion) if no_button => game_menu::watch(),
         Some(Pending::Kicked | Pending::Displaced) => game_menu::reload(),
+        // No is New seeds; Escape only closes the question.
+        Some(Pending::CopySeeds) if no_button => copy_setup(&app, false),
         _ => {}
+    }
+}
+
+/// Play this setup, with the seeds the question chose.
+fn copy_setup(app: &App, same: bool) {
+    if let Some(dialog) = &app.match_settings
+        && let Some(mid) = dialog.loaded()
+    {
+        dialog.copy_setup(mid, same);
     }
 }
 
@@ -4887,6 +5031,7 @@ fn wire_message_box(app: &Rc<RefCell<App>>, window: &web_sys::Window) {
                 })
             }
             Some(Pending::Kicked | Pending::Displaced) => game_menu::reload(),
+            Some(Pending::CopySeeds) => copy_setup(&app, true),
             Some(Pending::Result { won }) => {
                 app.offer_return = Some(won);
                 let source = summary_source(&app);

@@ -363,5 +363,13 @@
   "LIVE. Others see it %(delay)ss later": "直播。其他人晚 %(delay)s 秒看到",
   "Match over: the server administrator ended it.": "遊戲結束：伺服器管理員終止了遊戲。",
   "Ended by an administrator": "已被管理員終止",
-  "Terms and privacy": "條款與隱私"
+  "Terms and privacy": "條款與隱私",
+  "Play this setup": "使用此設定開局",
+  "Same seeds": "相同種子",
+  "New seeds": "新種子",
+  "Use the same map and AI seeds? The same map seed makes the same random map.": "使用相同的地圖和 AI 種子嗎？相同的地圖種子會產生相同的隨機地圖。",
+  "The seeds stay hidden until the match ends.": "種子在比賽結束前保持隱藏。",
+  "no settings are stored for this match": "此比賽沒有儲存設定",
+  "the seeds stay hidden until the match ends": "種子在比賽結束前保持隱藏",
+  "this match's settings cannot be opened": "無法開啟此比賽的設定"
 }

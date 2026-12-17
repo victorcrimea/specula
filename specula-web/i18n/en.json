@@ -363,5 +363,13 @@
   "LIVE. Others see it %(delay)ss later": "chip at the top right of the match page for the server admin, who watches without the delay; delay is the observers' delay in seconds, and the s after it stands for seconds",
   "Match over: the server administrator ended it.": "text of the match-over panel when the server admin ended the game",
   "Ended by an administrator": "badge on a lobby card of a stored match that the server admin ended",
-  "Terms and privacy": "link in the lobby footer and the game page's settings credits to the site's Terms of Service and Privacy Policy page"
+  "Terms and privacy": "link in the lobby footer and the game page's settings credits to the site's Terms of Service and Privacy Policy page",
+  "Play this setup": "button in the Match Settings dialog, and the title of the question it opens; starts a new game setup (which the visitor hosts) with the same settings as the match being viewed",
+  "Same seeds": "answer to the Play this setup question: the new setup uses the very same map seed and AI seed as the viewed match, so a random map comes out identical; short button label",
+  "New seeds": "answer to the Play this setup question: the new setup rolls a new map seed and AI seed; short button label",
+  "Use the same map and AI seeds? The same map seed makes the same random map.": "question text of the Play this setup box; the map seed decides what a random map looks like, the AI seed the choices of the computer players",
+  "The seeds stay hidden until the match ends.": "sentence appended to the Play this setup question while the viewed match is still being played; the Same seeds answer is disabled so the seeds cannot be used to learn the map early",
+  "no settings are stored for this match": "reason the Play this setup button was refused, shown after 'Cannot start the game:'; an older match whose start settings were not kept",
+  "the seeds stay hidden until the match ends": "reason the Play this setup button was refused, shown after 'Cannot start the game:'; the viewed match is still being played, so its seeds cannot be reused yet",
+  "this match's settings cannot be opened": "reason the Play this setup button was refused, shown after 'Cannot start the game:'; the stored settings of the viewed match cannot be loaded into a new setup"
 }

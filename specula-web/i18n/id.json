@@ -363,5 +363,13 @@
   "LIVE. Others see it %(delay)ss later": "LANGSUNG. Orang lain melihatnya %(delay)s dtk kemudian",
   "Match over: the server administrator ended it.": "Permainan selesai: administrator server mengakhirinya.",
   "Ended by an administrator": "Diakhiri oleh administrator",
-  "Terms and privacy": "Ketentuan dan privasi"
+  "Terms and privacy": "Ketentuan dan privasi",
+  "Play this setup": "Mainkan pengaturan ini",
+  "Same seeds": "Seed yang sama",
+  "New seeds": "Seed baru",
+  "Use the same map and AI seeds? The same map seed makes the same random map.": "Gunakan seed peta dan AI yang sama? Seed peta yang sama menghasilkan peta acak yang sama.",
+  "The seeds stay hidden until the match ends.": "Seed tetap tersembunyi sampai pertandingan berakhir.",
+  "no settings are stored for this match": "tidak ada pengaturan yang tersimpan untuk pertandingan ini",
+  "the seeds stay hidden until the match ends": "seed tetap tersembunyi sampai pertandingan berakhir",
+  "this match's settings cannot be opened": "pengaturan pertandingan ini tidak dapat dibuka"
 }

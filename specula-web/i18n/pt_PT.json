@@ -363,5 +363,13 @@
   "LIVE. Others see it %(delay)ss later": "EM DIRETO. Os outros veem %(delay)s s depois",
   "Match over: the server administrator ended it.": "Jogo terminado: o administrador do servidor terminou-o.",
   "Ended by an administrator": "Terminado por um administrador",
-  "Terms and privacy": "Termos e privacidade"
+  "Terms and privacy": "Termos e privacidade",
+  "Play this setup": "Jogar esta configuração",
+  "Same seeds": "Mesmas sementes",
+  "New seeds": "Novas sementes",
+  "Use the same map and AI seeds? The same map seed makes the same random map.": "Usar as mesmas sementes de mapa e de IA? A mesma semente de mapa gera o mesmo mapa aleatório.",
+  "The seeds stay hidden until the match ends.": "As sementes ficam ocultas até ao fim do jogo.",
+  "no settings are stored for this match": "não há definições guardadas para este jogo",
+  "the seeds stay hidden until the match ends": "as sementes ficam ocultas até ao fim do jogo",
+  "this match's settings cannot be opened": "as definições deste jogo não podem ser abertas"
 }
