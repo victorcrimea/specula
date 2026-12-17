@@ -440,6 +440,7 @@ pub async fn render(
     let path = crate::config::web_root().join(name);
     let html = rocket::tokio::fs::read_to_string(path).await.ok()?;
     usage.page(cookies, name, &referrer);
+    crate::metrics::page_view(name);
     let glue = pkg.version(GLUE).await;
     let wasm = pkg.version(WASM).await;
     let mut html = html

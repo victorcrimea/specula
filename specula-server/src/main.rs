@@ -13,6 +13,7 @@ mod groups;
 mod history;
 mod lease;
 mod limit;
+mod metrics;
 mod nickname;
 mod observer;
 mod pause;
@@ -97,7 +98,8 @@ const USAGE: &str = "usage: specula-server [SOCKET] [--config FILE] \
                      [--observe HOST:PORT | [--slots N] \
                      [--port-base PORT]] [--max-observers N] [--admin-key KEY] \
                      [--delay SECONDS] [--history DIR] [--history-limit SIZE] [--usage DIR] \
-                     [--engine-dir DIR] [--stats-key KEY] [--wall-limit MINUTES] \
+                     [--engine-dir DIR] [--stats-key KEY] [--metrics-address IP] \
+                     [--metrics-port PORT] [--wall-limit MINUTES] \
                      [--game-limit MINUTES] [--allow-ai-only] [--demo] \
                      [--compress-workers N] [--accounts FILE] \
                      [--discord-client-id ID --public-url URL]\n       \
@@ -270,6 +272,8 @@ async fn main() {
         std::thread::spawn(move || demos.run_demos());
     }
 
+    serve_metrics(&registry);
+
     // Signals are `stop::watch`'s: Rocket's own handling would end the web
     // server, and with it every hosted match, on the first one.
     let figment = rocket::Config::figment().merge((
@@ -360,6 +364,7 @@ async fn main() {
             ],
         )
         .mount("/", FileServer::from(config::web_root()))
+        .attach(metrics::Http)
         .attach(AdHoc::on_response("Cache-Control", |_, response| {
             Box::pin(async move {
                 // What is not named by its content (pages, the worker, the
@@ -392,6 +397,55 @@ async fn main() {
         eprintln!("web server failed: {error}");
         std::process::exit(1);
     }
+}
+
+#[rocket::get("/metrics")]
+fn metrics_route(registry: &State<Arc<Registry>>) -> (ContentType, String) {
+    registry.refresh_metrics();
+    (ContentType::Plain, metrics::encode())
+}
+
+/// The endpoint is a side show: failing to bind it is reported and the
+/// matches go on without it.
+fn serve_metrics(registry: &Arc<Registry>) {
+    let settings = &config::tuning().metrics;
+    if settings.port == 0 {
+        println!("metrics endpoint off");
+        return;
+    }
+    let Ok(address) = settings.address.parse::<std::net::IpAddr>() else {
+        eprintln!("metrics endpoint off: bad address {}", settings.address);
+        return;
+    };
+    metrics::init();
+    let port = settings.port;
+    // Signals stay `stop::watch`'s here too, or the first one would stop
+    // this server alone.
+    let figment = rocket::Config::figment()
+        .merge(("address", address))
+        .merge(("port", port))
+        .merge((
+            "shutdown",
+            ShutdownConfig {
+                ctrlc: false,
+                signals: HashSet::new(),
+                ..ShutdownConfig::default()
+            },
+        ))
+        .merge(("cli_colors", false))
+        .merge(("log_level", rocket::config::LogLevel::Critical));
+    let registry = Arc::clone(registry);
+    rocket::tokio::spawn(async move {
+        let launched = rocket::custom(figment)
+            .manage(registry)
+            .mount("/", rocket::routes![metrics_route])
+            .launch()
+            .await;
+        if let Err(error) = launched {
+            eprintln!("metrics endpoint on {address}:{port} failed: {error}");
+        }
+    });
+    println!("metrics endpoint on http://{address}:{port}/metrics");
 }
 
 fn accept_observers(listener: UnixListener, hub: &Arc<Hub>) {
@@ -434,9 +488,12 @@ fn viewer(
     };
     let watch = usage.watch(cookies);
     let counted = hub.observer_guard();
-    Some(relay(socket, (watch, counted, slot), move || {
-        hub.subscribe(View::Observer)
-    }))
+    Some(relay(
+        socket,
+        "observer",
+        (watch, counted, slot),
+        move || hub.subscribe(View::Observer),
+    ))
 }
 
 /// The detail stream, which viewers hold open only while they have
@@ -451,7 +508,7 @@ fn detail_viewer(
     if registry.hidden(id) {
         return Some(close_with(socket, OBSERVERS_HIDDEN, "hidden"));
     }
-    Some(relay(socket, (), move || {
+    Some(relay(socket, "observer_detail", (), move || {
         hub.subscribe_detail(View::Observer)
     }))
 }
@@ -603,6 +660,7 @@ async fn match_replay(id: MatchId, registry: &State<Arc<Registry>>) -> Option<Re
     let disposition = format!("attachment; filename=\"{folder}.zip\"");
     let files = match replay {
         StoredReplay::Zip(path) => {
+            metrics::replay_download("zip");
             let bytes = rocket::tokio::fs::read(path).await.ok()?;
             return Some(ReplayZip(
                 bytes,
@@ -611,7 +669,10 @@ async fn match_replay(id: MatchId, registry: &State<Arc<Registry>>) -> Option<Re
             ));
         }
         // From before the zip was stored, until the recompression reaches it.
-        StoredReplay::Files(files) => files,
+        StoredReplay::Files(files) => {
+            metrics::replay_download("files");
+            files
+        }
     };
     let bytes = rocket::tokio::task::spawn_blocking(move || {
         let mut read = Vec::with_capacity(files.len());
@@ -1028,6 +1089,7 @@ fn setup_socket(
     guard.member();
     Some(socket.channel(move |mut stream| {
         Box::pin(async move {
+            let _counted = metrics::SocketGuard::new("setup");
             let mut changes = guard.found.room.subscribe();
             let Some((catalog, catalog_json)) = registry.catalog() else {
                 return Ok(());
@@ -1155,6 +1217,7 @@ fn chat_socket(
     Some(socket.config(config).channel(move |mut stream| {
         Box::pin(async move {
             let _presence = found.chat.present(cookie.as_deref());
+            let _counted = metrics::SocketGuard::new("chat");
             let mut changes = found.chat.subscribe();
             stream
                 .send(rocket_ws::Message::text(chat::you_json(
@@ -1294,7 +1357,9 @@ fn play_viewer(
     let found = registry.hosted(id)?;
     let (view, lease) = seat_stream(&found, &player, tab, lease::Kind::View)?;
     let hub = Arc::clone(&found.hub);
-    Some(relay_leased(socket, lease, move || hub.subscribe(view)))
+    Some(relay_leased(socket, "play", lease, move || {
+        hub.subscribe(view)
+    }))
 }
 
 #[rocket::get("/g/<id>/play/detail?<tab>")]
@@ -1308,7 +1373,7 @@ fn play_detail_viewer(
     let found = registry.hosted(id)?;
     let (view, lease) = seat_stream(&found, &player, tab, lease::Kind::Detail)?;
     let hub = Arc::clone(&found.hub);
-    Some(relay_leased(socket, lease, move || {
+    Some(relay_leased(socket, "play_detail", lease, move || {
         hub.subscribe_detail(view)
     }))
 }
@@ -1411,6 +1476,7 @@ fn play_command(
     let tab = tab.map(str::to_string);
     Some(socket.channel(move |mut stream| {
         Box::pin(async move {
+            let _counted = metrics::SocketGuard::new("command");
             // A seated page without a tab id commands nothing, or a copied
             // cookie could skip the one-page rule (D64).
             let mut lease = play.seat(visitor.as_deref()).and_then(|_| {
@@ -1583,40 +1649,48 @@ fn play_command(
 /// there is nothing to follow (`play/ws` of a match without a seat).
 fn relay(
     socket: WebSocket,
+    kind: &'static str,
     held: impl Send + 'static,
     subscribe: impl Fn() -> Option<(Vec<Message>, Receiver<Message>)> + Send + 'static,
 ) -> Channel<'static> {
-    socket.channel(move |stream| Box::pin(relay_loop(stream, held, None, subscribe)))
+    socket.channel(move |stream| Box::pin(relay_loop(stream, kind, held, None, subscribe)))
 }
 
 /// `relay` for a seat's stream, which closes once another page or socket
 /// takes the seat over (D64).
 fn relay_leased(
     socket: WebSocket,
+    kind: &'static str,
     lease: Lease,
     subscribe: impl Fn() -> Option<(Vec<Message>, Receiver<Message>)> + Send + 'static,
 ) -> Channel<'static> {
-    socket.channel(move |stream| Box::pin(relay_loop(stream, (), Some(lease), subscribe)))
+    socket.channel(move |stream| Box::pin(relay_loop(stream, kind, (), Some(lease), subscribe)))
 }
 
 async fn relay_loop(
     mut stream: rocket_ws::stream::DuplexStream,
+    kind: &'static str,
     held: impl Send + 'static,
     mut lease: Option<Lease>,
     subscribe: impl Fn() -> Option<(Vec<Message>, Receiver<Message>)> + Send + 'static,
 ) -> rocket_ws::result::Result<()> {
     let _held = held;
+    let counted = metrics::SocketGuard::new(kind);
     let Some((mut first, mut receiver)) = subscribe() else {
         return Ok(());
     };
     loop {
         for message in first.drain(..) {
+            counted.sent(message.len());
             stream.send(rocket_ws::Message::binary(&*message)).await?;
         }
         rocket::tokio::select! {
             () = taken_over(&mut lease) => return close_taken_over(&mut stream).await,
             broadcast = receiver.recv() => match broadcast {
-                Ok(message) => stream.send(rocket_ws::Message::binary(&*message)).await?,
+                Ok(message) => {
+                    counted.sent(message.len());
+                    stream.send(rocket_ws::Message::binary(&*message)).await?;
+                }
                 // Missed deltas cannot be patched over; start again
                 // from a fresh keyframe.
                 Err(RecvError::Lagged(_)) => match subscribe() {
@@ -1650,6 +1724,7 @@ async fn taken_over(lease: &mut Option<Lease>) {
 /// Accepts the socket only to close it with `code`, so the page learns why;
 /// a refused upgrade would look like a network error and be retried.
 fn close_with(socket: WebSocket, code: u16, reason: &'static str) -> Channel<'static> {
+    metrics::socket_closed_by_server(reason);
     socket.channel(move |mut stream| {
         Box::pin(async move {
             let frame = CloseFrame {
@@ -1666,6 +1741,7 @@ fn close_with(socket: WebSocket, code: u16, reason: &'static str) -> Channel<'st
 async fn close_taken_over(
     stream: &mut rocket_ws::stream::DuplexStream,
 ) -> rocket_ws::result::Result<()> {
+    metrics::socket_closed_by_server("taken over");
     let frame = CloseFrame {
         code: CloseCode::from(TAKEN_OVER),
         reason: "taken over".into(),
@@ -1865,13 +1941,17 @@ async fn feedback(
         ))
         .into_bytes()
         .await
-        .map_err(|_| rocket::response::status::BadRequest("cannot read the feedback"))?;
+        .map_err(|_| {
+            metrics::feedback("cannot read the feedback");
+            rocket::response::status::BadRequest("cannot read the feedback")
+        })?;
     if !bytes.is_complete() {
+        metrics::feedback("feedback too large");
         return Err(rocket::response::status::BadRequest("feedback too large"));
     }
-    usage
-        .feedback(cookies, &bytes)
-        .map_err(rocket::response::status::BadRequest)
+    let sent = usage.feedback(cookies, &bytes);
+    metrics::feedback(sent.err().unwrap_or("ok"));
+    sent.map_err(rocket::response::status::BadRequest)
 }
 
 /// For the operator only, as `/stats`.
@@ -1967,6 +2047,8 @@ struct Flags {
     engine_dir: Option<PathBuf>,
     mods: Vec<PathBuf>,
     stats_key: Option<String>,
+    metrics_address: Option<String>,
+    metrics_port: Option<u16>,
     wall_limit: Option<u32>,
     game_limit: Option<u32>,
     ai_only: bool,
@@ -1980,7 +2062,8 @@ struct Flags {
 /// `[SOCKET] [--config FILE] [--observe HOST:PORT | [--slots N]
 /// [--port-base PORT]] [--max-observers N] [--admin-key KEY]
 /// [--delay SECONDS] [--history DIR] [--history-limit SIZE] [--usage DIR]
-/// [--engine-dir DIR] [--stats-key KEY] [--wall-limit MINUTES]
+/// [--engine-dir DIR] [--mod DIR]... [--stats-key KEY] [--metrics-address IP]
+/// [--metrics-port PORT] [--wall-limit MINUTES]
 /// [--game-limit MINUTES] [--compress-workers N] [--accounts FILE]
 /// [--discord-client-id ID --public-url URL]`, in any order, or
 /// `--write-example-config PATH`.
@@ -2055,6 +2138,18 @@ fn parse_flags() -> Result<Flags, String> {
         } else if arg == "--stats-key" {
             let key = args.next().filter(|key| !key.is_empty());
             flags.stats_key = Some(key.ok_or("--stats-key needs KEY")?);
+        } else if arg == "--metrics-address" {
+            let address = args.next().ok_or("--metrics-address needs IP")?;
+            address
+                .parse::<std::net::IpAddr>()
+                .map_err(|_| format!("--metrics-address {address}: expected an IP address"))?;
+            flags.metrics_address = Some(address);
+        } else if arg == "--metrics-port" {
+            let port = args.next().ok_or("--metrics-port needs PORT")?;
+            flags.metrics_port = Some(
+                port.parse()
+                    .map_err(|_| format!("--metrics-port {port}: expected a port, 0 for off"))?,
+            );
         } else if arg == "--admin-key" {
             let key = args.next().filter(|key| !key.is_empty());
             flags.admin_key = Some(key.ok_or("--admin-key needs KEY")?);
@@ -2128,6 +2223,8 @@ impl Flags {
         set(&mut file.history.compress_workers, self.compress_workers);
         set(&mut file.usage.dir, self.usage_dir);
         set(&mut file.usage.stats_key, self.stats_key);
+        set(&mut file.metrics.address, self.metrics_address);
+        set(&mut file.metrics.port, self.metrics_port);
         set(&mut file.accounts.db, self.accounts_db);
         set(&mut file.accounts.discord_client_id, self.discord_client_id);
         set(&mut file.accounts.public_url, self.public_url);

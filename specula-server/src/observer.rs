@@ -152,6 +152,7 @@ pub fn supervise(host: &str, port: &str, socket: &str, engine_dir: &Path, hub: &
         std::thread::sleep(crate::config::secs(
             crate::config::tuning().engine.restart_delay_secs,
         ));
+        crate::metrics::observer_restarted();
     }
 }
 
@@ -202,7 +203,10 @@ pub fn run_engine(
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .process_group(0)
-        .spawn()?;
+        .spawn()
+        .inspect_err(|_| crate::metrics::engine_exited("spawn_failed"))?;
+    // The scripts exec the engine, so the child's pid is the engine's.
+    let _counted = crate::metrics::EngineGuard::new(child.id());
     println!(
         "engine {} {what}, logs in {}",
         child.id(),
@@ -217,9 +221,15 @@ pub fn run_engine(
     }
     let outcome = loop {
         match child.try_wait() {
-            Ok(Some(status)) => break Ok(format!("exited ({status})")),
+            Ok(Some(status)) => {
+                crate::metrics::engine_exited(if status.success() { "clean" } else { "crashed" });
+                break Ok(format!("exited ({status})"));
+            }
             Ok(None) => {}
-            Err(error) => break Err(error),
+            Err(error) => {
+                crate::metrics::engine_exited("wait_failed");
+                break Err(error);
+            }
         }
         // Covers both a join that never reaches the game and a game that
         // stopped sending turns without the engine noticing.
@@ -234,6 +244,7 @@ pub fn run_engine(
             ),
         };
         if active.elapsed() > limit {
+            crate::metrics::engine_exited("silent_killed");
             break Ok(format!("silent for {} s, killed", limit.as_secs()));
         }
         std::thread::sleep(POLL);

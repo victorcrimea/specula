@@ -3,6 +3,7 @@
 # Copy this file to config.toml (read from the working directory by default)
 # or pass it with --config FILE.
 
+# Where the server listens, what it serves and which engine it runs.
 [server]
 # The Unix socket the observer engine feeds the match into (the
 # SOCKET argument).
@@ -78,6 +79,15 @@ summary_cache = 8
 dir = "usage"
 # The key /stats?key=KEY wants (--stats-key). Empty turns /stats off.
 stats_key = ""
+
+# The Prometheus endpoint, a listener of its own so the public site and
+# any cache in front of it never serve it.
+[metrics]
+# The address /metrics listens on (--metrics-address). Loopback by
+# default: exposing it further is the operator's decision.
+address = "127.0.0.1"
+# The port /metrics listens on (--metrics-port). 0 turns it off.
+port = 9091
 
 # Discord sign-in. Anonymous play is the same with it off.
 [accounts]

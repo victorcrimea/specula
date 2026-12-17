@@ -313,6 +313,7 @@ impl Enabled {
 
     fn sign_in(&self, cookies: &CookieJar<'_>, account: i64) -> Result<(), rusqlite::Error> {
         let session = self.new_session(account)?;
+        crate::metrics::session_created();
         cookies.add(self.cookie(
             SESSION_COOKIE,
             session,
@@ -445,7 +446,10 @@ pub async fn discord_callback(
     accounts: &State<Arc<Accounts>>,
     cookies: &CookieJar<'_>,
 ) -> Option<Redirect> {
-    let failed = || Redirect::to("/?signin=failed");
+    let failed = || {
+        crate::metrics::signin("failed");
+        Redirect::to("/?signin=failed")
+    };
     let enabled = accounts.enabled.as_ref()?;
     let expected = cookies
         .get(STATE_COOKIE)
@@ -481,6 +485,7 @@ pub async fn discord_callback(
                 eprintln!("cannot open a session: {error}");
                 return Some(failed());
             }
+            crate::metrics::signin("ok");
             Some(Redirect::to("/"))
         }
         Ok(None) => {
@@ -496,6 +501,7 @@ pub async fn discord_callback(
                 token,
                 crate::config::tuning().accounts.pending_minutes,
             ));
+            crate::metrics::signin("new_account");
             Some(Redirect::to("/signup"))
         }
         Err(error) => {
@@ -559,6 +565,19 @@ pub fn me(
 pub fn signup(
     form: rocket::form::Form<HashMap<String, String>>,
     accounts: &State<Arc<Accounts>>,
+    cookies: &CookieJar<'_>,
+) -> Result<(), BadRequest<&'static str>> {
+    let done = create_signed_in(&form, accounts, cookies);
+    crate::metrics::signup(match &done {
+        Ok(()) => "ok",
+        Err(BadRequest(reason)) => reason,
+    });
+    done
+}
+
+fn create_signed_in(
+    form: &HashMap<String, String>,
+    accounts: &Accounts,
     cookies: &CookieJar<'_>,
 ) -> Result<(), BadRequest<&'static str>> {
     let enabled = accounts.enabled.as_ref().ok_or(BadRequest(NOT_SIGNED_IN))?;

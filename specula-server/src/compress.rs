@@ -53,6 +53,12 @@ struct Jobs {
     running: HashSet<u64>,
 }
 
+impl Jobs {
+    fn gauge(&self) {
+        crate::metrics::compress_queue(self.queued.len(), self.running.len());
+    }
+}
+
 impl Queue {
     /// A match that has just ended: its viewers are the likeliest to come
     /// back for it.
@@ -60,6 +66,7 @@ impl Queue {
         let mut jobs = self.jobs.lock().unwrap();
         if !jobs.queued.contains(&match_id) {
             jobs.queued.push_front(match_id);
+            jobs.gauge();
             self.ready.notify_one();
         }
     }
@@ -68,6 +75,7 @@ impl Queue {
         let mut jobs = self.jobs.lock().unwrap();
         if !jobs.queued.contains(&match_id) {
             jobs.queued.push_back(match_id);
+            jobs.gauge();
             self.ready.notify_one();
         }
     }
@@ -82,6 +90,7 @@ impl Queue {
             if let Some(index) = free {
                 let match_id = jobs.queued.remove(index).unwrap();
                 jobs.running.insert(match_id);
+                jobs.gauge();
                 return match_id;
             }
             jobs = self.ready.wait(jobs).unwrap();
@@ -89,7 +98,10 @@ impl Queue {
     }
 
     fn done(&self, match_id: u64) {
-        self.jobs.lock().unwrap().running.remove(&match_id);
+        let mut jobs = self.jobs.lock().unwrap();
+        jobs.running.remove(&match_id);
+        jobs.gauge();
+        drop(jobs);
         // A job for the same match may have been queued meanwhile.
         self.ready.notify_all();
     }
@@ -125,8 +137,16 @@ pub fn start(workers: usize, history: &Arc<Mutex<History>>) {
             .spawn(move || {
                 loop {
                     let match_id = queue.take();
-                    if let Err(error) = pack(&history, match_id) {
-                        eprintln!("cannot recompress match {match_id:016x}: {error}");
+                    match pack(&history, match_id) {
+                        Ok(()) => crate::metrics::compress_done("ok"),
+                        // Evicted meanwhile: the limit, not a fault.
+                        Err(error) if error.to_string() == GONE => {
+                            crate::metrics::compress_done("gone");
+                        }
+                        Err(error) => {
+                            crate::metrics::compress_done("error");
+                            eprintln!("cannot recompress match {match_id:016x}: {error}");
+                        }
                     }
                     queue.done(match_id);
                 }
@@ -158,6 +178,7 @@ fn pack(history: &Mutex<History>, match_id: u64) -> io::Result<()> {
     if !packed {
         history.lock().unwrap().set_packed(match_id)?;
         let after = history.lock().unwrap().match_bytes(match_id);
+        crate::metrics::compress_took(started.elapsed());
         println!(
             "history: recompressed match {match_id:016x} in {:.1} s, {} -> {} bytes on disk",
             started.elapsed().as_secs_f32(),
@@ -426,8 +447,10 @@ fn with_suffix(path: &Path) -> PathBuf {
     name.into()
 }
 
+const GONE: &str = "match deleted while recompressed";
+
 fn gone() -> io::Error {
-    io::Error::new(ErrorKind::NotFound, "match deleted while recompressed")
+    io::Error::new(ErrorKind::NotFound, GONE)
 }
 
 fn invalid(message: &'static str) -> io::Error {
@@ -529,9 +552,11 @@ pub fn summary_entry(path: &Path, turn: u32) -> Option<Arc<[u8]>> {
             let entry = cache.remove(at);
             let bytes = Arc::clone(&entry.1);
             cache.push(entry);
+            crate::metrics::cache("summary", true);
             return Some(bytes);
         }
     }
+    crate::metrics::cache("summary", false);
     let mut reader = brotli::Decompressor::new(fs::File::open(path).ok()?, 4096);
     let index = read_index(&mut reader).ok()?;
     let mut skip = 0u64;
@@ -618,6 +643,7 @@ pub fn pack_entry(path: &Path, hash: u64) -> Option<Arc<[u8]>> {
             pack
         })
     };
+    crate::metrics::cache("pack", cached.is_some());
     let pack = match cached {
         Some(pack) => pack,
         None => {

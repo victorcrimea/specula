@@ -428,6 +428,16 @@ impl Play {
             format!("-autostart-specula-settings={SETTINGS_VFS_PATH}"),
         ];
         args.extend(self.install_mods()?);
+        // With nobody's orders to wait for, a longer delay lets the host
+        // run turns ahead of its own network round trip, which otherwise
+        // caps a fast game at a few times real speed. AI orders are local
+        // commands, so the game itself is the same. A later -conf wins
+        // over play.sh's.
+        if self.seats.players().is_empty() {
+            args.push(format!(
+                "-conf=specula.commanddelay:{AI_ONLY_COMMAND_DELAY}"
+            ));
+        }
         let previous = previous.lock().unwrap().take();
         self.generation.store(generation, Ordering::SeqCst);
         self.inner.lock().unwrap().game = Some(Game {
@@ -600,7 +610,9 @@ impl Play {
     /// Counts a seated page's `play/command` socket while the guard lives;
     /// a returning seat lifts its automatic pause at once (M25).
     pub fn present(self: &Arc<Self>, cookie: &str) -> Presence {
-        self.seats.connect_play(cookie);
+        if self.seats.connect_play(cookie) {
+            crate::metrics::seat_reconnected();
+        }
         self.tick_pause();
         Presence {
             play: Arc::clone(self),
@@ -1085,6 +1097,8 @@ impl Play {
 
     /// Whether `owner` may end the running game (D45): the host, and either
     /// in the first minute or once every other human has left or resigned.
+    /// An all-AI game's host holds no seat and has nobody to wait for, so
+    /// they may end it at any time.
     pub fn may_end(&self, owner: &str) -> bool {
         if !self.game_running() {
             return false;
@@ -1869,7 +1883,10 @@ pub struct Presence {
 
 impl Drop for Presence {
     fn drop(&mut self) {
-        self.play.seats.disconnect_play(&self.cookie);
+        // A game's end closes every page's socket, which is no disconnect.
+        if self.play.seats.disconnect_play(&self.cookie) && self.play.game_running() {
+            crate::metrics::seat_disconnected();
+        }
     }
 }
 

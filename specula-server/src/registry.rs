@@ -247,8 +247,10 @@ impl Match {
         if let Some((drawn, bytes)) = &*cached
             && drawn.elapsed() < crate::config::secs(crate::config::tuning().thumbnails.ttl_secs)
         {
+            crate::metrics::cache("thumb", true);
             return Some(Arc::clone(bytes));
         }
+        crate::metrics::cache("thumb", false);
         let (thumb, terrain) = self.hub.thumb()?;
         let bytes = Arc::new(crate::thumb::render(&thumb, &terrain)?);
         *cached = Some((Instant::now(), Arc::clone(&bytes)));
@@ -843,6 +845,27 @@ impl Registry {
         batch: Option<&Value>,
         demo: bool,
     ) -> Result<MatchId, &'static str> {
+        let kind = match &from {
+            _ if demo => "demo",
+            Some(_) => "rematch",
+            None => "human",
+        };
+        let opened = self.open_unmetered(owner, nickname, from, batch, demo);
+        match opened {
+            Ok(_) => crate::metrics::setup_opened(kind),
+            Err(reason) => crate::metrics::setup_refused(reason),
+        }
+        opened
+    }
+
+    fn open_unmetered(
+        self: &Arc<Self>,
+        owner: &str,
+        nickname: Nickname,
+        from: Option<(Settings, Option<u8>, Followers)>,
+        batch: Option<&Value>,
+        demo: bool,
+    ) -> Result<MatchId, &'static str> {
         let catalog = self.catalog.as_ref().ok_or("not hosting")?;
         let default_delay = u32::try_from(self.delay.as_secs()).unwrap_or(u32::MAX);
         let id = MatchId::new_v4();
@@ -1001,6 +1024,10 @@ impl Registry {
             .begin_launch(catalog, &found.seats, cookie, &id.to_string())?;
         let started = self.start_engine(id, &found, launch);
         found.room.finish_launch(started.is_ok());
+        match started {
+            Ok(()) => crate::metrics::game_started(found.demo),
+            Err(reason) => crate::metrics::game_start_failed(reason),
+        }
         started
     }
 
@@ -1236,6 +1263,7 @@ impl Registry {
             inner.slots[usize::from(found.slot)] = None;
         }
         *found.state.lock().unwrap() = MatchState::Ended;
+        crate::metrics::setup_closed(reason.name());
         found.room.close(reason);
         found.chat.close();
         found.hub.retire();
@@ -1344,10 +1372,67 @@ impl Registry {
         };
         *found.state.lock().unwrap() = MatchState::Ended;
         self.usage.end(&id.to_string(), found.play.end_reason());
+        crate::metrics::game_ended(
+            found.play.end_reason(),
+            found.demo,
+            found.launched.lock().unwrap().map(|at| at.elapsed()),
+            found.game_time(),
+        );
         // A rematch may already own the slot.
         if inner.slots[usize::from(found.slot)] == Some(id) {
             inner.slots[usize::from(found.slot)] = None;
         }
+    }
+
+    /// Sets the gauges whose source is the registry's own state, as a
+    /// scrape asks, rather than at every change of it.
+    pub fn refresh_metrics(&self) {
+        let inner = self.inner.lock().unwrap();
+        let (mut free, mut used, mut demo_free, mut demo_used) = (0, 0, 0, 0);
+        for (slot, held) in inner.slots.iter().enumerate() {
+            let demo = inner.demo_slot == Some(slot as u16);
+            match (demo, held.is_some()) {
+                (false, false) => free += 1,
+                (false, true) => used += 1,
+                (true, false) => demo_free += 1,
+                (true, true) => demo_used += 1,
+            }
+        }
+        for (state, count) in [
+            ("free", free),
+            ("used", used),
+            ("demo_free", demo_free),
+            ("demo_used", demo_used),
+        ] {
+            crate::metrics::SLOTS.with_label_values(&[state]).set(count);
+        }
+        let (mut setup, mut loading, mut running, mut ended) = (0, 0, 0, 0);
+        let mut idle = Duration::ZERO;
+        for found in inner.matches.values() {
+            match found.state() {
+                MatchState::Setup => setup += 1,
+                MatchState::Running if !found.hub.has_turn() => loading += 1,
+                MatchState::Running => {
+                    running += 1;
+                    if let Some(at) = found.hub.feed_activity() {
+                        idle = idle.max(at.elapsed());
+                    }
+                }
+                MatchState::Ended => ended += 1,
+            }
+        }
+        for (phase, count) in [
+            ("setup", setup),
+            ("loading", loading),
+            ("running", running),
+            ("ended", ended),
+        ] {
+            crate::metrics::MATCHES
+                .with_label_values(&[phase])
+                .set(count);
+        }
+        crate::metrics::FEED_IDLE.set(idle.as_secs_f64());
+        crate::metrics::STOPPING.set(i64::from(inner.stopping));
     }
 
     /// A running hosted match's wall time left and its game limit as a

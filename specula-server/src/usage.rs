@@ -387,6 +387,7 @@ impl Usage {
                 let Ok(seconds) = seconds.parse::<u64>() else {
                     return;
                 };
+                crate::metrics::beat(renderer);
                 let seconds = seconds.min(MAX_BEAT_SECS).to_string();
                 self.log(
                     "beat",
@@ -394,7 +395,10 @@ impl Usage {
                     &[&seconds, mode, renderer, fps, cpu, gpu, settings],
                 );
             }
-            ["fail", reason] => self.log("fail", &visitor, &[reason]),
+            ["fail", reason] => {
+                crate::metrics::render_failed();
+                self.log("fail", &visitor, &[reason]);
+            }
             _ => {}
         }
     }

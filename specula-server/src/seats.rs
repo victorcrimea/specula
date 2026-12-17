@@ -57,6 +57,9 @@ struct Member {
     play_sockets: u32,
     /// When the last one closed, or the launch if none was open then.
     play_away_since: Option<Instant>,
+    /// Whether a `play/command` socket was ever open, so the first one is
+    /// no return.
+    played: bool,
     /// D54: the visitor may not join this match again.
     banned: bool,
     /// Bumped on every kick or ban, so an open setup socket can tell that
@@ -400,24 +403,33 @@ impl Seats {
     }
 
     /// A `play/command` socket of `cookie` opened.
-    pub fn connect_play(&self, cookie: &str) {
+    /// Whether the member comes back: it had a socket before and none now.
+    pub fn connect_play(&self, cookie: &str) -> bool {
         let table = &mut *self.inner.lock().unwrap();
-        if let Some(index) = table.index_of(cookie) {
-            let member = &mut table.members[index];
-            member.play_sockets += 1;
-            member.play_away_since = None;
-        }
+        let Some(index) = table.index_of(cookie) else {
+            return false;
+        };
+        let member = &mut table.members[index];
+        let back = member.played && member.play_sockets == 0;
+        member.played = true;
+        member.play_sockets += 1;
+        member.play_away_since = None;
+        back
     }
 
-    pub fn disconnect_play(&self, cookie: &str) {
+    /// Whether the member's last socket closed.
+    pub fn disconnect_play(&self, cookie: &str) -> bool {
         let table = &mut *self.inner.lock().unwrap();
-        if let Some(index) = table.index_of(cookie) {
-            let member = &mut table.members[index];
-            member.play_sockets = member.play_sockets.saturating_sub(1);
-            if member.play_sockets == 0 {
-                member.play_away_since = Some(Instant::now());
-            }
+        let Some(index) = table.index_of(cookie) else {
+            return false;
+        };
+        let member = &mut table.members[index];
+        member.play_sockets = member.play_sockets.saturating_sub(1);
+        if member.play_sockets == 0 {
+            member.play_away_since = Some(Instant::now());
+            return true;
         }
+        false
     }
 
     /// Every seated member and how long their `play/command` sockets have
@@ -648,6 +660,7 @@ impl Table {
             last_player: None,
             play_sockets: 0,
             play_away_since: None,
+            played: false,
             banned: false,
             kicks: 0,
         });

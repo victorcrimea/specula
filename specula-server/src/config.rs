@@ -88,6 +88,7 @@ pub struct FileConfig {
     pub hosting: HostingSection,
     pub history: HistorySection,
     pub usage: UsageSection,
+    pub metrics: MetricsSection,
     pub accounts: AccountsSection,
     #[serde(rename = "match")]
     pub game: MatchSection,
@@ -563,6 +564,27 @@ impl Default for LiveSection {
     }
 }
 
+/// The Prometheus endpoint, a listener of its own so the public site and
+/// any cache in front of it never serve it.
+#[derive(Debug, Clone, Serialize, Deserialize, Documented, DocumentedFields)]
+#[serde(default, deny_unknown_fields)]
+pub struct MetricsSection {
+    /// The address /metrics listens on (--metrics-address). Loopback by
+    /// default: exposing it further is the operator's decision.
+    pub address: String,
+    /// The port /metrics listens on (--metrics-port). 0 turns it off.
+    pub port: u16,
+}
+
+impl Default for MetricsSection {
+    fn default() -> Self {
+        Self {
+            address: "127.0.0.1".to_string(),
+            port: 9091,
+        }
+    }
+}
+
 impl FileConfig {
     pub fn load(path: &Path) -> Result<FileConfig, String> {
         let text = std::fs::read_to_string(path)
@@ -574,6 +596,12 @@ impl FileConfig {
     /// it was given.
     pub fn validate(&self) -> Result<(), String> {
         let hosting = &self.hosting;
+        if self.metrics.port != 0 && self.metrics.address.parse::<std::net::IpAddr>().is_err() {
+            return Err(format!(
+                "[metrics] address must be an IP address, got {:?}",
+                self.metrics.address
+            ));
+        }
         if hosting.wall_limit_minutes == 0 || hosting.game_limit_minutes == 0 {
             return Err("the wall and game limits must be at least 1 minute".to_string());
         }
@@ -728,6 +756,7 @@ impl FileConfig {
         decorate_section::<HostingSection>(&mut doc, "hosting");
         decorate_section::<HistorySection>(&mut doc, "history");
         decorate_section::<UsageSection>(&mut doc, "usage");
+        decorate_section::<MetricsSection>(&mut doc, "metrics");
         decorate_section::<AccountsSection>(&mut doc, "accounts");
         decorate_section::<MatchSection>(&mut doc, "match");
         decorate_section::<PauseSection>(&mut doc, "pause");

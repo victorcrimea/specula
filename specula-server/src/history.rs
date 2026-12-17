@@ -346,6 +346,7 @@ impl History {
                 });
             history.add(match_id, stored);
         }
+        history.gauge();
         Ok(history)
     }
 
@@ -470,6 +471,7 @@ impl History {
             stored.bytes = stored.bytes.saturating_sub(freed);
         }
         self.total = self.total.saturating_sub(freed);
+        self.gauge();
         removed
     }
 
@@ -497,6 +499,10 @@ impl History {
         )
     }
 
+    fn gauge(&self) {
+        crate::metrics::history_size(self.total, self.limit, self.matches.len());
+    }
+
     fn add(&mut self, match_id: u64, stored: Stored) {
         self.total += stored.bytes;
         for id in &stored.terrains {
@@ -507,6 +513,7 @@ impl History {
         }
         self.by_uuid.insert(stored.uuid, match_id);
         self.matches.insert(match_id, stored);
+        self.gauge();
     }
 
     pub fn match_dir(&self, match_id: u64) -> Option<PathBuf> {
@@ -679,6 +686,7 @@ impl History {
             }
         }
         self.total += grown;
+        self.gauge();
         Ok(())
     }
 
@@ -830,6 +838,7 @@ impl History {
             stored.bytes = (stored.bytes + written).saturating_sub(replaced);
         }
         self.total = (self.total + written).saturating_sub(replaced);
+        self.gauge();
         Ok(())
     }
 
@@ -851,9 +860,13 @@ impl History {
             if self.total + incoming <= target {
                 return;
             }
+            if let Some(stored) = self.matches.get(&match_id) {
+                crate::metrics::history_evicted(stored.has_human(), stored.bytes);
+            }
             self.remove(match_id);
         }
         if self.total + incoming > self.limit {
+            crate::metrics::history_over_limit();
             eprintln!(
                 "history over its limit: {} bytes in matches being shown or written, limit {}",
                 self.total + incoming,
@@ -874,6 +887,7 @@ impl History {
         self.total -= stored.bytes;
         unindex(&mut self.terrains, &stored.terrains, match_id);
         unindex(&mut self.data, &stored.data, match_id);
+        self.gauge();
         println!(
             "history: deleted match {match_id:016x} ({} bytes), {} bytes kept",
             stored.bytes, self.total

@@ -3564,7 +3564,8 @@ impl Hub {
             while let Some((due, _)) = state.pending.front()
                 && *due <= now
             {
-                let (_, release) = state.pending.pop_front().unwrap();
+                let (due, release) = state.pending.pop_front().unwrap();
+                crate::metrics::publish_late(now.saturating_duration_since(due));
                 if let Release::Turn {
                     start, explored, ..
                 } = &release
