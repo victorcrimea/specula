@@ -217,6 +217,7 @@ pub fn run_engine(
         .inspect_err(|_| crate::metrics::engine_exited("spawn_failed"))?;
     // The scripts exec the engine, so the child's pid is the engine's.
     let _counted = crate::metrics::EngineGuard::new(child.id());
+    hub.set_engine_pid(Some(child.id()));
     println!(
         "engine {} {what}, logs in {}",
         child.id(),
@@ -262,6 +263,7 @@ pub fn run_engine(
     // Whatever the observer forked must not outlive it.
     kill_group(child.id());
     let _ = child.wait();
+    hub.set_engine_pid(None);
     let _ = std::fs::remove_file(pid_path(socket));
     outcome
 }

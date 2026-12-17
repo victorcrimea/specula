@@ -324,6 +324,10 @@ impl Match {
         TURN_LENGTH * self.hub.turn()
     }
 
+    fn wall_time(&self) -> Option<Duration> {
+        self.launched.lock().unwrap().map(|at| at.elapsed())
+    }
+
     /// The wall time and the game time left before a limit stops it.
     fn limit_left(&self, config: &Config) -> (Duration, Duration) {
         let game_limit = self.game_limit(config);
@@ -2374,6 +2378,13 @@ impl Registry {
                 "demo": found.demo,
                 "map": map,
                 "elapsed": found.game_time().as_secs(),
+                "wall": found.wall_time().map(|wall| wall.as_secs()),
+                "sim_micros": found.hub.sim_micros(),
+                "engine": found.hub.engine_pid().map(|pid| json!({
+                    "load": crate::engine_load::load(pid),
+                    "rss": crate::engine_load::rss(pid),
+                })),
+                "turn_ms": TURN_LENGTH.as_millis(),
                 "observers": found.hub.observer_count(),
                 "members": members,
             }));

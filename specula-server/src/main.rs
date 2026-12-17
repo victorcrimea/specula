@@ -8,6 +8,7 @@ mod compress;
 mod config;
 mod delta;
 mod detail;
+mod engine_load;
 mod feed;
 mod flare;
 mod groups;
@@ -285,6 +286,7 @@ async fn main() {
         let watcher = Arc::clone(&registry);
         std::thread::spawn(move || watcher.watch_matches());
     }
+    std::thread::spawn(|| crate::engine_load::sample_forever());
     if config.demo {
         let demos = Arc::clone(&registry);
         std::thread::spawn(move || demos.run_demos());

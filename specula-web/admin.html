@@ -97,6 +97,11 @@ const ban = (kind, value, name) => {
 
 const STATES = { setup: "In setup", queued: "Waiting for a slot", running: "Running" };
 
+const clock = (secs) => {
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${Math.floor(secs / 3600)}:${pad(Math.floor(secs / 60) % 60)}:${pad(secs % 60)}`;
+};
+
 const drawMatch = (match) => {
   const box = document.createElement("div");
   box.className = "match";
@@ -123,6 +128,29 @@ const drawMatch = (match) => {
     if (confirm(T("End this match for everyone?"))) post(`/admin/g/${match.id}/end`);
   }, true));
   box.append(head);
+  if (match.state === "running") {
+    const stats = document.createElement("div");
+    stats.className = "row muted";
+    const parts = [F("Game time %(time)s", { time: clock(match.elapsed) })];
+    if (match.wall != null) parts.push(F("Wall time %(time)s", { time: clock(match.wall) }));
+    if (match.sim_micros != null) {
+      const ms = (match.sim_micros / 1000).toFixed(0);
+      const pct = (match.sim_micros / 10 / match.turn_ms).toFixed(0);
+      parts.push(F("Sim update %(time)s", { time: `${ms} ms (${pct}%)` }));
+    }
+    if (match.engine) {
+      if (match.engine.load) parts.push(F("CPU %(load)s", { load: match.engine.load.map((v) => v.toFixed(2)).join(" / ") }));
+      if (match.engine.rss != null) parts.push(F("RAM %(size)s", { size: (match.engine.rss / 1048576).toFixed(0) + " MiB" }));
+    } else {
+      parts.push(T("No engine running"));
+    }
+    stats.append(...parts.map((text) => {
+      const span = document.createElement("span");
+      span.textContent = text;
+      return span;
+    }));
+    box.append(stats);
+  }
   const table = document.createElement("table");
   match.members.forEach((member, index) => {
     const tr = document.createElement("tr");

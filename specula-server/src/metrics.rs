@@ -355,7 +355,7 @@ static ENGINE_RSS_MAX: LazyLock<IntGauge> = LazyLock::new(|| {
 static ENGINE_CPU: LazyLock<Counter> = LazyLock::new(|| {
     register_counter!(
         "specula_engine_cpu_seconds_total",
-        "CPU time the engines used, as seen at scrapes"
+        "CPU time the engines used (all threads), as seen at scrapes"
     )
     .unwrap()
 });
@@ -826,7 +826,8 @@ impl EngineGuard {
         ENGINES
             .lock()
             .unwrap()
-            .insert(pid, engine_cpu(pid).unwrap_or_default());
+            .insert(pid, crate::engine_load::cpu(pid).unwrap_or_default());
+        crate::engine_load::track(pid);
         ENGINES_RUNNING.inc();
         Self(pid)
     }
@@ -835,6 +836,7 @@ impl EngineGuard {
 impl Drop for EngineGuard {
     fn drop(&mut self) {
         ENGINES.lock().unwrap().remove(&self.0);
+        crate::engine_load::untrack(self.0);
         ENGINES_RUNNING.dec();
     }
 }
@@ -847,32 +849,17 @@ pub fn observer_restarted() {
     OBSERVER_RESTARTS.inc();
 }
 
-/// The CPU time a process has run, from the scheduler's own count in
-/// nanoseconds, which needs no clock tick rate to convert.
-fn engine_cpu(pid: u32) -> Option<Duration> {
-    let text = std::fs::read_to_string(format!("/proc/{pid}/schedstat")).ok()?;
-    let nanos = text.split_whitespace().next()?.parse().ok()?;
-    Some(Duration::from_nanos(nanos))
-}
-
-fn engine_rss(pid: u32) -> Option<i64> {
-    let text = std::fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
-    let line = text.lines().find(|line| line.starts_with("VmRSS:"))?;
-    let kib: i64 = line.split_whitespace().nth(1)?.parse().ok()?;
-    Some(kib * 1024)
-}
-
 /// What an engine used after the last scrape before its exit is lost: the
 /// process is reaped by then.
 fn refresh_engines() {
     let mut engines = ENGINES.lock().unwrap();
     let (mut total, mut largest) = (0, 0);
     for (pid, seen) in engines.iter_mut() {
-        if let Some(cpu) = engine_cpu(*pid) {
+        if let Some(cpu) = crate::engine_load::cpu(*pid) {
             ENGINE_CPU.inc_by(cpu.saturating_sub(*seen).as_secs_f64());
             *seen = cpu;
         }
-        let rss = engine_rss(*pid).unwrap_or(0);
+        let rss = crate::engine_load::rss(*pid).unwrap_or(0);
         total += rss;
         largest = largest.max(rss);
     }

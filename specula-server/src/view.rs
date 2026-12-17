@@ -884,6 +884,11 @@ pub struct Hub {
     /// Open observer visual sockets, for the lobby (M40); kept outside
     /// `state` so counting never waits on the encoder.
     observers: AtomicU32,
+    /// The match's engine process, 0 when none; outside `state` so the admin
+    /// page never waits on the encoder.
+    engine_pid: AtomicU32,
+    /// The engine's latest mean update time, `u32::MAX` until it reports.
+    sim_micros: AtomicU32,
 }
 
 /// Counts one observer socket while it lives.
@@ -2391,6 +2396,8 @@ impl Hub {
             queued: Condvar::new(),
             history,
             observers: AtomicU32::new(0),
+            engine_pid: AtomicU32::new(0),
+            sim_micros: AtomicU32::new(u32::MAX),
             state: Mutex::new(State {
                 turn: 0,
                 map_size: 0,
@@ -3009,12 +3016,27 @@ impl Hub {
         }
     }
 
+    /// A new engine must not show the last one's update time.
+    pub fn set_engine_pid(&self, pid: Option<u32>) {
+        self.sim_micros.store(u32::MAX, Ordering::Relaxed);
+        self.engine_pid.store(pid.unwrap_or(0), Ordering::Relaxed);
+    }
+
+    pub fn engine_pid(&self) -> Option<u32> {
+        Some(self.engine_pid.load(Ordering::Relaxed)).filter(|pid| *pid != 0)
+    }
+
+    pub fn sim_micros(&self) -> Option<u32> {
+        Some(self.sim_micros.load(Ordering::Relaxed)).filter(|micros| *micros != u32::MAX)
+    }
+
     /// How long the engine took per turn over the last second, for the
     /// frame stats. It is queued like the turns around it for the observers,
     /// so a viewer sees the cost of the turn on screen, and it is stored, so
     /// a replay shows it. The seats, who see their game at once, get it at
     /// once.
     pub fn set_sim_time(&self, microseconds: u32) {
+        self.sim_micros.store(microseconds, Ordering::Relaxed);
         let mut state = self.state.lock().unwrap();
         if !state.has_turn || state.ended {
             return;
