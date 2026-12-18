@@ -390,13 +390,25 @@ pub(crate) async fn post_form(path: &str, body: &str) -> Result<String, String> 
 /// Posts `play/<action>` of the match (resign, end or rematch); the answer
 /// is the body, and the error the server's reason.
 pub async fn post(action: &str) -> Result<String, String> {
+    post_path(&play_path(action)).await
+}
+
+fn play_path(action: &str) -> String {
     // The server takes a seat's action only from the page holding it (D64).
     let separator = if action.contains('?') { '&' } else { '?' };
-    post_path(&format!("/play/{action}{separator}tab={}", crate::tab_id())).await
+    format!("/play/{action}{separator}tab={}", crate::tab_id())
 }
 
 /// Posts to `path` under the match's base.
 pub async fn post_path(path: &str) -> Result<String, String> {
+    post_reason(path)
+        .await
+        .map_err(|reason| format!("{path}: {reason}"))
+}
+
+/// `post_path` whose error is the server's reason alone, to show the
+/// visitor.
+async fn post_reason(path: &str) -> Result<String, String> {
     let window = web_sys::window().ok_or("no window")?;
     // Through Reflect: RequestInit is not among web-sys's enabled features,
     // and it is one call.
@@ -428,7 +440,7 @@ pub async fn post_path(path: &str) -> Result<String, String> {
     if response.ok() {
         return Ok(body);
     }
-    Err(format!("{path}: {body}"))
+    Err(body)
 }
 
 /// Opens the match's page again, which shows it as it now is for the
@@ -478,16 +490,24 @@ pub fn after_defeat_with_retry(retry: impl FnOnce() + 'static) {
     );
 }
 
-/// Starts the visitor's last game again and opens it.
-pub fn rematch() {
-    wasm_bindgen_futures::spawn_local(async {
-        match post("rematch").await {
+/// Starts the visitor's last game again and opens it; a refusal goes to
+/// `error`, which the match-over popup shows, as for `new_match`.
+pub fn rematch(error: Rc<RefCell<Option<String>>>) {
+    *error.borrow_mut() = None;
+    wasm_bindgen_futures::spawn_local(async move {
+        match post_reason(&play_path("rematch")).await {
             Ok(id) => {
                 if let Some(window) = web_sys::window() {
                     let _ = window.location().set_href(&format!("/g/{id}"));
                 }
             }
-            Err(error) => web_sys::console::error_1(&error.into()),
+            Err(reason) => {
+                let text = lang::format(
+                    &lang::translate("Cannot start the game: %(error)s"),
+                    &[("error", &lang::translate(&reason))],
+                );
+                *error.borrow_mut() = Some(text);
+            }
         }
     });
 }

@@ -6563,7 +6563,8 @@ fn wire_playback(app: &Rc<RefCell<App>>) {
     if let Some((new_match, rematch, join, lobby, next, error)) = owner {
         let target = Rc::clone(&error);
         on_click(&new_match, move || game_menu::new_match(Rc::clone(&target)));
-        on_click(&rematch, game_menu::rematch);
+        let target = Rc::clone(&error);
+        on_click(&rematch, move || game_menu::rematch(Rc::clone(&target)));
         on_click(&join, move || {
             let id = next.borrow().clone();
             if !id.is_empty()
