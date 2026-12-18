@@ -259,6 +259,11 @@ pub struct HostingSection {
     /// Lets a host start a game whose every slot is an AI, to watch it
     /// (--allow-ai-only).
     pub allow_ai_only: bool,
+    /// Challenge games one player may start in an hour, counted per
+    /// player id and, for anonymous hosts, per IP address (IPv6 by /64);
+    /// 0 for no hourly limit. One running attempt per player id and per
+    /// address holds either way. Kept in memory: a restart resets it.
+    pub challenge_attempts_per_hour: u32,
 }
 
 impl Default for HostingSection {
@@ -266,6 +271,7 @@ impl Default for HostingSection {
         Self {
             slots: 1,
             registered_slots: -1,
+            challenge_attempts_per_hour: 3,
             port_base: 20777,
             max_observers: 100,
             admin_key: String::new(),
@@ -1016,6 +1022,9 @@ pub struct Config {
     pub game_limit: Duration,
     /// Lets a host start a game whose every slot is an AI, to watch it.
     pub ai_only: bool,
+    /// Challenge games launched per player id or address in an hour; 0
+    /// for no limit.
+    pub challenge_attempts_per_hour: u32,
     /// Keeps one slot running AI-only matches with random settings, so the
     /// lobby always has something to watch.
     pub demo: bool,

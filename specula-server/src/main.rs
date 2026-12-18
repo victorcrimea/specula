@@ -986,6 +986,7 @@ fn play_new(
             registry::Host {
                 registered: player.account.is_some(),
                 admin: player.admin,
+                ip: None,
             },
             None,
         )
@@ -1036,6 +1037,7 @@ fn match_copy(
             registry::Host {
                 registered: player.account.is_some(),
                 admin: player.admin,
+                ip: None,
             },
         )
         .map(|id| {
@@ -1130,6 +1132,7 @@ fn play_action(
                 registry::Host {
                     registered: player.account.is_some(),
                     admin: player.admin,
+                    ip: challenge::attempt_ip(&player),
                 },
             )
             .map(|new| new.to_string())
@@ -2628,6 +2631,7 @@ fn parse_args() -> Result<Launch, String> {
             wall_limit: Duration::from_secs(u64::from(hosting.wall_limit_minutes) * 60),
             game_limit: Duration::from_secs(u64::from(hosting.game_limit_minutes) * 60),
             ai_only: hosting.allow_ai_only,
+            challenge_attempts_per_hour: hosting.challenge_attempts_per_hour,
             demo: file.demo.enabled,
         },
         delay: Duration::from_secs(u64::from(hosting.delay_secs)),

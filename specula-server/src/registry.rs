@@ -47,6 +47,7 @@ use std::fs::File;
 use std::hash::BuildHasher;
 use std::io::ErrorKind;
 use std::io::Read;
+use std::net::IpAddr;
 use std::os::unix::net::UnixListener;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -106,6 +107,10 @@ const STOPPING_ERROR: &str = "the server is stopping";
 const PAUSED_ERROR: &str = "new games are paused";
 const ANONYMOUS_ERROR: &str = "sign in to host a game";
 pub const ANONYMOUS_SEAT_ERROR: &str = "sign in to take a seat";
+const RUNNING_ID_ERROR: &str = "you already have a challenge attempt running";
+const RUNNING_IP_ERROR: &str = "a challenge attempt from your network is already running";
+const HOURLY_ERROR: &str = "too many challenge attempts this hour, try again later";
+const ATTEMPT_WINDOW: Duration = Duration::from_secs(3600);
 /// How many of the newest stored matches a wait estimate averages.
 const ESTIMATE_SAMPLES: usize = 20;
 /// How often the queued setups get a fresh estimate; their pages count
@@ -277,6 +282,8 @@ pub struct Match {
     observers: Mutex<Option<(ObserverMode, Duration)>>,
     /// An attempt at this challenge.
     pub challenge: Option<Tag>,
+    /// The address an anonymous host's attempts count against (`Host::ip`).
+    host_ip: Option<IpAddr>,
 }
 
 impl Match {
@@ -559,6 +566,16 @@ pub struct Host {
     pub registered: bool,
     /// The server admin, whose games neither admin switch holds back.
     pub admin: bool,
+    /// An anonymous host's address for the challenge attempt limits, as
+    /// `challenge::attempt_ip` gives it; `None` elsewhere.
+    pub ip: Option<IpAddr>,
+}
+
+/// Whom the hourly challenge attempt limit counts.
+#[derive(Clone, PartialEq, Eq, Hash)]
+enum AttemptKey {
+    Id(String),
+    Ip(IpAddr),
 }
 
 pub struct Registry {
@@ -665,6 +682,9 @@ struct Inner {
     estimated: Option<Instant>,
     /// A slot was free at the last dispatch.
     slot_idle: bool,
+    /// When each player id and anonymous address launched its challenge
+    /// games in the last `ATTEMPT_WINDOW`.
+    attempts: HashMap<AttemptKey, VecDeque<Instant>>,
 }
 
 impl Inner {
@@ -686,6 +706,81 @@ impl Inner {
 
     fn queued(&self, id: MatchId) -> Option<usize> {
         self.queue.iter().position(|queued| queued.id == id)
+    }
+
+    /// Why `owner` (and `ip`, if anonymous) may not start another attempt
+    /// at challenge `slug` now (CHALLENGE.md 11); `except` is the setup
+    /// being started. Only started attempts count: a setup takes no slot.
+    fn attempt_refusal(
+        &mut self,
+        owner: &str,
+        ip: Option<IpAddr>,
+        except: Option<MatchId>,
+        slug: &str,
+        per_hour: u32,
+    ) -> Result<(), &'static str> {
+        let refuse = |reason, text| {
+            crate::metrics::challenge_attempt_refused(slug, reason);
+            Err(text)
+        };
+        // A decided game's engine runs on for a grace, but the player is
+        // done with it and may go again.
+        let started = |id: &MatchId, found: &Match| {
+            found.challenge.is_some()
+                && Some(*id) != except
+                && found.state() != MatchState::Ended
+                && (self.queued(*id).is_some()
+                    || (found.play.game_running() && !found.play.decided()))
+        };
+        let mut running = self.matches.iter().filter(|(id, found)| started(id, found));
+        let mut by_ip = false;
+        if running.any(|(_, found)| {
+            if found.seats.is_host(owner) {
+                return true;
+            }
+            by_ip |= ip.is_some() && found.host_ip == ip && !found.registered();
+            false
+        }) {
+            return refuse("running_id", RUNNING_ID_ERROR);
+        }
+        if by_ip {
+            return refuse("running_ip", RUNNING_IP_ERROR);
+        }
+        if per_hour == 0 {
+            return Ok(());
+        }
+        let now = Instant::now();
+        self.attempts.retain(|_, times| {
+            while times
+                .front()
+                .is_some_and(|at| now.duration_since(*at) >= ATTEMPT_WINDOW)
+            {
+                times.pop_front();
+            }
+            !times.is_empty()
+        });
+        let full = |key: &AttemptKey| {
+            self.attempts
+                .get(key)
+                .is_some_and(|times| times.len() >= per_hour as usize)
+        };
+        if full(&AttemptKey::Id(owner.to_string())) {
+            return refuse("hourly_id", HOURLY_ERROR);
+        }
+        if ip.is_some_and(|ip| full(&AttemptKey::Ip(ip))) {
+            return refuse("hourly_ip", HOURLY_ERROR);
+        }
+        Ok(())
+    }
+
+    /// Counts a challenge game `found` launched by `owner`.
+    fn note_attempt(&mut self, owner: &str, found: &Match) {
+        let now = Instant::now();
+        let ip = found.host_ip.filter(|_| !found.registered());
+        let keys = std::iter::once(AttemptKey::Id(owner.to_string())).chain(ip.map(AttemptKey::Ip));
+        for key in keys {
+            self.attempts.entry(key).or_default().push_back(now);
+        }
     }
 }
 
@@ -758,6 +853,7 @@ impl Registry {
                 holds: HashMap::new(),
                 estimated: None,
                 slot_idle: false,
+                attempts: HashMap::new(),
             }),
         }
     }
@@ -1130,6 +1226,15 @@ impl Registry {
         if inner.stopping {
             return Err(STOPPING_ERROR);
         }
+        if let Some(tag) = tag.as_ref().filter(|_| !host.admin) {
+            inner.attempt_refusal(
+                owner,
+                host.ip,
+                None,
+                &tag.slug,
+                self.config.challenge_attempts_per_hour,
+            )?;
+        }
         let old = Self::own_current_in(&inner, owner);
         // A running game is replaced only if its host may end it (D14, D45);
         // one whose engine is already stopped is waited for, as before.
@@ -1249,6 +1354,7 @@ impl Registry {
                 rematch: Mutex::new(None),
                 observers: Mutex::new(None),
                 challenge: tag,
+                host_ip: host.ip,
             }),
         );
         inner.order.push(id);
@@ -1307,6 +1413,17 @@ impl Registry {
             }
             if inner.stopping {
                 return Err(STOPPING_ERROR);
+            }
+            if let Some(tag) = found.challenge.as_ref().filter(|_| !found.admin)
+                && let Some(host) = found.seats.host()
+            {
+                inner.attempt_refusal(
+                    &host,
+                    found.host_ip.filter(|_| !found.registered()),
+                    Some(id),
+                    &tag.slug,
+                    self.config.challenge_attempts_per_hour,
+                )?;
             }
             // While new games are paused a held rematch queues like any
             // other; the dispatch gives it its own slot once they resume.
@@ -1574,6 +1691,12 @@ impl Registry {
         *found.runner.lock().unwrap() = Some(runner);
         *found.launched.lock().unwrap() = Some(Instant::now());
         *found.state.lock().unwrap() = MatchState::Running;
+        if found.challenge.is_some()
+            && !found.admin
+            && let Some(host) = found.seats.host()
+        {
+            inner.note_attempt(&host, found);
+        }
         println!(
             "match {id} (game {generation}) by {} in slot {slot}, port {}, feed {socket}",
             found
@@ -2442,6 +2565,7 @@ impl Registry {
                     Host {
                         registered: false,
                         admin: false,
+                        ip: None,
                     },
                     SetupKind::Demo,
                     None,

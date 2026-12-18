@@ -589,6 +589,19 @@ static CHALLENGE_CLAIMS: LazyLock<IntCounterVec> = LazyLock::new(|| {
     .unwrap()
 });
 
+/// Why `POST /<slug>/play`, a challenge rematch or a challenge setup's
+/// Start was refused by the attempt limits (CHALLENGE.md 11).
+const ATTEMPT_REFUSALS: &[&str] = &["running_id", "running_ip", "hourly_id", "hourly_ip"];
+
+static CHALLENGE_ATTEMPT_REFUSALS: LazyLock<IntCounterVec> = LazyLock::new(|| {
+    register_int_counter_vec!(
+        "specula_challenge_attempt_refusals_total",
+        "Challenge attempts refused by the attempt limits, by challenge and reason (running_id, running_ip, hourly_id, hourly_ip)",
+        &["challenge", "reason"]
+    )
+    .unwrap()
+});
+
 static CHALLENGE_ENTRIES: LazyLock<IntGaugeVec> = LazyLock::new(|| {
     register_int_gauge_vec!(
         "specula_challenge_entries",
@@ -718,7 +731,17 @@ pub fn challenges_configured(slugs: &[&str]) {
         }
         CHALLENGE_CLAIMS.with_label_values(&[slug]);
         CHALLENGE_ENTRIES.with_label_values(&[slug]);
+        for reason in ATTEMPT_REFUSALS {
+            CHALLENGE_ATTEMPT_REFUSALS.with_label_values(&[slug, reason]);
+        }
     }
+}
+
+/// `reason` is one of `ATTEMPT_REFUSALS`.
+pub fn challenge_attempt_refused(slug: &str, reason: &'static str) {
+    CHALLENGE_ATTEMPT_REFUSALS
+        .with_label_values(&[slug, reason])
+        .inc();
 }
 
 /// `outcome` is one of `CHALLENGE_OUTCOMES`.

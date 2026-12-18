@@ -71,6 +71,11 @@ game_limit_minutes = 240
 # Lets a host start a game whose every slot is an AI, to watch it
 # (--allow-ai-only).
 allow_ai_only = false
+# Challenge games one player may start in an hour, counted per
+# player id and, for anonymous hosts, per IP address (IPv6 by /64);
+# 0 for no hourly limit. One running attempt per player id and per
+# address holds either way. Kept in memory: a restart resets it.
+challenge_attempts_per_hour = 3
 
 # Stored matches.
 [history]
