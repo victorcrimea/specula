@@ -9,6 +9,7 @@
 
 use std::collections::HashMap;
 use std::net::IpAddr;
+use std::net::Ipv6Addr;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::Mutex;
@@ -427,6 +428,17 @@ pub fn client_ip(request: &Request<'_>) -> Option<IpAddr> {
         }
     }
     request.remote().map(|remote| remote.ip().to_canonical())
+}
+
+/// What limits count an address by: an IPv6 subscriber usually holds a
+/// whole /64, so a single address of it would be no limit at all.
+pub fn subscriber(ip: IpAddr) -> IpAddr {
+    match ip {
+        IpAddr::V4(_) => ip,
+        IpAddr::V6(v6) => IpAddr::V6(Ipv6Addr::from(
+            u128::from(v6) & 0xffff_ffff_ffff_ffff_0000_0000_0000_0000,
+        )),
+    }
 }
 
 /// An admin's request: the admin cookie holds the key. Anyone else gets

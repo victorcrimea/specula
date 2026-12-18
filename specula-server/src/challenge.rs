@@ -18,7 +18,6 @@
 use std::collections::HashMap;
 use std::collections::HashSet;
 use std::net::IpAddr;
-use std::net::Ipv6Addr;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::Mutex;
@@ -361,19 +360,12 @@ fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
 }
 
 /// The address an anonymous host's attempts are counted by; `None` when
-/// signed in, as an account is limited by its player id alone. An IPv6
-/// subscriber usually holds a whole /64, so a single address would be no
-/// limit at all.
+/// signed in, as an account is limited by its player id alone.
 pub fn attempt_ip(player: &Player) -> Option<IpAddr> {
     if player.account.is_some() {
         return None;
     }
-    player.ip.map(|ip| match ip {
-        IpAddr::V4(_) => ip,
-        IpAddr::V6(v6) => IpAddr::V6(Ipv6Addr::from(
-            u128::from(v6) & 0xffff_ffff_ffff_ffff_0000_0000_0000_0000,
-        )),
-    })
+    player.ip.map(crate::admin::subscriber)
 }
 
 fn now() -> i64 {

@@ -145,8 +145,8 @@ http_timeout_secs = 10
 password_signup_mins = 30
 # The shortest password a new account may pick.
 password_min_len = 8
-# Failed password sign-ins per address, and per nickname, within
-# password_fail_window_mins before further tries are refused.
+# Failed password sign-ins per address (IPv6 by /64) within
+# password_fail_window_mins before further tries from it are refused.
 password_fail_limit = 5
 # The window password_fail_limit counts over, in minutes.
 password_fail_window_mins = 15

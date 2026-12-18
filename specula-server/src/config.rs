@@ -376,8 +376,8 @@ pub struct AccountsSection {
     pub password_signup_mins: u32,
     /// The shortest password a new account may pick.
     pub password_min_len: usize,
-    /// Failed password sign-ins per address, and per nickname, within
-    /// password_fail_window_mins before further tries are refused.
+    /// Failed password sign-ins per address (IPv6 by /64) within
+    /// password_fail_window_mins before further tries from it are refused.
     pub password_fail_limit: usize,
     /// The window password_fail_limit counts over, in minutes.
     pub password_fail_window_mins: u64,

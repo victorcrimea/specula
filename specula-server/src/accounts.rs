@@ -38,6 +38,7 @@ use rocket::response::Redirect;
 use rocket::response::content::RawHtml;
 use rocket::response::content::RawJson;
 use rocket::response::status::BadRequest;
+use rocket::tokio::sync::Semaphore;
 use rusqlite::Connection;
 use rusqlite::OptionalExtension;
 use serde_json::Value;
@@ -72,6 +73,10 @@ const BAD_PASSWORD: &str = "the password is too short or too long";
 const WRONG: &str = "wrong nickname or password";
 const THROTTLED: &str = "too many tries; wait and try again";
 const PASSWORD_MAX_LEN: usize = 128;
+/// Each Argon2 run takes about 19 MiB and a core for a moment, and the
+/// failure throttle counts a try only once its hash is done, so a burst of
+/// parallel tries would otherwise run hundreds at once.
+const HASHES_AT_ONCE: usize = 4;
 const FAILED: &str = "the account store failed";
 
 pub struct Settings {
@@ -97,12 +102,16 @@ struct Enabled {
     secure: bool,
     agent: ureq::Agent,
     pending: Mutex<HashMap<String, Pending>>,
-    /// Failed password sign-ins by address and by nickname key, so neither
-    /// many names from one address nor one name from many is guessed fast.
+    /// Failed password sign-ins by address (`admin::subscriber`), so many
+    /// names are not guessed fast from one. Not by nickname: anyone could
+    /// then lock a player out by failing their name on purpose.
     failures: Mutex<HashMap<String, VecDeque<Instant>>>,
     /// Held from the qualifying check to the claim, so parallel requests
     /// cannot make two accounts of one challenge result.
     password_signups: Mutex<()>,
+    /// `HASHES_AT_ONCE` permits; a try that finds none is refused rather
+    /// than queued, so a flood cannot make honest tries wait behind it.
+    hashing: Arc<Semaphore>,
 }
 
 /// A Discord user with no account yet, between the sign-in and the
@@ -178,6 +187,7 @@ impl Accounts {
                 pending: Mutex::new(HashMap::new()),
                 failures: Mutex::new(HashMap::new()),
                 password_signups: Mutex::new(()),
+                hashing: Arc::new(Semaphore::new(HASHES_AT_ONCE)),
             }),
         })
     }
@@ -844,7 +854,11 @@ async fn create_with_password(
     if accounts.is_registered(&nickname) {
         return Err(BadRequest(TAKEN));
     }
+    let permit = Arc::clone(&enabled.hashing)
+        .try_acquire_owned()
+        .map_err(|_| BadRequest(THROTTLED))?;
     let hash = rocket::tokio::task::spawn_blocking(move || {
+        let _permit = permit;
         Argon2::default()
             .hash_password(password.as_bytes())
             .map(|hash| hash.to_string())
@@ -907,10 +921,11 @@ async fn check_password(
         .and_then(|name| Nickname::parse(name))
         .ok_or(BadRequest(WRONG))?;
     let password = form.get("password").cloned().unwrap_or_default();
-    let mut keys = vec![format!("n:{}", key(&nickname))];
-    if let Some(ip) = player.ip {
-        keys.push(format!("a:{ip}"));
-    }
+    // With no address known, the nickname is the only thing left to count.
+    let keys = vec![match player.ip {
+        Some(ip) => format!("a:{}", crate::admin::subscriber(ip)),
+        None => format!("n:{}", key(&nickname)),
+    }];
     // The admin is never locked out, as no ban holds them back either.
     if !player.admin && enabled.throttled(&keys) {
         return Err(BadRequest(THROTTLED));
@@ -926,7 +941,12 @@ async fn check_password(
         enabled.failed(keys);
         return Err(BadRequest(WRONG));
     }
+    // Not counted as a failure: the try was never checked.
+    let permit = Arc::clone(&enabled.hashing)
+        .try_acquire_owned()
+        .map_err(|_| BadRequest(THROTTLED))?;
     let matches = rocket::tokio::task::spawn_blocking(move || {
+        let _permit = permit;
         PasswordHash::new(&hash).is_ok_and(|hash| {
             Argon2::default()
                 .verify_password(password.as_bytes(), &hash)

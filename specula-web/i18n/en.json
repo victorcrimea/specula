@@ -430,5 +430,5 @@
   "play an open challenge long enough first": "reason a password account cannot be created, shown after 'Cannot create the account:'; this browser has no long enough result in a challenge that is open now",
   "the password is too short or too long": "reason a password account cannot be created, shown after 'Cannot create the account:'; the password length is outside the allowed range",
   "wrong nickname or password": "reason a password sign-in fails, shown after 'Cannot sign in:'; the nickname has no password account or the password is wrong (deliberately not saying which)",
-  "too many tries; wait and try again": "reason a password sign-in is refused, shown after 'Cannot sign in:'; too many wrong tries from this address or for this nickname lately"
+  "too many tries; wait and try again": "reason a password sign-in or password account creation is refused, shown after 'Cannot sign in:' or 'Cannot create the account:'; too many wrong tries from this address lately, or too many password tries on the server at this moment"
 }
