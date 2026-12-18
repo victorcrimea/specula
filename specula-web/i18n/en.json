@@ -310,6 +310,7 @@
   "Light waves": "option of the Attack waves list: small waves",
   "Normal waves": "option of the Attack waves list: medium waves",
   "Heavy waves": "option of the Attack waves list: large waves that also bring stronger units sooner",
+  "Endless waves": "option of the Attack waves list: the weekly challenge's waves, which keep growing with no ceiling until the Survive for time; the hardest",
   "Wave %(wave)s in %(time)s": "countdown line at the top of the game screen: the next attack wave of the computer player and the time left as m:ss; wave is a number",
   "%(_player_)s: wave %(wave)s in %(time)s": "the same countdown line when several computer players send attack waves; _player_ is that player's name, wave a number, time m:ss",
   "Wave %(wave)s!": "big text in the middle of the game screen for 2 seconds as an attack wave starts; wave is its number",

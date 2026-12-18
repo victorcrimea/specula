@@ -310,6 +310,7 @@
   "Light waves": "Onades lleugeres",
   "Normal waves": "Onades normals",
   "Heavy waves": "Onades fortes",
+  "Endless waves": "Onades sense fi",
   "Wave %(wave)s in %(time)s": "Onada %(wave)s en %(time)s",
   "%(_player_)s: wave %(wave)s in %(time)s": "%(_player_)s: onada %(wave)s en %(time)s",
   "Wave %(wave)s!": "Onada %(wave)s!",

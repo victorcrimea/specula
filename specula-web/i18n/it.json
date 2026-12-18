@@ -310,6 +310,7 @@
   "Light waves": "Ondate leggere",
   "Normal waves": "Ondate normali",
   "Heavy waves": "Ondate pesanti",
+  "Endless waves": "Ondate infinite",
   "Wave %(wave)s in %(time)s": "Ondata %(wave)s tra %(time)s",
   "%(_player_)s: wave %(wave)s in %(time)s": "%(_player_)s: ondata %(wave)s tra %(time)s",
   "Wave %(wave)s!": "Ondata %(wave)s!",

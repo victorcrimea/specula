@@ -310,6 +310,7 @@
   "Light waves": "Olatu arinak",
   "Normal waves": "Olatu normalak",
   "Heavy waves": "Olatu gogorrak",
+  "Endless waves": "Olatu amaigabeak",
   "Wave %(wave)s in %(time)s": "%(wave)s. olatua %(time)s barru",
   "%(_player_)s: wave %(wave)s in %(time)s": "%(_player_)s: %(wave)s. olatua %(time)s barru",
   "Wave %(wave)s!": "%(wave)s. olatua!",

@@ -310,6 +310,7 @@
   "Light waves": "약한 웨이브",
   "Normal waves": "보통 웨이브",
   "Heavy waves": "강한 웨이브",
+  "Endless waves": "무한 웨이브",
   "Wave %(wave)s in %(time)s": "웨이브 %(wave)s까지 %(time)s",
   "%(_player_)s: wave %(wave)s in %(time)s": "%(_player_)s: 웨이브 %(wave)s까지 %(time)s",
   "Wave %(wave)s!": "웨이브 %(wave)s!",

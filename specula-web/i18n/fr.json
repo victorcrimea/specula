@@ -310,6 +310,7 @@
   "Light waves": "Vagues légères",
   "Normal waves": "Vagues normales",
   "Heavy waves": "Vagues lourdes",
+  "Endless waves": "Vagues sans fin",
   "Wave %(wave)s in %(time)s": "Vague %(wave)s dans %(time)s",
   "%(_player_)s: wave %(wave)s in %(time)s": "%(_player_)s : vague %(wave)s dans %(time)s",
   "Wave %(wave)s!": "Vague %(wave)s !",

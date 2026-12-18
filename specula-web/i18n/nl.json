@@ -310,6 +310,7 @@
   "Light waves": "Lichte golven",
   "Normal waves": "Normale golven",
   "Heavy waves": "Zware golven",
+  "Endless waves": "Eindeloze golven",
   "Wave %(wave)s in %(time)s": "Golf %(wave)s over %(time)s",
   "%(_player_)s: wave %(wave)s in %(time)s": "%(_player_)s: golf %(wave)s over %(time)s",
   "Wave %(wave)s!": "Golf %(wave)s!",

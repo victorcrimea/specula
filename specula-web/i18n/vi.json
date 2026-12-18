@@ -310,6 +310,7 @@
   "Light waves": "Đợt nhẹ",
   "Normal waves": "Đợt bình thường",
   "Heavy waves": "Đợt nặng",
+  "Endless waves": "Đợt vô tận",
   "Wave %(wave)s in %(time)s": "Đợt %(wave)s sau %(time)s",
   "%(_player_)s: wave %(wave)s in %(time)s": "%(_player_)s: đợt %(wave)s sau %(time)s",
   "Wave %(wave)s!": "Đợt %(wave)s!",

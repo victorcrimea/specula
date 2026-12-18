@@ -310,6 +310,7 @@
   "Light waves": "Slabé vlny",
   "Normal waves": "Normálne vlny",
   "Heavy waves": "Silné vlny",
+  "Endless waves": "Nekonečné vlny",
   "Wave %(wave)s in %(time)s": "Vlna %(wave)s o %(time)s",
   "%(_player_)s: wave %(wave)s in %(time)s": "%(_player_)s: vlna %(wave)s o %(time)s",
   "Wave %(wave)s!": "Vlna %(wave)s!",

@@ -310,6 +310,7 @@
   "Light waves": "Leichte Wellen",
   "Normal waves": "Normale Wellen",
   "Heavy waves": "Schwere Wellen",
+  "Endless waves": "Endlose Wellen",
   "Wave %(wave)s in %(time)s": "Welle %(wave)s in %(time)s",
   "%(_player_)s: wave %(wave)s in %(time)s": "%(_player_)s: Welle %(wave)s in %(time)s",
   "Wave %(wave)s!": "Welle %(wave)s!",

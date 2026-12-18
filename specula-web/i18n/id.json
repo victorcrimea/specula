@@ -310,6 +310,7 @@
   "Light waves": "Gelombang ringan",
   "Normal waves": "Gelombang normal",
   "Heavy waves": "Gelombang berat",
+  "Endless waves": "Gelombang tanpa akhir",
   "Wave %(wave)s in %(time)s": "Gelombang %(wave)s dalam %(time)s",
   "%(_player_)s: wave %(wave)s in %(time)s": "%(_player_)s: gelombang %(wave)s dalam %(time)s",
   "Wave %(wave)s!": "Gelombang %(wave)s!",

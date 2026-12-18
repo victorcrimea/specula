@@ -310,6 +310,7 @@
   "Light waves": "輕度波次",
   "Normal waves": "普通波次",
   "Heavy waves": "重度波次",
+  "Endless waves": "無盡波次",
   "Wave %(wave)s in %(time)s": "第 %(wave)s 波：%(time)s 後",
   "%(_player_)s: wave %(wave)s in %(time)s": "%(_player_)s：第 %(wave)s 波，%(time)s 後",
   "Wave %(wave)s!": "第 %(wave)s 波！",

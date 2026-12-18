@@ -310,6 +310,7 @@
   "Light waves": "Hafif dalgalar",
   "Normal waves": "Normal dalgalar",
   "Heavy waves": "Ağır dalgalar",
+  "Endless waves": "Sonsuz dalgalar",
   "Wave %(wave)s in %(time)s": "%(wave)s. dalgaya %(time)s",
   "%(_player_)s: wave %(wave)s in %(time)s": "%(_player_)s: %(wave)s. dalgaya %(time)s",
   "Wave %(wave)s!": "%(wave)s. dalga!",

@@ -310,6 +310,7 @@
   "Light waves": "Kevyet aallot",
   "Normal waves": "Normaalit aallot",
   "Heavy waves": "Raskaat aallot",
+  "Endless waves": "Loputtomat aallot",
   "Wave %(wave)s in %(time)s": "Aalto %(wave)s: %(time)s",
   "%(_player_)s: wave %(wave)s in %(time)s": "%(_player_)s: aalto %(wave)s: %(time)s",
   "Wave %(wave)s!": "Aalto %(wave)s!",

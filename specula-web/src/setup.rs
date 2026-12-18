@@ -3359,6 +3359,7 @@ fn render_ai_waves(page: &Page, view: &View, ai: &JsValue, bot: &str) {
         let label = match name.as_str() {
             "light" => translate("Light waves"),
             "heavy" => translate("Heavy waves"),
+            "challenge" => translate("Endless waves"),
             _ => translate("Normal waves"),
         };
         option(name, label)

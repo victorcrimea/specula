@@ -310,6 +310,7 @@
   "Light waves": "Oleadas ligeras",
   "Normal waves": "Oleadas normales",
   "Heavy waves": "Oleadas fuertes",
+  "Endless waves": "Oleadas sin fin",
   "Wave %(wave)s in %(time)s": "Oleada %(wave)s en %(time)s",
   "%(_player_)s: wave %(wave)s in %(time)s": "%(_player_)s: oleada %(wave)s en %(time)s",
   "Wave %(wave)s!": "¡Oleada %(wave)s!",

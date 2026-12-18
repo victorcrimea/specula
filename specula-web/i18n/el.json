@@ -310,6 +310,7 @@
   "Light waves": "Ελαφριά κύματα",
   "Normal waves": "Κανονικά κύματα",
   "Heavy waves": "Βαριά κύματα",
+  "Endless waves": "Ατελείωτα κύματα",
   "Wave %(wave)s in %(time)s": "Κύμα %(wave)s σε %(time)s",
   "%(_player_)s: wave %(wave)s in %(time)s": "%(_player_)s: κύμα %(wave)s σε %(time)s",
   "Wave %(wave)s!": "Κύμα %(wave)s!",

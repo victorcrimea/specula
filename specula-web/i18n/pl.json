@@ -310,6 +310,7 @@
   "Light waves": "Lekkie fale",
   "Normal waves": "Normalne fale",
   "Heavy waves": "Ciężkie fale",
+  "Endless waves": "Niekończące się fale",
   "Wave %(wave)s in %(time)s": "Fala %(wave)s za %(time)s",
   "%(_player_)s: wave %(wave)s in %(time)s": "%(_player_)s: fala %(wave)s za %(time)s",
   "Wave %(wave)s!": "Fala %(wave)s!",

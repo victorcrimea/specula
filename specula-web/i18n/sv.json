@@ -310,6 +310,7 @@
   "Light waves": "Lätta vågor",
   "Normal waves": "Normala vågor",
   "Heavy waves": "Tunga vågor",
+  "Endless waves": "Ändlösa vågor",
   "Wave %(wave)s in %(time)s": "Våg %(wave)s om %(time)s",
   "%(_player_)s: wave %(wave)s in %(time)s": "%(_player_)s: våg %(wave)s om %(time)s",
   "Wave %(wave)s!": "Våg %(wave)s!",

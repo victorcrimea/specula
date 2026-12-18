@@ -310,6 +310,7 @@
   "Light waves": "Vagas lixeiras",
   "Normal waves": "Vagas normais",
   "Heavy waves": "Vagas fortes",
+  "Endless waves": "Vagas sen fin",
   "Wave %(wave)s in %(time)s": "Vaga %(wave)s en %(time)s",
   "%(_player_)s: wave %(wave)s in %(time)s": "%(_player_)s: vaga %(wave)s en %(time)s",
   "Wave %(wave)s!": "Vaga %(wave)s!",

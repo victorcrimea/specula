@@ -310,6 +310,7 @@
   "Light waves": "Könnyű hullámok",
   "Normal waves": "Normál hullámok",
   "Heavy waves": "Nehéz hullámok",
+  "Endless waves": "Végtelen hullámok",
   "Wave %(wave)s in %(time)s": "%(wave)s. hullám: %(time)s",
   "%(_player_)s: wave %(wave)s in %(time)s": "%(_player_)s: %(wave)s. hullám: %(time)s",
   "Wave %(wave)s!": "%(wave)s. hullám!",

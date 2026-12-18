@@ -310,6 +310,7 @@
   "Light waves": "Легкі хвилі",
   "Normal waves": "Звичайні хвилі",
   "Heavy waves": "Важкі хвилі",
+  "Endless waves": "Нескінченні хвилі",
   "Wave %(wave)s in %(time)s": "Хвиля %(wave)s через %(time)s",
   "%(_player_)s: wave %(wave)s in %(time)s": "%(_player_)s: хвиля %(wave)s через %(time)s",
   "Wave %(wave)s!": "Хвиля %(wave)s!",

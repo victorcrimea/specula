@@ -310,6 +310,7 @@
   "Light waves": "軽いウェーブ",
   "Normal waves": "普通のウェーブ",
   "Heavy waves": "重いウェーブ",
+  "Endless waves": "無限ウェーブ",
   "Wave %(wave)s in %(time)s": "ウェーブ%(wave)sまで %(time)s",
   "%(_player_)s: wave %(wave)s in %(time)s": "%(_player_)s: ウェーブ%(wave)sまで %(time)s",
   "Wave %(wave)s!": "ウェーブ%(wave)s！",
