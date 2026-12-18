@@ -2656,6 +2656,14 @@ pub(crate) fn remove_stale_socket(path: &str) -> io::Result<()> {
     }
 }
 
+/// Whether `SPECULA_LOG=trace` asks for the per-window entity and wire
+/// statistics, which only matter while tuning the encoding.
+fn trace_enabled() -> bool {
+    std::env::var(TRACE_ENV).is_ok_and(|level| level.eq_ignore_ascii_case("trace"))
+}
+
+const TRACE_ENV: &str = "SPECULA_LOG";
+
 pub(crate) fn serve(
     stream: UnixStream,
     hub: &Arc<Hub>,
@@ -2665,8 +2673,9 @@ pub(crate) fn serve(
     let version = feed::read_header(&mut reader)?;
     let mut templates = HashMap::new();
     let mut details = feed::Details::default();
-    let mut classifier = Classifier::default();
-    let mut meter = DeltaMeter::new();
+    // The meter compresses every turn twice over, so the statistics are
+    // not even gathered unless asked for.
+    let mut stats = trace_enabled().then(|| (Classifier::default(), DeltaMeter::new()));
     while let Some(record) = feed::read_record(&mut reader, version)? {
         match record {
             Record::Template {
@@ -2753,11 +2762,13 @@ pub(crate) fn serve(
                     play.update_groups(&entities, &details);
                 }
                 details.end_turn();
-                if let Some(summary) = classifier.observe(turn, &entities) {
-                    println!("{summary}, {} templates", templates.len());
-                }
-                if let Some(summary) = meter.observe(turn, &entities)? {
-                    println!("{summary}");
+                if let Some((classifier, meter)) = &mut stats {
+                    if let Some(summary) = classifier.observe(turn, &entities) {
+                        println!("{summary}, {} templates", templates.len());
+                    }
+                    if let Some(summary) = meter.observe(turn, &entities)? {
+                        println!("{summary}");
+                    }
                 }
             }
         }
