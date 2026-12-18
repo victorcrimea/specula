@@ -412,5 +412,20 @@
   "no such challenge": "taková výzva neexistuje",
   "Challenge: %(title)s, open until %(end)s.": "Výzva: %(title)s, otevřeno do %(end)s.",
   "Rules and leaderboard": "Pravidla a žebříček",
-  "Challenge leaderboard": "Žebříček výzvy"
+  "Challenge leaderboard": "Žebříček výzvy",
+  "A password account cannot be recovered: there is no email, so if you lose the password you lose the account and its nickname.": "Účet s heslem nelze obnovit: není e-mail, takže když heslo ztratíte, ztratíte účet i jeho přezdívku.",
+  "Password": "Heslo",
+  "Repeat the password": "Zopakujte heslo",
+  "I understand that a lost password cannot be recovered": "Rozumím, že ztracené heslo nelze obnovit",
+  "To create an account with a password, play an open challenge in this browser and survive at least %(mins)s minutes or win. Or use Discord:": "Chcete-li vytvořit účet s heslem, zahrajte si v tomto prohlížeči otevřenou výzvu a vydržte alespoň %(mins)s minut nebo vyhrajte. Nebo použijte Discord:",
+  "The passwords do not match.": "Hesla se neshodují.",
+  "Sign in with password": "Přihlásit se heslem",
+  "Sign in": "Přihlásit se",
+  "Cannot sign in: %(error)s": "Nelze se přihlásit: %(error)s",
+  "Register": "Zaregistrovat se",
+  "You qualified: you can now create an account with a nickname and password, and your results here move to it.": "Splněno: nyní můžete vytvořit účet s přezdívkou a heslem a vaše výsledky zde na něj přejdou.",
+  "play an open challenge long enough first": "nejprve hrajte otevřenou výzvu dostatečně dlouho",
+  "the password is too short or too long": "heslo je příliš krátké nebo příliš dlouhé",
+  "wrong nickname or password": "špatná přezdívka nebo heslo",
+  "too many tries; wait and try again": "příliš mnoho pokusů; počkejte a zkuste to znovu"
 }

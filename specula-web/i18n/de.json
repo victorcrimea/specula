@@ -412,5 +412,20 @@
   "no such challenge": "diese Herausforderung gibt es nicht",
   "Challenge: %(title)s, open until %(end)s.": "Herausforderung: %(title)s, offen bis %(end)s.",
   "Rules and leaderboard": "Regeln und Bestenliste",
-  "Challenge leaderboard": "Bestenliste der Herausforderung"
+  "Challenge leaderboard": "Bestenliste der Herausforderung",
+  "A password account cannot be recovered: there is no email, so if you lose the password you lose the account and its nickname.": "Ein Passwortkonto lässt sich nicht wiederherstellen: Es gibt keine E-Mail, wer also das Passwort verliert, verliert das Konto und seinen Spielernamen.",
+  "Password": "Passwort",
+  "Repeat the password": "Passwort wiederholen",
+  "I understand that a lost password cannot be recovered": "Ich verstehe, dass ein verlorenes Passwort nicht wiederhergestellt werden kann",
+  "To create an account with a password, play an open challenge in this browser and survive at least %(mins)s minutes or win. Or use Discord:": "Um ein Konto mit Passwort zu erstellen, spiele in diesem Browser eine offene Herausforderung und überlebe mindestens %(mins)s Minuten oder gewinne. Oder nutze Discord:",
+  "The passwords do not match.": "Die Passwörter stimmen nicht überein.",
+  "Sign in with password": "Mit Passwort anmelden",
+  "Sign in": "Anmelden",
+  "Cannot sign in: %(error)s": "Anmeldung fehlgeschlagen: %(error)s",
+  "Register": "Registrieren",
+  "You qualified: you can now create an account with a nickname and password, and your results here move to it.": "Geschafft: Du kannst jetzt ein Konto mit Spielername und Passwort erstellen, und deine Ergebnisse hier gehen darauf über.",
+  "play an open challenge long enough first": "spiele zuerst lange genug eine offene Herausforderung",
+  "the password is too short or too long": "das Passwort ist zu kurz oder zu lang",
+  "wrong nickname or password": "falscher Spielername oder falsches Passwort",
+  "too many tries; wait and try again": "zu viele Versuche; warte und versuche es erneut"
 }

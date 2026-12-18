@@ -29,6 +29,7 @@ use rocket::http::Header;
 use rocket::response::content::RawHtml;
 use rocket::response::status::BadRequest;
 use rusqlite::Connection;
+use rusqlite::OptionalExtension;
 use serde_json::Value;
 use serde_json::json;
 
@@ -635,6 +636,43 @@ impl Challenges {
         }
     }
 
+    /// Whether the anonymous `cookie` owns an unclaimed result in a
+    /// challenge open now that played at least `min` or won: the proof of
+    /// a human a nickname/password account needs, having no outside
+    /// identity.
+    pub fn qualifies(&self, cookie: &str, min: Duration) -> bool {
+        let now = now();
+        let min_ms = i64::try_from(min.as_millis()).unwrap_or(i64::MAX);
+        let db = self.db.lock().unwrap();
+        self.list
+            .iter()
+            .filter(|challenge| challenge.status(now) == "open")
+            .any(|challenge| {
+                let found = db
+                    .query_row(
+                        "SELECT 1 FROM challenge_results
+                         WHERE challenge = ?1 AND player = ?2 AND account IS NULL
+                             AND removed = 0 AND (game_ms >= ?3 OR outcome = ?4)
+                         LIMIT 1",
+                        rusqlite::params![
+                            challenge.section.slug,
+                            cookie,
+                            min_ms,
+                            Outcome::Won.name()
+                        ],
+                        |_| Ok(()),
+                    )
+                    .optional();
+                match found {
+                    Ok(found) => found.is_some(),
+                    Err(error) => {
+                        eprintln!("cannot read challenge results: {error}");
+                        false
+                    }
+                }
+            })
+    }
+
     /// Hides an entry from its board, or shows it again.
     pub fn set_removed(&self, slug: &str, id: i64, removed: bool) -> Result<(), &'static str> {
         let changed = self
@@ -755,6 +793,7 @@ impl Challenges {
         player: &Player,
         cookie: Option<&str>,
         admin: bool,
+        password_signup: bool,
     ) -> String {
         let section = &challenge.section;
         let rows = self.rows(&section.slug);
@@ -806,6 +845,7 @@ impl Challenges {
             "unclaimed": unclaimed,
             "accounts": self.accounts,
             "signed_in": player.account.is_some(),
+            "password_signup": password_signup,
             "admin": admin,
         })
         .to_string()
@@ -870,6 +910,7 @@ pub async fn page(
 pub fn state(
     slug: &str,
     challenges: &State<Arc<Challenges>>,
+    accounts: &State<Arc<Accounts>>,
     player: Player,
     cookies: &CookieJar<'_>,
 ) -> Option<Json> {
@@ -879,11 +920,13 @@ pub fn state(
     if let (Some(cookie), Some(account)) = (&cookie, &player.account) {
         challenges.claim(cookie, &account.player);
     }
+    let password_signup = accounts.password_signup(challenges, &player, cookie.as_deref());
     Some(no_store(challenges.state_json(
         challenge,
         &player,
         cookie.as_deref(),
         player.admin,
+        password_signup,
     )))
 }
 

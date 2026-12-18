@@ -404,6 +404,8 @@ async fn main() {
                 accounts::signup_page,
                 accounts::me,
                 accounts::signup,
+                accounts::signup_password,
+                accounts::signin_password,
                 accounts::signout,
                 accounts::delete,
                 admin::login,

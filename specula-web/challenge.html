@@ -16,17 +16,31 @@ h2 { font-size: 16px; font-weight: 600; margin: 28px 0 12px; }
 p { margin: 0 0 10px; }
 a { color: #8fc1e3; }
 label { display: inline-flex; align-items: center; gap: 6px; }
-select, button, input[type=text] { font: inherit; color: #e6e9eb; background: rgba(15, 18, 20, 0.85);
+select, button, input[type=text], input[type=password] { font: inherit; color: #e6e9eb; background: rgba(15, 18, 20, 0.85);
   border: 1px solid #3a4248; border-radius: 4px; padding: 4px 8px; }
 button { cursor: pointer; }
 :disabled { opacity: 0.5; }
 [hidden] { display: none !important; }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 12px; }
 .lang { text-align: right; margin: 0 0 8px; }
+/* The account line leads the page, above any banner; the language stays
+   at the right edge even while the account line is hidden. */
+.topbar { display: flex; align-items: flex-start; gap: 8px 16px; margin: 0 0 12px; }
+.topbar #account { flex: 1 1 auto; min-width: 0; margin: 0; min-height: 30px; }
+.topbar .lang { margin: 0 0 0 auto; }
 .window { color: #b8c0c5; }
 .description { white-space: pre-line; }
 #error, .account-failed { color: #e8a0a0; }
-#unclaimed { padding: 8px 12px; border: 1px solid #8fc1e3; border-radius: 4px; }
+.account-password { display: flex; flex-basis: 100%; flex-wrap: wrap; align-items: center; gap: 8px 12px;
+  box-sizing: border-box; max-width: 640px; padding: 8px 12px; border: 1px solid #3a4248; border-radius: 4px;
+  background: #14181b; }
+/* The account line's actions read alike, links or buttons. */
+#account button.link { padding: 0; border: 0; background: none; color: #8fc1e3; text-decoration: underline; }
+/* As tall as the language select, so the first line stays level with it
+   when the sign-in form opens below. */
+#account > a, #account > button, #account > span { line-height: 30px; }
+.account-password[hidden] { display: none; }
+#unclaimed, #qualified { padding: 8px 12px; border: 1px solid #8fc1e3; border-radius: 4px; }
 .nickname-hint { display: inline-flex; align-items: center; gap: 6px; }
 .hint-icon { width: 20px; height: 20px; padding: 0; border: 1px solid #3a4248; border-radius: 50%;
   background: rgba(15, 18, 20, 0.85); color: #8fc1e3; font: italic 700 13px/18px serif; cursor: help; }
@@ -49,7 +63,10 @@ tr.removed td { opacity: 0.5; text-decoration: line-through; }
 </head>
 <body>
 <main>
+<div class="topbar">
+<div id="account" class="row" hidden></div>
 <p class="lang"><label data-i18n>Language <select id="language"><option value="">Default (browser)</option></select></label></p>
+</div>
 <p><a href="/" data-i18n>Back to the lobby</a></p>
 <h1 id="title"></h1>
 <p id="window" class="window"></p>
@@ -61,7 +78,7 @@ tr.removed td { opacity: 0.5; text-decoration: line-through; }
 <p id="picks"></p>
 
 <h2 data-i18n>Take the challenge</h2>
-<p id="account" class="row" hidden></p>
+<p id="qualified" hidden data-i18n>You qualified: you can now create an account with a nickname and password, and your results here move to it.</p>
 <p id="unclaimed" hidden data-i18n>You have results that are not on the leaderboard yet. Sign in to put them there: the results you played in this browser move to your account.</p>
 <form id="play">
 <div class="row">
@@ -225,6 +242,7 @@ const render = () => {
   // The admin may try a challenge outside its window.
   form.hidden = !open && !state.admin;
   document.getElementById("unclaimed").hidden = !state.unclaimed;
+  document.getElementById("qualified").hidden = !state.password_signup;
 
   table(document.getElementById("board"), state.board, true, state.admin);
   document.getElementById("board-empty").hidden = state.board.length > 0;

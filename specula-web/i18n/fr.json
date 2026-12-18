@@ -412,5 +412,20 @@
   "no such challenge": "ce défi n'existe pas",
   "Challenge: %(title)s, open until %(end)s.": "Défi : %(title)s, ouvert jusqu'au %(end)s.",
   "Rules and leaderboard": "Règles et classement",
-  "Challenge leaderboard": "Classement du défi"
+  "Challenge leaderboard": "Classement du défi",
+  "A password account cannot be recovered: there is no email, so if you lose the password you lose the account and its nickname.": "Un compte à mot de passe ne peut pas être récupéré : il n'y a pas d'e-mail, donc si vous perdez le mot de passe, vous perdez le compte et son pseudo.",
+  "Password": "Mot de passe",
+  "Repeat the password": "Répétez le mot de passe",
+  "I understand that a lost password cannot be recovered": "Je comprends qu'un mot de passe perdu ne peut pas être récupéré",
+  "To create an account with a password, play an open challenge in this browser and survive at least %(mins)s minutes or win. Or use Discord:": "Pour créer un compte avec mot de passe, jouez un défi ouvert dans ce navigateur et survivez au moins %(mins)s minutes ou gagnez. Ou utilisez Discord :",
+  "The passwords do not match.": "Les mots de passe ne correspondent pas.",
+  "Sign in with password": "Se connecter avec un mot de passe",
+  "Sign in": "Se connecter",
+  "Cannot sign in: %(error)s": "Connexion impossible : %(error)s",
+  "Register": "S'inscrire",
+  "You qualified: you can now create an account with a nickname and password, and your results here move to it.": "Qualifié : vous pouvez maintenant créer un compte avec pseudo et mot de passe, et vos résultats ici y seront transférés.",
+  "play an open challenge long enough first": "jouez d'abord assez longtemps à un défi ouvert",
+  "the password is too short or too long": "le mot de passe est trop court ou trop long",
+  "wrong nickname or password": "pseudo ou mot de passe incorrect",
+  "too many tries; wait and try again": "trop de tentatives ; patientez puis réessayez"
 }

@@ -412,5 +412,20 @@
   "no such challenge": "そのチャレンジはありません",
   "Challenge: %(title)s, open until %(end)s.": "チャレンジ: %(title)s、%(end)s まで開催中。",
   "Rules and leaderboard": "ルールとランキング",
-  "Challenge leaderboard": "チャレンジのランキング"
+  "Challenge leaderboard": "チャレンジのランキング",
+  "A password account cannot be recovered: there is no email, so if you lose the password you lose the account and its nickname.": "パスワードのアカウントは復元できません。メールアドレスがないため、パスワードを忘れるとアカウントとそのニックネームを失います。",
+  "Password": "パスワード",
+  "Repeat the password": "パスワード（確認）",
+  "I understand that a lost password cannot be recovered": "失くしたパスワードは復元できないことを理解しました",
+  "To create an account with a password, play an open challenge in this browser and survive at least %(mins)s minutes or win. Or use Discord:": "パスワードでアカウントを作るには、このブラウザーで開催中のチャレンジを遊び、%(mins)s 分以上生き残るか勝利してください。または Discord を使ってください:",
+  "The passwords do not match.": "パスワードが一致しません。",
+  "Sign in with password": "パスワードでサインイン",
+  "Sign in": "サインイン",
+  "Cannot sign in: %(error)s": "サインインできません: %(error)s",
+  "Register": "登録",
+  "You qualified: you can now create an account with a nickname and password, and your results here move to it.": "条件を満たしました。ニックネームとパスワードでアカウントを作成でき、ここでの結果はそのアカウントに移ります。",
+  "play an open challenge long enough first": "まず開催中のチャレンジを十分に長く遊んでください",
+  "the password is too short or too long": "パスワードが短すぎるか長すぎます",
+  "wrong nickname or password": "ニックネームかパスワードが違います",
+  "too many tries; wait and try again": "試行回数が多すぎます。しばらく待ってから再試行してください"
 }

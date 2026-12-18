@@ -412,5 +412,20 @@
   "no such challenge": "tantangan itu tidak ada",
   "Challenge: %(title)s, open until %(end)s.": "Tantangan: %(title)s, dibuka sampai %(end)s.",
   "Rules and leaderboard": "Aturan dan papan peringkat",
-  "Challenge leaderboard": "Papan peringkat tantangan"
+  "Challenge leaderboard": "Papan peringkat tantangan",
+  "A password account cannot be recovered: there is no email, so if you lose the password you lose the account and its nickname.": "Akun dengan kata sandi tidak bisa dipulihkan: tidak ada email, jadi jika kata sandi hilang, Anda kehilangan akun dan nama panggilannya.",
+  "Password": "Kata sandi",
+  "Repeat the password": "Ulangi kata sandi",
+  "I understand that a lost password cannot be recovered": "Saya mengerti bahwa kata sandi yang hilang tidak bisa dipulihkan",
+  "To create an account with a password, play an open challenge in this browser and survive at least %(mins)s minutes or win. Or use Discord:": "Untuk membuat akun dengan kata sandi, mainkan tantangan yang sedang dibuka di peramban ini dan bertahanlah setidaknya %(mins)s menit atau menang. Atau gunakan Discord:",
+  "The passwords do not match.": "Kata sandi tidak cocok.",
+  "Sign in with password": "Masuk dengan kata sandi",
+  "Sign in": "Masuk",
+  "Cannot sign in: %(error)s": "Tidak bisa masuk: %(error)s",
+  "Register": "Daftar",
+  "You qualified: you can now create an account with a nickname and password, and your results here move to it.": "Berhasil: sekarang Anda bisa membuat akun dengan nama panggilan dan kata sandi, dan hasil Anda di sini pindah ke akun itu.",
+  "play an open challenge long enough first": "mainkan dulu tantangan yang dibuka cukup lama",
+  "the password is too short or too long": "kata sandi terlalu pendek atau terlalu panjang",
+  "wrong nickname or password": "nama panggilan atau kata sandi salah",
+  "too many tries; wait and try again": "terlalu banyak percobaan; tunggu lalu coba lagi"
 }

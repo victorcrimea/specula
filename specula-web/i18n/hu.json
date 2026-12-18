@@ -412,5 +412,20 @@
   "no such challenge": "nincs ilyen kihívás",
   "Challenge: %(title)s, open until %(end)s.": "Kihívás: %(title)s, nyitva eddig: %(end)s.",
   "Rules and leaderboard": "Szabályok és ranglista",
-  "Challenge leaderboard": "A kihívás ranglistája"
+  "Challenge leaderboard": "A kihívás ranglistája",
+  "A password account cannot be recovered: there is no email, so if you lose the password you lose the account and its nickname.": "A jelszavas fiók nem állítható helyre: nincs e-mail-cím, így ha elveszíti a jelszót, elveszíti a fiókot és a becenevét is.",
+  "Password": "Jelszó",
+  "Repeat the password": "Jelszó ismét",
+  "I understand that a lost password cannot be recovered": "Megértettem, hogy az elveszett jelszó nem állítható helyre",
+  "To create an account with a password, play an open challenge in this browser and survive at least %(mins)s minutes or win. Or use Discord:": "Jelszavas fiók létrehozásához játsszon egy nyitott kihívást ebben a böngészőben, és éljen túl legalább %(mins)s percet, vagy nyerjen. Vagy használja a Discordot:",
+  "The passwords do not match.": "A jelszavak nem egyeznek.",
+  "Sign in with password": "Belépés jelszóval",
+  "Sign in": "Belépés",
+  "Cannot sign in: %(error)s": "Nem sikerült belépni: %(error)s",
+  "Register": "Regisztráció",
+  "You qualified: you can now create an account with a nickname and password, and your results here move to it.": "Teljesítve: most már létrehozhat fiókot becenévvel és jelszóval, és az itteni eredményei átkerülnek rá.",
+  "play an open challenge long enough first": "előbb játsszon elég ideig egy nyitott kihívást",
+  "the password is too short or too long": "a jelszó túl rövid vagy túl hosszú",
+  "wrong nickname or password": "hibás becenév vagy jelszó",
+  "too many tries; wait and try again": "túl sok próbálkozás; várjon, és próbálja újra"
 }

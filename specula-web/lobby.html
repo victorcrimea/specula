@@ -15,7 +15,7 @@ html, body { margin: 0; min-height: 100%; background: #0f1214; color: #e6e9eb;
 main { max-width: 960px; margin: 0 auto; padding: 24px 16px; }
 h1 { font-size: 20px; font-weight: 600; margin: 0 0 16px; }
 label { display: inline-flex; align-items: center; gap: 6px; }
-select, button, input[type=text] { font: inherit; color: #e6e9eb; background: rgba(15, 18, 20, 0.85);
+select, button, input[type=text], input[type=password] { font: inherit; color: #e6e9eb; background: rgba(15, 18, 20, 0.85);
   border: 1px solid #3a4248; border-radius: 4px; padding: 4px 8px; }
 button { cursor: pointer; }
 :disabled { opacity: 0.5; }
@@ -25,7 +25,17 @@ button { cursor: pointer; }
 #error { color: #e8a0a0; }
 #account[hidden] { display: none; }
 .account-failed { color: #e8a0a0; }
+.account-password { display: flex; flex-basis: 100%; flex-wrap: wrap; align-items: center; gap: 8px 12px;
+  box-sizing: border-box; max-width: 640px; padding: 8px 12px; border: 1px solid #3a4248; border-radius: 4px;
+  background: #14181b; }
+/* The account line's actions read alike, links or buttons. */
+#account button.link { padding: 0; border: 0; background: none; color: #8fc1e3; text-decoration: underline; }
+/* As tall as the language select, so the first line stays level with it
+   when the sign-in form opens below. */
+#account > a, #account > button, #account > span { line-height: 30px; }
+.account-password[hidden] { display: none; }
 .nickname-hint { display: inline-flex; align-items: center; gap: 6px; }
+.nickname-hint[hidden] { display: none; }
 .hint-icon { width: 20px; height: 20px; padding: 0; border: 1px solid #3a4248; border-radius: 50%;
   background: rgba(15, 18, 20, 0.85); color: #8fc1e3; font: italic 700 13px/18px serif; cursor: help; }
 .hint-icon:hover, .hint-icon[aria-expanded=true] { border-color: #8fc1e3; }
@@ -49,6 +59,11 @@ h2 { font-size: 16px; font-weight: 600; margin: 28px 0 12px; }
 .card a.go { margin-top: 4px; align-self: flex-start; padding: 4px 8px; border: 1px solid #3a4248;
   border-radius: 4px; text-decoration: none; }
 .lang { text-align: right; margin: 0 0 8px; }
+/* The account line leads the page, above any banner; the language stays
+   at the right edge even while the account line is hidden. */
+.topbar { display: flex; align-items: flex-start; gap: 8px 16px; margin: 0 0 12px; }
+.topbar #account { flex: 1 1 auto; min-width: 0; margin: 0; min-height: 30px; }
+.topbar .lang { margin: 0 0 0 auto; }
 
 .empty { color: #8a949a; margin: 0; }
 #more { margin-top: 12px; }
@@ -60,7 +75,10 @@ h2 { font-size: 16px; font-weight: 600; margin: 28px 0 12px; }
 </head>
 <body>
 <main>
+<div class="topbar">
+<div id="account" class="row" hidden></div>
 <p class="lang"><label data-i18n>Language <select id="language"><option value="">Default (browser)</option></select></label></p>
+</div>
 <div id="challenges" hidden></div>
 <h1 data-i18n>New game</h1>
 <p id="stopping" hidden data-i18n>The server is shutting down. No new game can start; games in progress play on to their end.</p>
@@ -72,7 +90,6 @@ h2 { font-size: 16px; font-weight: 600; margin: 28px 0 12px; }
 <a id="watch" href="/" data-i18n>Watch it</a>
 <a id="back" href="/" hidden data-i18n>Back to your game</a>
 </p>
-<p id="account" class="row" hidden></p>
 <form id="setup">
 <div class="row">
 <span class="nickname-hint"><label><span data-i18n>Nickname</span> <input id="nickname" name="nickname" type="text" required minlength="3" maxlength="20" pattern="(?=.*[A-Za-z])[A-Za-z0-9._\-]+" autocomplete="nickname" spellcheck="false" aria-describedby="nickname-rule"></label><button class="hint-icon" type="button" aria-label="3 to 20 letters, digits, dots, hyphens or underscores, with at least one letter." aria-controls="nickname-rule" aria-expanded="false" data-i18n-attrs="aria-label">i</button><span id="nickname-rule" class="hint-tip" role="tooltip" hidden data-i18n>3 to 20 letters, digits, dots, hyphens or underscores, with at least one letter.</span></span>

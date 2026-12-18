@@ -412,5 +412,20 @@
   "no such challenge": "esse desafio não existe",
   "Challenge: %(title)s, open until %(end)s.": "Desafio: %(title)s, aberto até %(end)s.",
   "Rules and leaderboard": "Regras e classificação",
-  "Challenge leaderboard": "Classificação do desafio"
+  "Challenge leaderboard": "Classificação do desafio",
+  "A password account cannot be recovered: there is no email, so if you lose the password you lose the account and its nickname.": "Uma conta com palavra-passe não pode ser recuperada: não há e-mail, por isso se perder a palavra-passe perde a conta e a sua alcunha.",
+  "Password": "Palavra-passe",
+  "Repeat the password": "Repita a palavra-passe",
+  "I understand that a lost password cannot be recovered": "Compreendo que uma palavra-passe perdida não pode ser recuperada",
+  "To create an account with a password, play an open challenge in this browser and survive at least %(mins)s minutes or win. Or use Discord:": "Para criar uma conta com palavra-passe, jogue um desafio aberto neste navegador e sobreviva pelo menos %(mins)s minutos ou vença. Ou use o Discord:",
+  "The passwords do not match.": "As palavras-passe não coincidem.",
+  "Sign in with password": "Entrar com palavra-passe",
+  "Sign in": "Entrar",
+  "Cannot sign in: %(error)s": "Não foi possível entrar: %(error)s",
+  "Register": "Registar-se",
+  "You qualified: you can now create an account with a nickname and password, and your results here move to it.": "Qualificou-se: já pode criar uma conta com alcunha e palavra-passe, e os seus resultados aqui passam para ela.",
+  "play an open challenge long enough first": "primeiro jogue um desafio aberto durante tempo suficiente",
+  "the password is too short or too long": "a palavra-passe é demasiado curta ou demasiado longa",
+  "wrong nickname or password": "alcunha ou palavra-passe incorretas",
+  "too many tries; wait and try again": "demasiadas tentativas; aguarde e tente novamente"
 }

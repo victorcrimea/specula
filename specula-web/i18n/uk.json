@@ -412,5 +412,20 @@
   "no such challenge": "такого випробування немає",
   "Challenge: %(title)s, open until %(end)s.": "Випробування: %(title)s, відкрите до %(end)s.",
   "Rules and leaderboard": "Правила й таблиця лідерів",
-  "Challenge leaderboard": "Таблиця лідерів випробування"
+  "Challenge leaderboard": "Таблиця лідерів випробування",
+  "A password account cannot be recovered: there is no email, so if you lose the password you lose the account and its nickname.": "Обліковий запис із паролем не можна відновити: пошти немає, тож, втративши пароль, ви втратите обліковий запис і його нікнейм.",
+  "Password": "Пароль",
+  "Repeat the password": "Повторіть пароль",
+  "I understand that a lost password cannot be recovered": "Я розумію, що втрачений пароль відновити не можна",
+  "To create an account with a password, play an open challenge in this browser and survive at least %(mins)s minutes or win. Or use Discord:": "Щоб створити обліковий запис із паролем, зіграйте у відкритому випробуванні в цьому браузері й протримайтеся щонайменше %(mins)s хвилин або переможіть. Або увійдіть через Discord:",
+  "The passwords do not match.": "Паролі не збігаються.",
+  "Sign in with password": "Увійти за паролем",
+  "Sign in": "Увійти",
+  "Cannot sign in: %(error)s": "Не вдалося увійти: %(error)s",
+  "Register": "Зареєструватися",
+  "You qualified: you can now create an account with a nickname and password, and your results here move to it.": "Умову виконано: тепер можна створити обліковий запис із нікнеймом і паролем, і ваші результати тут перейдуть до нього.",
+  "play an open challenge long enough first": "спершу протримайтеся досить довго у відкритому випробуванні",
+  "the password is too short or too long": "пароль закороткий або задовгий",
+  "wrong nickname or password": "неправильний нікнейм або пароль",
+  "too many tries; wait and try again": "забагато спроб; зачекайте й спробуйте знову"
 }

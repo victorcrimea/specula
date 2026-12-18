@@ -412,5 +412,20 @@
   "no such challenge": "böyle bir meydan okuma yok",
   "Challenge: %(title)s, open until %(end)s.": "Meydan okuma: %(title)s, %(end)s tarihine kadar açık.",
   "Rules and leaderboard": "Kurallar ve sıralama",
-  "Challenge leaderboard": "Meydan okuma sıralaması"
+  "Challenge leaderboard": "Meydan okuma sıralaması",
+  "A password account cannot be recovered: there is no email, so if you lose the password you lose the account and its nickname.": "Parolalı bir hesap kurtarılamaz: e-posta yoktur, bu yüzden parolayı kaybederseniz hesabı ve takma adını da kaybedersiniz.",
+  "Password": "Parola",
+  "Repeat the password": "Parolayı tekrarlayın",
+  "I understand that a lost password cannot be recovered": "Kaybolan bir parolanın kurtarılamayacağını anlıyorum",
+  "To create an account with a password, play an open challenge in this browser and survive at least %(mins)s minutes or win. Or use Discord:": "Parolalı bir hesap oluşturmak için bu tarayıcıda açık bir meydan okuma oynayın ve en az %(mins)s dakika hayatta kalın ya da kazanın. Veya Discord kullanın:",
+  "The passwords do not match.": "Parolalar eşleşmiyor.",
+  "Sign in with password": "Parolayla giriş yap",
+  "Sign in": "Giriş yap",
+  "Cannot sign in: %(error)s": "Giriş yapılamadı: %(error)s",
+  "Register": "Kayıt ol",
+  "You qualified: you can now create an account with a nickname and password, and your results here move to it.": "Başardınız: artık takma ad ve parolayla bir hesap oluşturabilirsiniz, buradaki sonuçlarınız ona taşınır.",
+  "play an open challenge long enough first": "önce açık bir meydan okumayı yeterince uzun oynayın",
+  "the password is too short or too long": "parola çok kısa ya da çok uzun",
+  "wrong nickname or password": "yanlış takma ad veya parola",
+  "too many tries; wait and try again": "çok fazla deneme; bekleyip yeniden deneyin"
 }

@@ -412,5 +412,20 @@
   "no such challenge": "không có thử thách đó",
   "Challenge: %(title)s, open until %(end)s.": "Thử thách: %(title)s, mở đến %(end)s.",
   "Rules and leaderboard": "Luật và bảng xếp hạng",
-  "Challenge leaderboard": "Bảng xếp hạng thử thách"
+  "Challenge leaderboard": "Bảng xếp hạng thử thách",
+  "A password account cannot be recovered: there is no email, so if you lose the password you lose the account and its nickname.": "Tài khoản dùng mật khẩu không thể khôi phục: không có email, nên nếu mất mật khẩu bạn sẽ mất tài khoản và biệt danh của nó.",
+  "Password": "Mật khẩu",
+  "Repeat the password": "Nhập lại mật khẩu",
+  "I understand that a lost password cannot be recovered": "Tôi hiểu rằng mật khẩu bị mất không thể khôi phục",
+  "To create an account with a password, play an open challenge in this browser and survive at least %(mins)s minutes or win. Or use Discord:": "Để tạo tài khoản dùng mật khẩu, hãy chơi một thử thách đang mở trên trình duyệt này và trụ được ít nhất %(mins)s phút hoặc chiến thắng. Hoặc dùng Discord:",
+  "The passwords do not match.": "Mật khẩu không khớp.",
+  "Sign in with password": "Đăng nhập bằng mật khẩu",
+  "Sign in": "Đăng nhập",
+  "Cannot sign in: %(error)s": "Không thể đăng nhập: %(error)s",
+  "Register": "Đăng ký",
+  "You qualified: you can now create an account with a nickname and password, and your results here move to it.": "Đạt yêu cầu: giờ bạn có thể tạo tài khoản với biệt danh và mật khẩu, và kết quả của bạn ở đây sẽ chuyển sang đó.",
+  "play an open challenge long enough first": "hãy chơi một thử thách đang mở đủ lâu trước",
+  "the password is too short or too long": "mật khẩu quá ngắn hoặc quá dài",
+  "wrong nickname or password": "sai biệt danh hoặc mật khẩu",
+  "too many tries; wait and try again": "quá nhiều lần thử; hãy đợi rồi thử lại"
 }

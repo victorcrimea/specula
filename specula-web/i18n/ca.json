@@ -412,5 +412,20 @@
   "no such challenge": "no existeix aquest repte",
   "Challenge: %(title)s, open until %(end)s.": "Repte: %(title)s, obert fins al %(end)s.",
   "Rules and leaderboard": "Regles i classificació",
-  "Challenge leaderboard": "Classificació del repte"
+  "Challenge leaderboard": "Classificació del repte",
+  "A password account cannot be recovered: there is no email, so if you lose the password you lose the account and its nickname.": "Un compte amb contrasenya no es pot recuperar: no hi ha correu electrònic, així que si perds la contrasenya perds el compte i el seu sobrenom.",
+  "Password": "Contrasenya",
+  "Repeat the password": "Repeteix la contrasenya",
+  "I understand that a lost password cannot be recovered": "Entenc que una contrasenya perduda no es pot recuperar",
+  "To create an account with a password, play an open challenge in this browser and survive at least %(mins)s minutes or win. Or use Discord:": "Per crear un compte amb contrasenya, juga un repte obert en aquest navegador i sobreviu almenys %(mins)s minuts o guanya. O fes servir Discord:",
+  "The passwords do not match.": "Les contrasenyes no coincideixen.",
+  "Sign in with password": "Entra amb contrasenya",
+  "Sign in": "Entra",
+  "Cannot sign in: %(error)s": "No s'ha pogut entrar: %(error)s",
+  "Register": "Registra't",
+  "You qualified: you can now create an account with a nickname and password, and your results here move to it.": "Ho has aconseguit: ara pots crear un compte amb sobrenom i contrasenya, i els teus resultats d'aquí hi passaran.",
+  "play an open challenge long enough first": "primer juga prou temps un repte obert",
+  "the password is too short or too long": "la contrasenya és massa curta o massa llarga",
+  "wrong nickname or password": "sobrenom o contrasenya incorrectes",
+  "too many tries; wait and try again": "massa intents; espera i torna-ho a provar"
 }

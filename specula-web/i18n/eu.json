@@ -412,5 +412,20 @@
   "no such challenge": "ez dago erronka hori",
   "Challenge: %(title)s, open until %(end)s.": "Erronka: %(title)s, irekita %(end)s arte.",
   "Rules and leaderboard": "Arauak eta sailkapena",
-  "Challenge leaderboard": "Erronkaren sailkapena"
+  "Challenge leaderboard": "Erronkaren sailkapena",
+  "A password account cannot be recovered: there is no email, so if you lose the password you lose the account and its nickname.": "Pasahitzdun kontu bat ezin da berreskuratu: ez dago posta elektronikorik, beraz pasahitza galtzen baduzu kontua eta haren ezizena galduko dituzu.",
+  "Password": "Pasahitza",
+  "Repeat the password": "Errepikatu pasahitza",
+  "I understand that a lost password cannot be recovered": "Ulertzen dut galdutako pasahitza ezin dela berreskuratu",
+  "To create an account with a password, play an open challenge in this browser and survive at least %(mins)s minutes or win. Or use Discord:": "Pasahitzdun kontu bat sortzeko, jokatu erronka ireki bat nabigatzaile honetan eta iraun gutxienez %(mins)s minutu edo irabazi. Edo erabili Discord:",
+  "The passwords do not match.": "Pasahitzak ez datoz bat.",
+  "Sign in with password": "Hasi saioa pasahitzarekin",
+  "Sign in": "Hasi saioa",
+  "Cannot sign in: %(error)s": "Ezin da saioa hasi: %(error)s",
+  "Register": "Erregistratu",
+  "You qualified: you can now create an account with a nickname and password, and your results here move to it.": "Lortu duzu: orain ezizena eta pasahitza dituen kontu bat sor dezakezu, eta hemengo zure emaitzak hara pasatuko dira.",
+  "play an open challenge long enough first": "jokatu lehenik erronka ireki bat behar adina denboraz",
+  "the password is too short or too long": "pasahitza laburregia edo luzeegia da",
+  "wrong nickname or password": "ezizen edo pasahitz okerra",
+  "too many tries; wait and try again": "saiakera gehiegi; itxaron eta saiatu berriro"
 }

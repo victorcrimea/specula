@@ -13,11 +13,12 @@ main { max-width: 640px; margin: 0 auto; padding: 24px 16px; }
 h1 { font-size: 20px; font-weight: 600; margin: 0 0 16px; }
 p { margin: 0 0 12px; }
 label { display: inline-flex; align-items: center; gap: 6px; }
-button, input[type=text] { font: inherit; color: #e6e9eb; background: rgba(15, 18, 20, 0.85);
+button, input[type=text], input[type=password] { font: inherit; color: #e6e9eb; background: rgba(15, 18, 20, 0.85);
   border: 1px solid #3a4248; border-radius: 4px; padding: 4px 8px; }
 button { cursor: pointer; }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 12px; }
 #error { color: #e8a0a0; }
+#password-warning { padding: 8px 12px; border: 1px solid #e8a0a0; border-radius: 4px; }
 [hidden] { display: none !important; }
 .nickname-hint { display: inline-flex; align-items: center; gap: 6px; }
 .hint-icon { width: 20px; height: 20px; padding: 0; border: 1px solid #3a4248; border-radius: 50%;
@@ -36,9 +37,16 @@ a { color: #8fc1e3; }
 <div class="row">
 <span class="nickname-hint"><label><span data-i18n>Nickname</span> <input id="name" name="nickname" type="text" required minlength="3" maxlength="20" pattern="(?=.*[A-Za-z])[A-Za-z0-9._\-]+" autocomplete="nickname" spellcheck="false" aria-describedby="nickname-rule"></label><button class="hint-icon" type="button" aria-label="3 to 20 letters, digits, dots, hyphens or underscores, with at least one letter." aria-controls="nickname-rule" aria-expanded="false" data-i18n-attrs="aria-label">i</button><span id="nickname-rule" class="hint-tip" role="tooltip" hidden data-i18n>3 to 20 letters, digits, dots, hyphens or underscores, with at least one letter.</span></span>
 </div>
+<div id="password-fields" hidden>
+<p id="password-warning" data-i18n>A password account cannot be recovered: there is no email, so if you lose the password you lose the account and its nickname.</p>
+<div class="row"><label><span data-i18n>Password</span> <input id="password" name="password" type="password" maxlength="128" autocomplete="new-password"></label></div>
+<div class="row"><label><span data-i18n>Repeat the password</span> <input id="repeat" type="password" maxlength="128" autocomplete="new-password"></label></div>
+<div class="row"><label><input id="understood" type="checkbox"> <span data-i18n>I understand that a lost password cannot be recovered</span></label></div>
+</div>
 <p id="error" hidden></p>
 <p class="row"><button type="submit" data-i18n>Create account</button> <a href="/" data-i18n>Cancel</a></p>
 </form>
+<p id="rule" hidden><span id="rule-text"></span> <a href="/auth/discord" data-i18n>Sign in with Discord</a></p>
 <p id="expired" hidden><span data-i18n>the sign-in expired; sign in again</span> <a href="/auth/discord" data-i18n>Sign in with Discord</a></p>
 </main>
 <script>
@@ -47,6 +55,13 @@ const NICKNAME_KEY = "specula.nickname";
 const form = document.getElementById("signup");
 const input = document.getElementById("name");
 const error = document.getElementById("error");
+const password = document.getElementById("password");
+const repeat = document.getElementById("repeat");
+const understood = document.getElementById("understood");
+// Discord's sign-up picks a nickname for a signed-in Discord user; the
+// password one, open to a browser that played a challenge, has no other
+// identity.
+let withPassword = false;
 
 (async () => {
   const me = await fetch("/me", { cache: "no-store" }).then((r) => r.json()).catch(() => ({}));
@@ -54,8 +69,25 @@ const error = document.getElementById("error");
     location.replace("/");
     return;
   }
-  if (!me.pending) {
-    document.getElementById("expired").hidden = false;
+  if (!me.pending && me.password_signup) {
+    withPassword = true;
+    password.required = true;
+    password.minLength = me.password_min_len ?? 8;
+    repeat.required = true;
+    understood.required = true;
+    document.getElementById("password-fields").hidden = false;
+  } else if (!me.pending) {
+    if (me.password_signup_mins > 0) {
+      const draw = () => {
+        document.getElementById("rule-text").textContent =
+          T("To create an account with a password, play an open challenge in this browser and survive at least %(mins)s minutes or win. Or use Discord:")
+            .replace("%(mins)s", () => String(me.password_signup_mins));
+      };
+      window.speculaOnLanguage ? window.speculaOnLanguage(draw) : draw();
+      document.getElementById("rule").hidden = false;
+    } else {
+      document.getElementById("expired").hidden = false;
+    }
     return;
   }
   // The Discord name when it passes the rule and is free, else the name
@@ -70,8 +102,14 @@ const error = document.getElementById("error");
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   error.hidden = true;
+  if (withPassword && password.value !== repeat.value) {
+    error.textContent = T("The passwords do not match.");
+    error.hidden = false;
+    return;
+  }
   const body = new URLSearchParams(new FormData(form));
-  const response = await fetch("/signup", { method: "POST", body }).catch(() => null);
+  const url = withPassword ? "/signup/password" : "/signup";
+  const response = await fetch(url, { method: "POST", body }).catch(() => null);
   if (response?.ok) {
     try { localStorage.setItem(NICKNAME_KEY, input.value); } catch {}
     location.replace("/");

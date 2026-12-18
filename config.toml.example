@@ -109,7 +109,8 @@ address = "127.0.0.1"
 # The port /metrics listens on (--metrics-port). 0 turns it off.
 port = 9091
 
-# Discord sign-in. Anonymous play is the same with it off.
+# Discord sign-in, and the nickname/password accounts that an open
+# challenge unlocks. Anonymous play is the same with it off.
 [accounts]
 # The SQLite file of accounts and sessions (--accounts).
 db = "accounts/accounts.db"
@@ -132,6 +133,18 @@ pending_minutes = 30
 pending_max = 1000
 # How long a request to Discord may take, in seconds.
 http_timeout_secs = 10
+# Game time a browser's own result in a challenge open now needs
+# (a win needs none) before it may create a nickname/password
+# account, in minutes; 0 turns password sign-up off. With no
+# challenge open there is no password sign-up.
+password_signup_mins = 30
+# The shortest password a new account may pick.
+password_min_len = 8
+# Failed password sign-ins per address, and per nickname, within
+# password_fail_window_mins before further tries are refused.
+password_fail_limit = 5
+# The window password_fail_limit counts over, in minutes.
+password_fail_window_mins = 15
 
 # How long a setup and a hosted match wait for their players, in seconds.
 [match]

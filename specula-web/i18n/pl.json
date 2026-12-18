@@ -412,5 +412,20 @@
   "no such challenge": "nie ma takiego wyzwania",
   "Challenge: %(title)s, open until %(end)s.": "Wyzwanie: %(title)s, otwarte do %(end)s.",
   "Rules and leaderboard": "Zasady i ranking",
-  "Challenge leaderboard": "Ranking wyzwania"
+  "Challenge leaderboard": "Ranking wyzwania",
+  "A password account cannot be recovered: there is no email, so if you lose the password you lose the account and its nickname.": "Konta z hasłem nie da się odzyskać: nie ma adresu e-mail, więc zgubienie hasła oznacza utratę konta i jego pseudonimu.",
+  "Password": "Hasło",
+  "Repeat the password": "Powtórz hasło",
+  "I understand that a lost password cannot be recovered": "Rozumiem, że zgubionego hasła nie da się odzyskać",
+  "To create an account with a password, play an open challenge in this browser and survive at least %(mins)s minutes or win. Or use Discord:": "Aby utworzyć konto z hasłem, zagraj w otwarte wyzwanie w tej przeglądarce i przetrwaj co najmniej %(mins)s minut lub wygraj. Albo użyj Discorda:",
+  "The passwords do not match.": "Hasła się nie zgadzają.",
+  "Sign in with password": "Zaloguj się hasłem",
+  "Sign in": "Zaloguj się",
+  "Cannot sign in: %(error)s": "Nie można się zalogować: %(error)s",
+  "Register": "Zarejestruj się",
+  "You qualified: you can now create an account with a nickname and password, and your results here move to it.": "Udało się: możesz teraz utworzyć konto z pseudonimem i hasłem, a twoje wyniki stąd zostaną do niego przeniesione.",
+  "play an open challenge long enough first": "najpierw zagraj wystarczająco długo w otwarte wyzwanie",
+  "the password is too short or too long": "hasło jest za krótkie lub za długie",
+  "wrong nickname or password": "nieprawidłowy pseudonim lub hasło",
+  "too many tries; wait and try again": "zbyt wiele prób; zaczekaj i spróbuj ponownie"
 }

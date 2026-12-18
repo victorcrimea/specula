@@ -412,5 +412,20 @@
   "no such challenge": "deze uitdaging bestaat niet",
   "Challenge: %(title)s, open until %(end)s.": "Uitdaging: %(title)s, open tot %(end)s.",
   "Rules and leaderboard": "Regels en klassement",
-  "Challenge leaderboard": "Klassement van de uitdaging"
+  "Challenge leaderboard": "Klassement van de uitdaging",
+  "A password account cannot be recovered: there is no email, so if you lose the password you lose the account and its nickname.": "Een wachtwoordaccount kan niet worden hersteld: er is geen e-mail, dus wie het wachtwoord verliest, verliest het account en de bijnaam.",
+  "Password": "Wachtwoord",
+  "Repeat the password": "Herhaal het wachtwoord",
+  "I understand that a lost password cannot be recovered": "Ik begrijp dat een verloren wachtwoord niet kan worden hersteld",
+  "To create an account with a password, play an open challenge in this browser and survive at least %(mins)s minutes or win. Or use Discord:": "Speel om een account met wachtwoord te maken een open uitdaging in deze browser en overleef minstens %(mins)s minuten of win. Of gebruik Discord:",
+  "The passwords do not match.": "De wachtwoorden komen niet overeen.",
+  "Sign in with password": "Aanmelden met wachtwoord",
+  "Sign in": "Aanmelden",
+  "Cannot sign in: %(error)s": "Aanmelden mislukt: %(error)s",
+  "Register": "Registreren",
+  "You qualified: you can now create an account with a nickname and password, and your results here move to it.": "Gelukt: je kunt nu een account met bijnaam en wachtwoord maken, en je resultaten hier gaan erheen.",
+  "play an open challenge long enough first": "speel eerst lang genoeg een open uitdaging",
+  "the password is too short or too long": "het wachtwoord is te kort of te lang",
+  "wrong nickname or password": "verkeerde bijnaam of wachtwoord",
+  "too many tries; wait and try again": "te veel pogingen; wacht en probeer het opnieuw"
 }

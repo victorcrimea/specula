@@ -1,4 +1,5 @@
-// The visitor's account (Discord sign-in), from `/me`. A signed-in
+// The visitor's account (Discord or nickname/password sign-in), from
+// `/me`. A signed-in
 // visitor's nickname is the account's: it is put where the pages keep the
 // nickname, so they join under it, and a page's nickname field is locked
 // to it, since the server would replace anything typed anyway.
@@ -30,6 +31,10 @@
     if (nickname && me.nickname) {
       nickname.value = me.nickname;
       nickname.readOnly = true;
+      // The account line at the top already names the player; the field
+      // stays in the form, which posts it.
+      const field = nickname.closest(".nickname-hint");
+      if (field) field.hidden = true;
     }
     const box = document.getElementById("account");
     if (!box || !me.enabled) return;
@@ -64,6 +69,67 @@
         link.href = "/auth/discord";
         link.textContent = T("Sign in with Discord");
         box.append(link);
+        // A nickname/password account, which only a browser that played
+        // an open challenge long enough could create.
+        const open = document.createElement("button");
+        open.type = "button";
+        open.className = "link";
+        open.textContent = T("Sign in with password");
+        const form = document.createElement("form");
+        form.className = "account-password";
+        form.hidden = true;
+        const field = (label, name, type, complete) => {
+          const wrap = document.createElement("label");
+          const text = document.createElement("span");
+          text.textContent = T(label);
+          const input = document.createElement("input");
+          input.name = name;
+          input.type = type;
+          input.required = true;
+          input.maxLength = name === "password" ? 128 : 20;
+          input.autocomplete = complete;
+          wrap.append(text, " ", input);
+          return wrap;
+        };
+        const submit = document.createElement("button");
+        submit.type = "submit";
+        submit.textContent = T("Sign in");
+        const error = document.createElement("span");
+        error.className = "account-failed";
+        error.hidden = true;
+        form.append(
+          field("Nickname", "nickname", "text", "username"),
+          field("Password", "password", "password", "current-password"),
+          submit,
+          error,
+        );
+        open.addEventListener("click", () => {
+          form.hidden = !form.hidden;
+          if (!form.hidden) form.querySelector("input").focus();
+        });
+        form.addEventListener("submit", async (event) => {
+          event.preventDefault();
+          error.hidden = true;
+          const body = new URLSearchParams(new FormData(form));
+          const response = await fetch("/signin/password", { method: "POST", body }).catch(() => null);
+          if (response?.ok) {
+            location.reload();
+            return;
+          }
+          const reason = response ? await response.text() : "";
+          error.textContent = T("Cannot sign in: %(error)s").replace("%(error)s", () => T(reason));
+          error.hidden = false;
+        });
+        box.append(open);
+        // Always offered, so the rule is found: /signup shows the form to a
+        // browser that qualified and the rule to any other.
+        if (me.password_signup_mins > 0) {
+          const register = document.createElement("a");
+          register.href = "/signup";
+          register.textContent = T("Register");
+          box.append(register);
+        }
+        box.append(form);
         if (failed || banned) {
           const note = document.createElement("span");
           note.className = "account-failed";

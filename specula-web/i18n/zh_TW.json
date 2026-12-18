@@ -412,5 +412,20 @@
   "no such challenge": "沒有這個挑戰",
   "Challenge: %(title)s, open until %(end)s.": "挑戰：%(title)s，開放至 %(end)s。",
   "Rules and leaderboard": "規則和排行榜",
-  "Challenge leaderboard": "挑戰排行榜"
+  "Challenge leaderboard": "挑戰排行榜",
+  "A password account cannot be recovered: there is no email, so if you lose the password you lose the account and its nickname.": "密碼帳號無法復原：沒有電子郵件，遺失密碼就會失去該帳號及其暱稱。",
+  "Password": "密碼",
+  "Repeat the password": "再次輸入密碼",
+  "I understand that a lost password cannot be recovered": "我了解遺失的密碼無法復原",
+  "To create an account with a password, play an open challenge in this browser and survive at least %(mins)s minutes or win. Or use Discord:": "要建立密碼帳號，請在此瀏覽器中參加一個開放中的挑戰，並撐過至少 %(mins)s 分鐘或獲勝。或者使用 Discord：",
+  "The passwords do not match.": "兩次輸入的密碼不一致。",
+  "Sign in with password": "使用密碼登入",
+  "Sign in": "登入",
+  "Cannot sign in: %(error)s": "無法登入：%(error)s",
+  "Register": "註冊",
+  "You qualified: you can now create an account with a nickname and password, and your results here move to it.": "已達成：現在可以建立含暱稱和密碼的帳號，你在這裡的成績會轉到該帳號。",
+  "play an open challenge long enough first": "請先在開放中的挑戰裡撐過足夠長的時間",
+  "the password is too short or too long": "密碼太短或太長",
+  "wrong nickname or password": "暱稱或密碼錯誤",
+  "too many tries; wait and try again": "嘗試次數過多；請稍候再試"
 }

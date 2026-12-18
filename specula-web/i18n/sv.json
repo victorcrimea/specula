@@ -412,5 +412,20 @@
   "no such challenge": "utmaningen finns inte",
   "Challenge: %(title)s, open until %(end)s.": "Utmaning: %(title)s, öppen till %(end)s.",
   "Rules and leaderboard": "Regler och topplista",
-  "Challenge leaderboard": "Utmaningens topplista"
+  "Challenge leaderboard": "Utmaningens topplista",
+  "A password account cannot be recovered: there is no email, so if you lose the password you lose the account and its nickname.": "Ett lösenordskonto kan inte återställas: det finns ingen e-post, så om du tappar bort lösenordet förlorar du kontot och dess smeknamn.",
+  "Password": "Lösenord",
+  "Repeat the password": "Upprepa lösenordet",
+  "I understand that a lost password cannot be recovered": "Jag förstår att ett förlorat lösenord inte kan återställas",
+  "To create an account with a password, play an open challenge in this browser and survive at least %(mins)s minutes or win. Or use Discord:": "För att skapa ett konto med lösenord, spela en öppen utmaning i den här webbläsaren och överlev minst %(mins)s minuter eller vinn. Eller använd Discord:",
+  "The passwords do not match.": "Lösenorden stämmer inte överens.",
+  "Sign in with password": "Logga in med lösenord",
+  "Sign in": "Logga in",
+  "Cannot sign in: %(error)s": "Kan inte logga in: %(error)s",
+  "Register": "Registrera dig",
+  "You qualified: you can now create an account with a nickname and password, and your results here move to it.": "Du har kvalificerat dig: nu kan du skapa ett konto med smeknamn och lösenord, och dina resultat här flyttas dit.",
+  "play an open challenge long enough first": "spela först en öppen utmaning tillräckligt länge",
+  "the password is too short or too long": "lösenordet är för kort eller för långt",
+  "wrong nickname or password": "fel smeknamn eller lösenord",
+  "too many tries; wait and try again": "för många försök; vänta och försök igen"
 }

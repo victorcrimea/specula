@@ -412,5 +412,20 @@
   "no such challenge": "그런 도전이 없습니다",
   "Challenge: %(title)s, open until %(end)s.": "도전: %(title)s, %(end)s까지 진행.",
   "Rules and leaderboard": "규칙과 순위표",
-  "Challenge leaderboard": "도전 순위표"
+  "Challenge leaderboard": "도전 순위표",
+  "A password account cannot be recovered: there is no email, so if you lose the password you lose the account and its nickname.": "비밀번호 계정은 복구할 수 없습니다. 이메일이 없으므로 비밀번호를 잃어버리면 계정과 그 닉네임을 잃게 됩니다.",
+  "Password": "비밀번호",
+  "Repeat the password": "비밀번호 확인",
+  "I understand that a lost password cannot be recovered": "잃어버린 비밀번호는 복구할 수 없음을 이해합니다",
+  "To create an account with a password, play an open challenge in this browser and survive at least %(mins)s minutes or win. Or use Discord:": "비밀번호로 계정을 만들려면 이 브라우저에서 열린 도전을 플레이하고 최소 %(mins)s분을 버티거나 승리하세요. 또는 Discord를 사용하세요:",
+  "The passwords do not match.": "비밀번호가 일치하지 않습니다.",
+  "Sign in with password": "비밀번호로 로그인",
+  "Sign in": "로그인",
+  "Cannot sign in: %(error)s": "로그인할 수 없음: %(error)s",
+  "Register": "회원가입",
+  "You qualified: you can now create an account with a nickname and password, and your results here move to it.": "조건 달성: 이제 닉네임과 비밀번호로 계정을 만들 수 있으며, 여기의 결과가 그 계정으로 옮겨집니다.",
+  "play an open challenge long enough first": "먼저 열린 도전을 충분히 오래 플레이하세요",
+  "the password is too short or too long": "비밀번호가 너무 짧거나 깁니다",
+  "wrong nickname or password": "닉네임 또는 비밀번호가 틀렸습니다",
+  "too many tries; wait and try again": "시도가 너무 많습니다. 잠시 후 다시 시도하세요"
 }

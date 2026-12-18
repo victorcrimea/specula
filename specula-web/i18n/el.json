@@ -412,5 +412,20 @@
   "no such challenge": "δεν υπάρχει τέτοια πρόκληση",
   "Challenge: %(title)s, open until %(end)s.": "Πρόκληση: %(title)s, ανοιχτή έως %(end)s.",
   "Rules and leaderboard": "Κανόνες και κατάταξη",
-  "Challenge leaderboard": "Κατάταξη της πρόκλησης"
+  "Challenge leaderboard": "Κατάταξη της πρόκλησης",
+  "A password account cannot be recovered: there is no email, so if you lose the password you lose the account and its nickname.": "Ένας λογαριασμός με κωδικό δεν μπορεί να ανακτηθεί: δεν υπάρχει email, οπότε αν χάσετε τον κωδικό χάνετε τον λογαριασμό και το ψευδώνυμό του.",
+  "Password": "Κωδικός",
+  "Repeat the password": "Επαναλάβετε τον κωδικό",
+  "I understand that a lost password cannot be recovered": "Κατανοώ ότι ένας χαμένος κωδικός δεν μπορεί να ανακτηθεί",
+  "To create an account with a password, play an open challenge in this browser and survive at least %(mins)s minutes or win. Or use Discord:": "Για να δημιουργήσετε λογαριασμό με κωδικό, παίξτε μια ανοιχτή πρόκληση σε αυτόν τον περιηγητή και αντέξτε τουλάχιστον %(mins)s λεπτά ή νικήστε. Ή χρησιμοποιήστε το Discord:",
+  "The passwords do not match.": "Οι κωδικοί δεν ταιριάζουν.",
+  "Sign in with password": "Σύνδεση με κωδικό",
+  "Sign in": "Σύνδεση",
+  "Cannot sign in: %(error)s": "Η σύνδεση απέτυχε: %(error)s",
+  "Register": "Εγγραφή",
+  "You qualified: you can now create an account with a nickname and password, and your results here move to it.": "Τα καταφέρατε: τώρα μπορείτε να δημιουργήσετε λογαριασμό με ψευδώνυμο και κωδικό, και τα αποτελέσματά σας εδώ θα μεταφερθούν σε αυτόν.",
+  "play an open challenge long enough first": "παίξτε πρώτα αρκετά μια ανοιχτή πρόκληση",
+  "the password is too short or too long": "ο κωδικός είναι πολύ σύντομος ή πολύ μεγάλος",
+  "wrong nickname or password": "λάθος ψευδώνυμο ή κωδικός",
+  "too many tries; wait and try again": "πάρα πολλές προσπάθειες· περιμένετε και δοκιμάστε ξανά"
 }

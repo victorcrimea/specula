@@ -412,5 +412,20 @@
   "no such challenge": "haastetta ei ole",
   "Challenge: %(title)s, open until %(end)s.": "Haaste: %(title)s, avoinna %(end)s asti.",
   "Rules and leaderboard": "Säännöt ja tulostaulu",
-  "Challenge leaderboard": "Haasteen tulostaulu"
+  "Challenge leaderboard": "Haasteen tulostaulu",
+  "A password account cannot be recovered: there is no email, so if you lose the password you lose the account and its nickname.": "Salasanatiliä ei voi palauttaa: sähköpostia ei ole, joten jos kadotat salasanan, menetät tilin ja sen nimimerkin.",
+  "Password": "Salasana",
+  "Repeat the password": "Toista salasana",
+  "I understand that a lost password cannot be recovered": "Ymmärrän, ettei kadonnutta salasanaa voi palauttaa",
+  "To create an account with a password, play an open challenge in this browser and survive at least %(mins)s minutes or win. Or use Discord:": "Luodaksesi tilin salasanalla pelaa avointa haastetta tässä selaimessa ja selviydy vähintään %(mins)s minuuttia tai voita. Tai käytä Discordia:",
+  "The passwords do not match.": "Salasanat eivät täsmää.",
+  "Sign in with password": "Kirjaudu salasanalla",
+  "Sign in": "Kirjaudu",
+  "Cannot sign in: %(error)s": "Kirjautuminen epäonnistui: %(error)s",
+  "Register": "Rekisteröidy",
+  "You qualified: you can now create an account with a nickname and password, and your results here move to it.": "Onnistuit: voit nyt luoda tilin nimimerkillä ja salasanalla, ja tuloksesi täällä siirtyvät sille.",
+  "play an open challenge long enough first": "pelaa ensin avointa haastetta tarpeeksi kauan",
+  "the password is too short or too long": "salasana on liian lyhyt tai liian pitkä",
+  "wrong nickname or password": "väärä nimimerkki tai salasana",
+  "too many tries; wait and try again": "liian monta yritystä; odota ja yritä uudelleen"
 }

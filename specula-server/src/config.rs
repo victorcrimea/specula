@@ -337,7 +337,8 @@ impl Default for UsageSection {
     }
 }
 
-/// Discord sign-in. Anonymous play is the same with it off.
+/// Discord sign-in, and the nickname/password accounts that an open
+/// challenge unlocks. Anonymous play is the same with it off.
 #[derive(Debug, Clone, Serialize, Deserialize, Documented, DocumentedFields)]
 #[serde(default, deny_unknown_fields)]
 pub struct AccountsSection {
@@ -362,6 +363,18 @@ pub struct AccountsSection {
     pub pending_max: usize,
     /// How long a request to Discord may take, in seconds.
     pub http_timeout_secs: u64,
+    /// Game time a browser's own result in a challenge open now needs
+    /// (a win needs none) before it may create a nickname/password
+    /// account, in minutes; 0 turns password sign-up off. With no
+    /// challenge open there is no password sign-up.
+    pub password_signup_mins: u32,
+    /// The shortest password a new account may pick.
+    pub password_min_len: usize,
+    /// Failed password sign-ins per address, and per nickname, within
+    /// password_fail_window_mins before further tries are refused.
+    pub password_fail_limit: usize,
+    /// The window password_fail_limit counts over, in minutes.
+    pub password_fail_window_mins: u64,
 }
 
 impl Default for AccountsSection {
@@ -376,6 +389,10 @@ impl Default for AccountsSection {
             pending_minutes: 30,
             pending_max: 1000,
             http_timeout_secs: 10,
+            password_signup_mins: 30,
+            password_min_len: 8,
+            password_fail_limit: 5,
+            password_fail_window_mins: 15,
         }
     }
 }

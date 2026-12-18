@@ -412,5 +412,20 @@
   "no such challenge": "questa sfida non esiste",
   "Challenge: %(title)s, open until %(end)s.": "Sfida: %(title)s, aperta fino al %(end)s.",
   "Rules and leaderboard": "Regole e classifica",
-  "Challenge leaderboard": "Classifica della sfida"
+  "Challenge leaderboard": "Classifica della sfida",
+  "A password account cannot be recovered: there is no email, so if you lose the password you lose the account and its nickname.": "Un account con password non può essere recuperato: non c'è un'e-mail, quindi se perdi la password perdi l'account e il suo nickname.",
+  "Password": "Password",
+  "Repeat the password": "Ripeti la password",
+  "I understand that a lost password cannot be recovered": "Ho capito che una password persa non può essere recuperata",
+  "To create an account with a password, play an open challenge in this browser and survive at least %(mins)s minutes or win. Or use Discord:": "Per creare un account con password, gioca una sfida aperta in questo browser e sopravvivi almeno %(mins)s minuti o vinci. Oppure usa Discord:",
+  "The passwords do not match.": "Le password non coincidono.",
+  "Sign in with password": "Accedi con password",
+  "Sign in": "Accedi",
+  "Cannot sign in: %(error)s": "Impossibile accedere: %(error)s",
+  "Register": "Registrati",
+  "You qualified: you can now create an account with a nickname and password, and your results here move to it.": "Qualificato: ora puoi creare un account con nickname e password, e i tuoi risultati qui passeranno a esso.",
+  "play an open challenge long enough first": "prima gioca abbastanza a lungo una sfida aperta",
+  "the password is too short or too long": "la password è troppo corta o troppo lunga",
+  "wrong nickname or password": "nickname o password errati",
+  "too many tries; wait and try again": "troppi tentativi; attendi e riprova"
 }

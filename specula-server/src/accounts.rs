@@ -5,8 +5,14 @@
 //! The account is keyed on Discord's user id, never an email: a name or
 //! address can change hands, the id cannot. Only the `identify` scope is
 //! asked for.
+//!
+//! A nickname/password account has no outside identity to vouch for a
+//! human, so only a browser that played an open challenge long enough
+//! (`Challenges::qualifies`) may create one, which claims that result; it
+//! cannot be recovered, as there is no email.
 
 use std::collections::HashMap;
+use std::collections::VecDeque;
 use std::fmt::Write as _;
 use std::net::IpAddr;
 use std::path::PathBuf;
@@ -16,6 +22,10 @@ use std::time::Duration;
 use std::time::Instant;
 use std::time::SystemTime;
 
+use argon2::Argon2;
+use argon2::PasswordHash;
+use argon2::PasswordHasher;
+use argon2::PasswordVerifier;
 use rand::Rng;
 use rocket::Request;
 use rocket::State;
@@ -34,6 +44,7 @@ use serde_json::Value;
 use serde_json::json;
 
 use crate::admin::Admin;
+use crate::challenge::Challenges;
 use crate::nickname::Nickname;
 use crate::usage;
 use crate::usage::Referrer;
@@ -55,6 +66,12 @@ pub const REGISTERED: &str = "this nickname is registered; sign in or pick anoth
 const TAKEN: &str = "this nickname is taken";
 const EXPIRED: &str = "the sign-in expired; sign in again";
 const NOT_SIGNED_IN: &str = "not signed in";
+const NOT_QUALIFIED: &str = "play an open challenge long enough first";
+const BANNED: &str = "You are banned from this server.";
+const BAD_PASSWORD: &str = "the password is too short or too long";
+const WRONG: &str = "wrong nickname or password";
+const THROTTLED: &str = "too many tries; wait and try again";
+const PASSWORD_MAX_LEN: usize = 128;
 const FAILED: &str = "the account store failed";
 
 pub struct Settings {
@@ -80,6 +97,12 @@ struct Enabled {
     secure: bool,
     agent: ureq::Agent,
     pending: Mutex<HashMap<String, Pending>>,
+    /// Failed password sign-ins by address and by nickname key, so neither
+    /// many names from one address nor one name from many is guessed fast.
+    failures: Mutex<HashMap<String, VecDeque<Instant>>>,
+    /// Held from the qualifying check to the claim, so parallel requests
+    /// cannot make two accounts of one challenge result.
+    password_signups: Mutex<()>,
 }
 
 /// A Discord user with no account yet, between the sign-in and the
@@ -131,6 +154,10 @@ impl Accounts {
                  token TEXT PRIMARY KEY,
                  account INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
                  created INTEGER NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS passwords (
+                 account INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+                 hash TEXT NOT NULL
              );",
         )
         .map_err(|error| error.to_string())?;
@@ -149,6 +176,8 @@ impl Accounts {
                 secure: public_url.starts_with("https://"),
                 agent: ureq::Agent::new_with_config(config),
                 pending: Mutex::new(HashMap::new()),
+                failures: Mutex::new(HashMap::new()),
+                password_signups: Mutex::new(()),
             }),
         })
     }
@@ -248,6 +277,25 @@ impl Accounts {
                 false
             }
         }
+    }
+
+    /// Whether `player`, anonymous with the `sv` cookie `cookie`, may create
+    /// a nickname/password account now. The admin may without a result, to
+    /// try it.
+    pub fn password_signup(
+        &self,
+        challenges: &Challenges,
+        player: &Player,
+        cookie: Option<&str>,
+    ) -> bool {
+        let mins = crate::config::tuning().accounts.password_signup_mins;
+        self.enabled.is_some()
+            && mins > 0
+            && player.account.is_none()
+            && (player.admin
+                || cookie.is_some_and(|cookie| {
+                    challenges.qualifies(cookie, Duration::from_secs(u64::from(mins) * 60))
+                }))
     }
 
     /// The name `player` joins under: an account's own whatever was typed,
@@ -356,15 +404,7 @@ impl Enabled {
     fn create(&self, subject: &str, nickname: &Nickname) -> Result<i64, &'static str> {
         let mut db = self.db.lock().unwrap();
         let transaction = db.transaction().map_err(|_| FAILED)?;
-        let taken: Option<i64> = transaction
-            .query_row(
-                "SELECT 1 FROM accounts WHERE nickname_key = ?1",
-                [key(nickname)],
-                |row| row.get(0),
-            )
-            .optional()
-            .map_err(|_| FAILED)?;
-        if taken.is_some() {
+        if is_taken(&transaction, nickname)? {
             return Err(TAKEN);
         }
         // A second tab may have finished the same sign-up first.
@@ -379,17 +419,7 @@ impl Enabled {
         if let Some(account) = existing {
             return Ok(account);
         }
-        transaction
-            .execute(
-                "INSERT INTO accounts (player, nickname, nickname_key, created)
-                 VALUES (?1, ?2, ?3, ?4)",
-                (player_id(), nickname.as_str(), key(nickname), now()),
-            )
-            .map_err(|error| {
-                eprintln!("cannot create an account: {error}");
-                FAILED
-            })?;
-        let account = transaction.last_insert_rowid();
+        let account = insert_account(&transaction, nickname)?;
         transaction
             .execute(
                 "INSERT INTO identities (provider, subject, account) VALUES (?1, ?2, ?3)",
@@ -398,6 +428,84 @@ impl Enabled {
             .map_err(|_| FAILED)?;
         transaction.commit().map_err(|_| FAILED)?;
         Ok(account)
+    }
+
+    /// A new account signed in by `hash`, a PHC string; its id and player
+    /// id.
+    fn create_with_password(
+        &self,
+        nickname: &Nickname,
+        hash: &str,
+    ) -> Result<(i64, String), &'static str> {
+        let mut db = self.db.lock().unwrap();
+        let transaction = db.transaction().map_err(|_| FAILED)?;
+        if is_taken(&transaction, nickname)? {
+            return Err(TAKEN);
+        }
+        let account = insert_account(&transaction, nickname)?;
+        transaction
+            .execute(
+                "INSERT INTO passwords (account, hash) VALUES (?1, ?2)",
+                (account, hash),
+            )
+            .map_err(|_| FAILED)?;
+        let player: String = transaction
+            .query_row(
+                "SELECT player FROM accounts WHERE id = ?1",
+                [account],
+                |row| row.get(0),
+            )
+            .map_err(|_| FAILED)?;
+        transaction.commit().map_err(|_| FAILED)?;
+        Ok((account, player))
+    }
+
+    /// The account named `nickname` that has a password: its id, player
+    /// id and hash.
+    fn password_of(
+        &self,
+        nickname: &Nickname,
+    ) -> Result<Option<(i64, String, String)>, &'static str> {
+        self.db
+            .lock()
+            .unwrap()
+            .query_row(
+                "SELECT a.id, a.player, p.hash FROM accounts a
+                 JOIN passwords p ON p.account = a.id
+                 WHERE a.nickname_key = ?1",
+                [key(nickname)],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .optional()
+            .map_err(|error| {
+                eprintln!("cannot read a password: {error}");
+                FAILED
+            })
+    }
+
+    /// Whether any of `keys` failed too often lately.
+    fn throttled(&self, keys: &[String]) -> bool {
+        let tuning = &crate::config::tuning().accounts;
+        let window = Duration::from_secs(tuning.password_fail_window_mins * 60);
+        let mut failures = self.failures.lock().unwrap();
+        failures.retain(|_, times| {
+            while times.front().is_some_and(|at| at.elapsed() >= window) {
+                times.pop_front();
+            }
+            !times.is_empty()
+        });
+        keys.iter().any(|key| {
+            failures
+                .get(key)
+                .is_some_and(|times| times.len() >= tuning.password_fail_limit)
+        })
+    }
+
+    fn failed(&self, keys: Vec<String>) {
+        let mut failures = self.failures.lock().unwrap();
+        for key in keys {
+            failures.entry(key).or_default().push_back(Instant::now());
+        }
     }
 
     fn pending(&self, token: &str) -> Option<(String, Option<String>)> {
@@ -611,11 +719,28 @@ pub fn me(
     let pending = cookies
         .get(PENDING_COOKIE)
         .and_then(|cookie| enabled.pending(cookie.value()));
+    let password_signup =
+        accounts.password_signup(challenges, &player, usage::visitor(cookies).as_deref());
+    let tuning = &crate::config::tuning().accounts;
+    let mins = tuning.password_signup_mins;
+    let min_len = tuning.password_min_len;
     RawJson(match pending {
-        Some((_, suggested)) => {
-            json!({ "enabled": true, "pending": true, "suggested": suggested }).to_string()
-        }
-        None => json!({ "enabled": true }).to_string(),
+        Some((_, suggested)) => json!({
+            "enabled": true,
+            "pending": true,
+            "suggested": suggested,
+            "password_signup": password_signup,
+            "password_signup_mins": mins,
+            "password_min_len": min_len,
+        })
+        .to_string(),
+        None => json!({
+            "enabled": true,
+            "password_signup": password_signup,
+            "password_signup_mins": mins,
+            "password_min_len": min_len,
+        })
+        .to_string(),
     })
 }
 
@@ -658,6 +783,173 @@ fn create_signed_in(
     })
 }
 
+/// A nickname/password account for a browser that qualified, which is
+/// signed in and claims the browser's challenge results.
+#[rocket::post("/signup/password", data = "<form>")]
+pub async fn signup_password(
+    form: rocket::form::Form<HashMap<String, String>>,
+    accounts: &State<Arc<Accounts>>,
+    challenges: &State<Arc<Challenges>>,
+    admin: &State<Arc<Admin>>,
+    player: Player,
+    cookies: &CookieJar<'_>,
+) -> Result<(), BadRequest<&'static str>> {
+    let done = create_with_password(
+        form.into_inner(),
+        accounts,
+        challenges,
+        admin,
+        player,
+        cookies,
+    )
+    .await;
+    crate::metrics::password_signup(match &done {
+        Ok(()) => "ok",
+        Err(BadRequest(NOT_QUALIFIED)) => "not_qualified",
+        Err(BadRequest(BANNED)) => "banned",
+        Err(BadRequest("bad nickname" | REGISTERED)) => "bad_nickname",
+        Err(BadRequest(TAKEN)) => "taken",
+        Err(BadRequest(BAD_PASSWORD)) => "bad_password",
+        Err(_) => "failed",
+    });
+    done
+}
+
+async fn create_with_password(
+    form: HashMap<String, String>,
+    accounts: &Arc<Accounts>,
+    challenges: &Challenges,
+    admin: &Admin,
+    player: Player,
+    cookies: &CookieJar<'_>,
+) -> Result<(), BadRequest<&'static str>> {
+    let enabled = accounts.enabled.as_ref().ok_or(BadRequest(NOT_SIGNED_IN))?;
+    if admin.banned(&player) {
+        return Err(BadRequest(BANNED));
+    }
+    let cookie = usage::visitor(cookies);
+    if !accounts.password_signup(challenges, &player, cookie.as_deref()) {
+        return Err(BadRequest(NOT_QUALIFIED));
+    }
+    let nickname = form
+        .get("nickname")
+        .and_then(|name| Nickname::parse(name))
+        .ok_or(BadRequest("bad nickname"))?;
+    let password = form.get("password").cloned().unwrap_or_default();
+    let length = password.chars().count();
+    if length < crate::config::tuning().accounts.password_min_len || length > PASSWORD_MAX_LEN {
+        return Err(BadRequest(BAD_PASSWORD));
+    }
+    // Checked before the slow hash; `create_with_password` checks again.
+    if accounts.is_registered(&nickname) {
+        return Err(BadRequest(TAKEN));
+    }
+    let hash = rocket::tokio::task::spawn_blocking(move || {
+        Argon2::default()
+            .hash_password(password.as_bytes())
+            .map(|hash| hash.to_string())
+    })
+    .await
+    .map_err(|_| BadRequest(FAILED))?
+    .map_err(|error| {
+        eprintln!("cannot hash a password: {error}");
+        BadRequest(FAILED)
+    })?;
+    let _signups = enabled.password_signups.lock().unwrap();
+    if !accounts.password_signup(challenges, &player, cookie.as_deref()) {
+        return Err(BadRequest(NOT_QUALIFIED));
+    }
+    let (account, player_id) = enabled
+        .create_with_password(&nickname, &hash)
+        .map_err(BadRequest)?;
+    println!("accounts: password account {} created", nickname.as_str());
+    enabled.sign_in(cookies, account).map_err(|error| {
+        eprintln!("cannot open a session: {error}");
+        BadRequest(FAILED)
+    })?;
+    if let Some(cookie) = cookie {
+        challenges.claim(&cookie, &player_id);
+    }
+    Ok(())
+}
+
+/// Signs a nickname/password account in. A wrong nickname and a wrong
+/// password answer alike.
+#[rocket::post("/signin/password", data = "<form>")]
+pub async fn signin_password(
+    form: rocket::form::Form<HashMap<String, String>>,
+    accounts: &State<Arc<Accounts>>,
+    admin: &State<Arc<Admin>>,
+    player: Player,
+    cookies: &CookieJar<'_>,
+) -> Result<(), BadRequest<&'static str>> {
+    let done = check_password(form.into_inner(), accounts, admin, player, cookies).await;
+    crate::metrics::password_signin(match &done {
+        Ok(()) => "ok",
+        Err(BadRequest(WRONG)) => "wrong",
+        Err(BadRequest(THROTTLED)) => "throttled",
+        Err(BadRequest(BANNED)) => "banned",
+        Err(_) => "failed",
+    });
+    done
+}
+
+async fn check_password(
+    form: HashMap<String, String>,
+    accounts: &Arc<Accounts>,
+    admin: &Admin,
+    player: Player,
+    cookies: &CookieJar<'_>,
+) -> Result<(), BadRequest<&'static str>> {
+    let enabled = accounts.enabled.as_ref().ok_or(BadRequest(NOT_SIGNED_IN))?;
+    let nickname = form
+        .get("nickname")
+        .and_then(|name| Nickname::parse(name))
+        .ok_or(BadRequest(WRONG))?;
+    let password = form.get("password").cloned().unwrap_or_default();
+    let mut keys = vec![format!("n:{}", key(&nickname))];
+    if let Some(ip) = player.ip {
+        keys.push(format!("a:{ip}"));
+    }
+    // The admin is never locked out, as no ban holds them back either.
+    if !player.admin && enabled.throttled(&keys) {
+        return Err(BadRequest(THROTTLED));
+    }
+    // Registered nicknames are public (boards, games), so answering at
+    // once for one that is not leaks nothing.
+    let Some((account, player_id, hash)) = enabled.password_of(&nickname).map_err(BadRequest)?
+    else {
+        enabled.failed(keys);
+        return Err(BadRequest(WRONG));
+    };
+    if password.chars().count() > PASSWORD_MAX_LEN {
+        enabled.failed(keys);
+        return Err(BadRequest(WRONG));
+    }
+    let matches = rocket::tokio::task::spawn_blocking(move || {
+        PasswordHash::new(&hash).is_ok_and(|hash| {
+            Argon2::default()
+                .verify_password(password.as_bytes(), &hash)
+                .is_ok()
+        })
+    })
+    .await
+    .map_err(|_| BadRequest(FAILED))?;
+    if !matches {
+        enabled.failed(keys);
+        return Err(BadRequest(WRONG));
+    }
+    // As a Discord sign-in checks its user, so a banned account stays out.
+    if !player.admin && admin.names(&player_id, player.ip) {
+        crate::metrics::banned_refusal("signin");
+        return Err(BadRequest(BANNED));
+    }
+    enabled.sign_in(cookies, account).map_err(|error| {
+        eprintln!("cannot open a session: {error}");
+        BadRequest(FAILED)
+    })
+}
+
 #[rocket::post("/signout")]
 pub fn signout(accounts: &State<Arc<Accounts>>, cookies: &CookieJar<'_>) {
     if let (Some(enabled), Some(cookie)) = (&accounts.enabled, cookies.get(SESSION_COOKIE)) {
@@ -694,6 +986,39 @@ pub fn delete(
         })?;
     cookies.remove(SESSION_COOKIE);
     Ok(())
+}
+
+fn is_taken(
+    transaction: &rusqlite::Transaction<'_>,
+    nickname: &Nickname,
+) -> Result<bool, &'static str> {
+    transaction
+        .query_row(
+            "SELECT 1 FROM accounts WHERE nickname_key = ?1",
+            [key(nickname)],
+            |_| Ok(()),
+        )
+        .optional()
+        .map(|found| found.is_some())
+        .map_err(|_| FAILED)
+}
+
+/// The account row alone; the caller adds how it signs in.
+fn insert_account(
+    transaction: &rusqlite::Transaction<'_>,
+    nickname: &Nickname,
+) -> Result<i64, &'static str> {
+    transaction
+        .execute(
+            "INSERT INTO accounts (player, nickname, nickname_key, created)
+             VALUES (?1, ?2, ?3, ?4)",
+            (player_id(), nickname.as_str(), key(nickname), now()),
+        )
+        .map_err(|error| {
+            eprintln!("cannot create an account: {error}");
+            FAILED
+        })?;
+    Ok(transaction.last_insert_rowid())
 }
 
 /// XMPP names, as the vanilla lobby's, ignore case.

@@ -412,5 +412,20 @@
   "no such challenge": "non existe ese desafío",
   "Challenge: %(title)s, open until %(end)s.": "Desafío: %(title)s, aberto ata o %(end)s.",
   "Rules and leaderboard": "Regras e clasificación",
-  "Challenge leaderboard": "Clasificación do desafío"
+  "Challenge leaderboard": "Clasificación do desafío",
+  "A password account cannot be recovered: there is no email, so if you lose the password you lose the account and its nickname.": "Unha conta con contrasinal non se pode recuperar: non hai correo electrónico, así que se perdes o contrasinal perdes a conta e o seu alcume.",
+  "Password": "Contrasinal",
+  "Repeat the password": "Repite o contrasinal",
+  "I understand that a lost password cannot be recovered": "Entendo que un contrasinal perdido non se pode recuperar",
+  "To create an account with a password, play an open challenge in this browser and survive at least %(mins)s minutes or win. Or use Discord:": "Para crear unha conta con contrasinal, xoga un desafío aberto neste navegador e sobrevive polo menos %(mins)s minutos ou gaña. Ou usa Discord:",
+  "The passwords do not match.": "Os contrasinais non coinciden.",
+  "Sign in with password": "Entrar con contrasinal",
+  "Sign in": "Entrar",
+  "Cannot sign in: %(error)s": "Non se puido entrar: %(error)s",
+  "Register": "Rexistrarse",
+  "You qualified: you can now create an account with a nickname and password, and your results here move to it.": "Conseguíchelo: xa podes crear unha conta con alcume e contrasinal, e os teus resultados de aquí pasarán a ela.",
+  "play an open challenge long enough first": "primeiro xoga o suficiente un desafío aberto",
+  "the password is too short or too long": "o contrasinal é curto ou longo de máis",
+  "wrong nickname or password": "alcume ou contrasinal incorrectos",
+  "too many tries; wait and try again": "demasiados intentos; agarda e téntao de novo"
 }

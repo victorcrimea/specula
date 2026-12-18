@@ -491,6 +491,35 @@ static SIGNUPS: LazyLock<IntCounterVec> = LazyLock::new(|| {
     .unwrap()
 });
 
+const PASSWORD_SIGNUPS: [&str; 7] = [
+    "ok",
+    "not_qualified",
+    "banned",
+    "bad_nickname",
+    "taken",
+    "bad_password",
+    "failed",
+];
+const PASSWORD_SIGNINS: [&str; 5] = ["ok", "wrong", "throttled", "banned", "failed"];
+
+static PASSWORD_SIGNUPS_TOTAL: LazyLock<IntCounterVec> = LazyLock::new(|| {
+    register_int_counter_vec!(
+        "specula_password_signups_total",
+        "Nickname/password account creations, by outcome",
+        &["outcome"]
+    )
+    .unwrap()
+});
+
+static PASSWORD_SIGNINS_TOTAL: LazyLock<IntCounterVec> = LazyLock::new(|| {
+    register_int_counter_vec!(
+        "specula_password_signins_total",
+        "Nickname/password sign-ins, by outcome",
+        &["outcome"]
+    )
+    .unwrap()
+});
+
 static SESSIONS_CREATED: LazyLock<IntCounter> = LazyLock::new(|| {
     register_int_counter!("specula_sessions_created_total", "Account sessions opened").unwrap()
 });
@@ -655,6 +684,12 @@ pub fn init() {
         SIGNINS.with_label_values(&[outcome]);
     }
     LazyLock::force(&SIGNUPS);
+    for outcome in PASSWORD_SIGNUPS {
+        PASSWORD_SIGNUPS_TOTAL.with_label_values(&[outcome]);
+    }
+    for outcome in PASSWORD_SIGNINS {
+        PASSWORD_SIGNINS_TOTAL.with_label_values(&[outcome]);
+    }
     LazyLock::force(&SESSIONS_CREATED);
     LazyLock::force(&FEEDBACK);
     for switch in ADMIN_SWITCHES {
@@ -980,6 +1015,16 @@ pub fn signin(outcome: &'static str) {
 
 pub fn signup(outcome: &'static str) {
     SIGNUPS.with_label_values(&[&slug(outcome)]).inc();
+}
+
+/// `outcome` is one of `PASSWORD_SIGNUPS`.
+pub fn password_signup(outcome: &'static str) {
+    PASSWORD_SIGNUPS_TOTAL.with_label_values(&[outcome]).inc();
+}
+
+/// `outcome` is one of `PASSWORD_SIGNINS`.
+pub fn password_signin(outcome: &'static str) {
+    PASSWORD_SIGNINS_TOTAL.with_label_values(&[outcome]).inc();
 }
 
 pub fn session_created() {
