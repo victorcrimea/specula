@@ -46,6 +46,7 @@ use std::hash::RandomState;
 use std::io;
 use std::io::Read;
 use std::io::Write;
+use std::net::IpAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
@@ -61,6 +62,7 @@ use rocket::http::SameSite;
 use rocket::request::FromRequest;
 use rocket::request::Outcome;
 
+use crate::admin::Admin;
 use crate::play::Play;
 
 const LOG: &str = "events.log";
@@ -403,8 +405,10 @@ impl Usage {
         }
     }
 
-    pub fn authorized(&self, key: Option<&str>) -> bool {
-        self.key.is_some() && self.key.as_deref() == key
+    /// A wrong key locks the address out (`Admin::key_matches`); none is
+    /// a plain visit, not a guess.
+    pub fn authorized(&self, admin: &Admin, ip: Option<IpAddr>, key: Option<&str>) -> bool {
+        key.is_some_and(|key| admin.key_matches(ip, key, self.key.as_deref(), "stats key"))
     }
 
     pub fn report(&self) -> String {

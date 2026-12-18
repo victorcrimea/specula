@@ -6,6 +6,10 @@
 //! The page is unlocked by `--admin-key`: `/admin?key=KEY` sets a cookie,
 //! which every admin request then carries. The cookie is SameSite=Strict,
 //! so another site cannot make an admin's browser post to these routes.
+//!
+//! A wrong admin or stats key, or an admin cookie that is not the key,
+//! locks its address out of both for `LOCKOUT`: no key, not even the right
+//! one, is checked from there meanwhile, so a key cannot be guessed.
 
 use std::collections::HashMap;
 use std::net::IpAddr;
@@ -15,6 +19,7 @@ use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::RwLock;
 use std::time::Duration;
+use std::time::Instant;
 use std::time::SystemTime;
 
 use rocket::Request;
@@ -43,6 +48,7 @@ use crate::web;
 
 const COOKIE: &str = "specula_admin";
 const COOKIE_DAYS: i64 = 30;
+const LOCKOUT: Duration = Duration::from_secs(60 * 60);
 const ANONYMOUS_OFF: &str = "anonymous_off";
 const NEW_GAMES_OFF: &str = "new_games_off";
 /// A busy database (a backup copying it) is waited for this long.
@@ -125,6 +131,9 @@ pub struct Admin {
     secure: bool,
     db: Option<Mutex<Connection>>,
     bans: RwLock<Vec<Ban>>,
+    /// Addresses (`lockout_prefix`) that gave a wrong key, and since when.
+    /// In memory: a restart forgives them, which an hour would anyway.
+    lockouts: Mutex<HashMap<IpAddr, Instant>>,
 }
 
 impl Admin {
@@ -134,6 +143,7 @@ impl Admin {
             secure: false,
             db: None,
             bans: RwLock::new(Vec::new()),
+            lockouts: Mutex::new(HashMap::new()),
         }
     }
 
@@ -177,6 +187,7 @@ impl Admin {
                 .starts_with("https://"),
             db: Some(Mutex::new(connection)),
             bans: RwLock::new(bans),
+            lockouts: Mutex::new(HashMap::new()),
         };
         admin.count_bans();
         Ok(admin)
@@ -225,12 +236,44 @@ impl Admin {
             .any(|ban| ban.kind == Kind::Discord && ban.value == subject)
     }
 
-    pub fn authorized(&self, cookies: &CookieJar<'_>) -> bool {
-        self.key.as_deref().is_some_and(|key| {
-            cookies
-                .get(COOKIE)
-                .is_some_and(|cookie| cookie.value() == key)
-        })
+    /// Whether the admin cookie holds the key; a cookie that does not is a
+    /// guess, as a wrong `?key=` is.
+    pub fn authorized(&self, cookies: &CookieJar<'_>, ip: Option<IpAddr>) -> bool {
+        let Some(cookie) = cookies.get(COOKIE) else {
+            return false;
+        };
+        self.key_matches(ip, cookie.value(), self.key.as_deref(), "admin cookie")
+    }
+
+    /// Whether `given` is `expected`, from an address not locked out; a
+    /// mismatch locks the address out. `expected` None (that key is off)
+    /// matches nothing.
+    pub fn key_matches(
+        &self,
+        ip: Option<IpAddr>,
+        given: &str,
+        expected: Option<&str>,
+        what: &str,
+    ) -> bool {
+        let prefix = ip.map(lockout_prefix);
+        let mut lockouts = self.lockouts.lock().unwrap();
+        lockouts.retain(|_, since| since.elapsed() < LOCKOUT);
+        if prefix.is_some_and(|prefix| lockouts.contains_key(&prefix)) {
+            return false;
+        }
+        if expected == Some(given) {
+            return true;
+        }
+        // With no address there is nothing to lock out; behind the tunnel
+        // the header always names one.
+        if let Some(prefix) = prefix {
+            lockouts.insert(prefix, Instant::now());
+            println!(
+                "admin: wrong {what} from {prefix}, locked out for {} min",
+                LOCKOUT.as_secs() / 60
+            );
+        }
+        false
     }
 
     fn switch(&self, registry: &Arc<Registry>, name: &str, on: bool) -> Result<(), &'static str> {
@@ -430,6 +473,29 @@ pub fn client_ip(request: &Request<'_>) -> Option<IpAddr> {
     request.remote().map(|remote| remote.ip().to_canonical())
 }
 
+/// What a wrong key locks out: an IPv6 site is often given a whole /48,
+/// so a /64 of it would let an attacker move on to the next.
+fn lockout_prefix(ip: IpAddr) -> IpAddr {
+    match ip {
+        IpAddr::V4(_) => ip,
+        IpAddr::V6(v6) => IpAddr::V6(Ipv6Addr::from(
+            u128::from(v6) & 0xffff_ffff_ffff_0000_0000_0000_0000_0000,
+        )),
+    }
+}
+
+/// The visitor's address, as `client_ip` finds it.
+pub struct ClientIp(pub Option<IpAddr>);
+
+#[rocket::async_trait]
+impl<'r> FromRequest<'r> for ClientIp {
+    type Error = ();
+
+    async fn from_request(request: &'r Request<'_>) -> Outcome<Self, ()> {
+        Outcome::Success(ClientIp(client_ip(request)))
+    }
+}
+
 /// What limits count an address by: an IPv6 subscriber usually holds a
 /// whole /64, so a single address of it would be no limit at all.
 pub fn subscriber(ip: IpAddr) -> IpAddr {
@@ -453,7 +519,7 @@ impl<'r> FromRequest<'r> for AdminKey {
         let authorized = request
             .rocket()
             .state::<Arc<Admin>>()
-            .is_some_and(|admin| admin.authorized(request.cookies()));
+            .is_some_and(|admin| admin.authorized(request.cookies(), client_ip(request)));
         if authorized {
             Outcome::Success(AdminKey)
         } else {
@@ -469,11 +535,16 @@ pub struct StateJson(String, Header<'static>);
 /// `/admin?key=KEY` stores the key in the admin cookie and drops it from
 /// the address bar; `/admin` with the cookie is the page.
 #[rocket::get("/admin?<key>", rank = 1)]
-pub fn login(key: &str, admin: &State<Arc<Admin>>, cookies: &CookieJar<'_>) -> Option<Redirect> {
-    let expected = admin.key.as_deref()?;
-    if key != expected {
+pub fn login(
+    key: &str,
+    admin: &State<Arc<Admin>>,
+    cookies: &CookieJar<'_>,
+    ip: ClientIp,
+) -> Option<Redirect> {
+    if !admin.key_matches(ip.0, key, admin.key.as_deref(), "admin key") {
         return None;
     }
+    let expected = admin.key.as_deref()?;
     cookies.add(
         Cookie::build((COOKIE, expected.to_string()))
             .path("/")

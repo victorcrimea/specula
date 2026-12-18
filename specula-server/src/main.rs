@@ -82,6 +82,7 @@ use crate::accounts::Accounts;
 use crate::accounts::Player;
 use crate::admin::Admin;
 use crate::admin::AdminKey;
+use crate::admin::ClientIp;
 use crate::classify::Classifier;
 use crate::config::Config;
 use crate::config::FileConfig;
@@ -2301,8 +2302,10 @@ async fn stats_shot(
     name: &str,
     key: Option<&str>,
     usage: &State<Arc<Usage>>,
+    admin: &State<Arc<Admin>>,
+    ip: ClientIp,
 ) -> Option<(rocket::http::ContentType, rocket::fs::NamedFile)> {
-    if !usage.authorized(key) {
+    if !usage.authorized(admin, ip.0, key) {
         return None;
     }
     let file = rocket::fs::NamedFile::open(usage.shot_path(name)?)
@@ -2318,8 +2321,10 @@ fn stats(
     key: Option<&str>,
     feedback: Option<&str>,
     usage: &State<Arc<Usage>>,
+    admin: &State<Arc<Admin>>,
+    ip: ClientIp,
 ) -> Option<MatchInfo> {
-    usage.authorized(key).then(|| {
+    usage.authorized(admin, ip.0, key).then(|| {
         MatchInfo(
             if feedback.is_some() {
                 usage.feedback_report(key.unwrap_or(""))
