@@ -876,11 +876,6 @@ impl Settings {
         self.ceasefire = js_round(minutes).max(0.0) as u32;
     }
 
-    /// `Cheats._set`, with rating inert.
-    pub fn set_cheats(&mut self, enabled: bool) {
-        self.cheats = enabled;
-    }
-
     /// `Daytime.setValue`.
     pub fn set_daytime(&mut self, catalog: &Catalog, value: Option<Choice<String>>) {
         let value = self

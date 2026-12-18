@@ -149,7 +149,6 @@ pub struct Settings {
     pub campaign_data: Option<Value>,
     /// Minutes.
     pub ceasefire: u32,
-    pub cheats: bool,
     pub circular_map: bool,
     pub daytime: Daytime,
     pub disable_spies: bool,
@@ -567,7 +566,6 @@ impl Settings {
             },
             campaign_data: None,
             ceasefire: 0,
-            cheats: false,
             circular_map: false,
             daytime: Daytime {
                 data: None,
@@ -736,11 +734,9 @@ impl Settings {
             top.insert("campaignData".into(), data.clone());
         }
         settings.insert("Ceasefire".into(), self.ceasefire.into());
-        // Wave AIs spawn their waves with the vanilla cheats.
-        settings.insert(
-            "CheatsEnabled".into(),
-            (self.cheats || self.has_waves()).into(),
-        );
+        // Players never get cheats; only wave AIs need them, to spawn their
+        // waves.
+        settings.insert("CheatsEnabled".into(), self.has_waves().into());
         settings.insert("CircularMap".into(), self.circular_map.into());
         if let Some(daytime) = &self.daytime.value {
             settings.insert("Daytime".into(), daytime.to_value());

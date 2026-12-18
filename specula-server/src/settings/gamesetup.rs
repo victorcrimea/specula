@@ -418,7 +418,6 @@ pub enum Change {
     LastManStanding(bool),
     RegicideGarrison(bool),
     LockedTeams(bool),
-    Cheats(bool),
     Civ {
         index: usize,
         civ: Choice<String>,
@@ -531,7 +530,7 @@ impl Settings {
                 self.observers.mode != ObserverMode::Hidden && self.observers.delay_allowed(*secs),
                 "observer delay",
             ),
-            Change::MapType(_) | Change::Cheats(_) | Change::ResetCivs | Change::ResetTeams => {
+            Change::MapType(_) | Change::ResetCivs | Change::ResetTeams => {
                 if scenario && matches!(change, Change::ResetCivs | Change::ResetTeams) {
                     return Err("scenario");
                 }
@@ -707,7 +706,6 @@ impl Settings {
             Change::LastManStanding(value) => self.set_last_man_standing(value),
             Change::RegicideGarrison(value) => self.set_regicide_garrison(value),
             Change::LockedTeams(value) => self.set_locked_teams(value),
-            Change::Cheats(value) => self.set_cheats(value),
             Change::Civ { index, civ } => self.set_civ(catalog, index, civ),
             Change::Team { index, team } => self.set_team(index, team),
             Change::Color { index, color } => self.set_color(index, color),

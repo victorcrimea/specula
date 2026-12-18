@@ -1429,12 +1429,6 @@ fn layout() -> Vec<(&'static str, Vec<Spec>)> {
                     "Disable spies during the game.",
                     "disable_spies",
                 ),
-                check_spec(
-                    "cheats",
-                    "Cheats",
-                    "Toggle the usability of cheats.",
-                    "cheats",
-                ),
             ],
         ),
         (
@@ -2522,7 +2516,6 @@ pub(crate) fn game_description(
         ("Explored Map", "ExploreMap"),
         ("Revealed Map", "RevealMap"),
         ("Allied View", "AllyView"),
-        ("Cheats", "CheatsEnabled"),
     ] {
         lines.push((translate(label), Details::Flag(flag(settings, key))));
     }
@@ -2893,7 +2886,6 @@ fn render_controls(page: &Page, view: &View) {
         free,
         flag(&view.settings, "DisableSpies"),
     );
-    check("cheats", true, host, flag(&view.settings, "CheatsEnabled"));
 
     // Game Type tab
     let active = strings(&view.settings, "VictoryConditions");

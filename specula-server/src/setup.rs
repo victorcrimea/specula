@@ -960,7 +960,6 @@ fn parse_change(request: &Value) -> Option<Change> {
         "last_man_standing" => Change::LastManStanding(flag()?),
         "regicide_garrison" => Change::RegicideGarrison(flag()?),
         "locked_teams" => Change::LockedTeams(flag()?),
-        "cheats" => Change::Cheats(flag()?),
         "civ" => Change::Civ {
             index: index()?,
             civ: Choice::from_name(value.as_str()?),

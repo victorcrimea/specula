@@ -96,9 +96,6 @@ impl Settings {
             }
         }
 
-        // Cheats
-        self.set_cheats(flag("CheatsEnabled"));
-
         // Daytime
         match legacy("Daytime").filter(|value| truthy(value)) {
             None => self.set_daytime(catalog, None),
