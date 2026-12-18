@@ -1265,8 +1265,27 @@ fn play_ban_member(
 
 /// Sent on a setup socket that closes as it opens, or for a match that is
 /// no setup any more.
+/// What a socket the page only listens on may receive: control frames, and
+/// a close reason of at most 123 bytes.
+const QUIET_SOCKET_MAX: usize = 4 * 1024;
+/// A setup request is one small JSON change.
+const SETUP_SOCKET_MAX: usize = 16 * 1024;
+/// The longest freehand line (`command::MAX_LINE` points, two varints of
+/// at most 4 bytes each) with a full selection still fits, about 150 KiB.
+const COMMAND_SOCKET_MAX: usize = 256 * 1024;
+
+/// The library's default lets one message be 64 MiB, so a few sockets
+/// could hold gigabytes of the server's memory.
+fn capped(socket: WebSocket, max: usize) -> WebSocket {
+    socket.config(rocket_ws::Config {
+        max_message_size: Some(max),
+        max_frame_size: Some(max),
+        ..Default::default()
+    })
+}
+
 fn done_channel(socket: WebSocket, text: String) -> Channel<'static> {
-    socket.channel(move |mut stream| {
+    capped(socket, QUIET_SOCKET_MAX).channel(move |mut stream| {
         Box::pin(async move {
             stream.send(rocket_ws::Message::text(text)).await?;
             Ok(())
@@ -1359,7 +1378,7 @@ fn setup_socket(
         counted: None,
     };
     guard.member();
-    Some(socket.channel(move |mut stream| {
+    Some(capped(socket, SETUP_SOCKET_MAX).channel(move |mut stream| {
         Box::pin(async move {
             let _counted = metrics::SocketGuard::new("setup");
             let mut changes = guard.found.room.subscribe();
@@ -1509,12 +1528,7 @@ fn chat_socket(
     {
         return Some(done_channel(socket, r#"{"type":"closed"}"#.to_string()));
     }
-    let config = rocket_ws::Config {
-        max_message_size: Some(chat::MAX_FRAME),
-        max_frame_size: Some(chat::MAX_FRAME),
-        ..Default::default()
-    };
-    Some(socket.config(config).channel(move |mut stream| {
+    Some(capped(socket, chat::MAX_FRAME).channel(move |mut stream| {
         Box::pin(async move {
             let _presence = found.chat.present(cookie.as_deref());
             let _counted = metrics::SocketGuard::new("chat");
@@ -1792,6 +1806,7 @@ fn play_command(
     let logged = usage::visitor(cookies).filter(|_| usage::consented(cookies));
     let visitor = player.id.clone();
     let tab = tab.map(str::to_string);
+    let socket = capped(socket, COMMAND_SOCKET_MAX);
     Some(socket.channel(move |mut stream| {
         Box::pin(async move {
             let _counted = metrics::SocketGuard::new("command");
@@ -1971,7 +1986,8 @@ fn relay(
     held: impl Send + 'static,
     subscribe: impl Fn() -> Option<(Vec<Message>, Receiver<Message>)> + Send + 'static,
 ) -> Channel<'static> {
-    socket.channel(move |stream| Box::pin(relay_loop(stream, kind, held, None, subscribe)))
+    capped(socket, QUIET_SOCKET_MAX)
+        .channel(move |stream| Box::pin(relay_loop(stream, kind, held, None, subscribe)))
 }
 
 /// `relay` for a seat's stream, which closes once another page or socket
@@ -1982,7 +1998,8 @@ fn relay_leased(
     lease: Lease,
     subscribe: impl Fn() -> Option<(Vec<Message>, Receiver<Message>)> + Send + 'static,
 ) -> Channel<'static> {
-    socket.channel(move |stream| Box::pin(relay_loop(stream, kind, (), Some(lease), subscribe)))
+    capped(socket, QUIET_SOCKET_MAX)
+        .channel(move |stream| Box::pin(relay_loop(stream, kind, (), Some(lease), subscribe)))
 }
 
 async fn relay_loop(
@@ -2043,7 +2060,7 @@ async fn taken_over(lease: &mut Option<Lease>) {
 /// a refused upgrade would look like a network error and be retried.
 fn close_with(socket: WebSocket, code: u16, reason: &'static str) -> Channel<'static> {
     metrics::socket_closed_by_server(reason);
-    socket.channel(move |mut stream| {
+    capped(socket, QUIET_SOCKET_MAX).channel(move |mut stream| {
         Box::pin(async move {
             let frame = CloseFrame {
                 code: CloseCode::from(code),
