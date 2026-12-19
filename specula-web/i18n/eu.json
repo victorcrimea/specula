@@ -170,6 +170,8 @@
   "Kick %(player)s? They cannot play this match again.": "%(player)s kanporatu? Ezin izango du partida hau berriro jokatu.",
   "Hide observer chat": "Ezkutatu behatzaileen txata",
   "Hide what observers write while you play.": "Ezkutatu behatzaileek idazten dutena jokatzen ari zaren bitartean.",
+  "Keep units and buildings apart": "Unitateak eta eraikinak bereizita",
+  "Never select units and buildings together, even when adding with Shift: adding the other kind starts a new selection.": "Ez hautatu inoiz unitateak eta eraikinak batera, ezta Shift-ekin gehitzean ere: beste mota gehitzeak hautapen berria hasten du.",
   "too many messages": "mezu gehiegi",
   "message too long": "mezua luzeegia da",
   "empty message": "mezu hutsa",

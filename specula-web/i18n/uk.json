@@ -170,6 +170,8 @@
   "Kick %(player)s? They cannot play this match again.": "Виключити %(player)s? Цей гравець більше не зможе грати в цю гру.",
   "Hide observer chat": "Сховати чат спостерігачів",
   "Hide what observers write while you play.": "Ховає те, що пишуть спостерігачі, поки ви граєте.",
+  "Keep units and buildings apart": "Не виділяти юнітів і будівлі разом",
+  "Never select units and buildings together, even when adding with Shift: adding the other kind starts a new selection.": "Юніти й будівлі ніколи не виділяються разом, навіть під час додавання з Shift: додавання іншого виду починає нове виділення.",
   "too many messages": "забагато повідомлень",
   "message too long": "повідомлення задовге",
   "empty message": "порожнє повідомлення",

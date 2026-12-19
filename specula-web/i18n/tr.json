@@ -170,6 +170,8 @@
   "Kick %(player)s? They cannot play this match again.": "%(player)s atılsın mı? Bu oyuncu bu maçı bir daha oynayamayacak.",
   "Hide observer chat": "Gözlemci sohbetini gizle",
   "Hide what observers write while you play.": "Sen oynarken gözlemcilerin yazdıklarını gizler.",
+  "Keep units and buildings apart": "Birimleri ve binaları ayrı tut",
+  "Never select units and buildings together, even when adding with Shift: adding the other kind starts a new selection.": "Birimler ve binalar, Shift ile eklerken bile asla birlikte seçilmez: diğer türü eklemek yeni bir seçim başlatır.",
   "too many messages": "çok fazla mesaj",
   "message too long": "mesaj çok uzun",
   "empty message": "boş mesaj",

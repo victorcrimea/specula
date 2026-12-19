@@ -1733,10 +1733,11 @@ body:not([data-debug="storage"]) #stats-storage { display: none; }
 </select></label>
 </div>
 <div class="pane" role="tabpanel" id="pane-gameplay" aria-labelledby="tab-gameplay" hidden>
-<label title="Decide whether units can be part of multiple control groups." data-i18n-attrs="title"><span data-i18n>Control group membership</span> <select id="control-group-membership">
+<label id="control-group-membership-setting" title="Decide whether units can be part of multiple control groups." data-i18n-attrs="title"><span data-i18n>Control group membership</span> <select id="control-group-membership">
 <option value="single" title="When adding a Unit or Structure to a control group, they are removed from other control groups. Use this choice if you want control groups to refer to distinct armies." data-i18n data-i18n-attrs="title">Single</option>
 <option value="multiple" title="Units and Structures can be part of multiple control groups. This is useful to keep control groups for distinct armies and a control group for the entire army simultaneously." data-i18n data-i18n-attrs="title">Multiple</option>
 </select></label>
+<label title="Never select units and buildings together, even when adding with Shift: adding the other kind starts a new selection." data-i18n-attrs="title"><span data-i18n>Keep units and buildings apart</span> <input id="selection-apart" type="checkbox"></label>
 </div>
 <div class="pane" role="tabpanel" id="pane-language" aria-labelledby="tab-language" hidden>
 <label data-i18n>Language <select id="language">

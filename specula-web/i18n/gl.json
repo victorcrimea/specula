@@ -170,6 +170,8 @@
   "Kick %(player)s? They cannot play this match again.": "Expulsar a %(player)s? Non poderá volver xogar esta partida.",
   "Hide observer chat": "Agochar o chat dos observadores",
   "Hide what observers write while you play.": "Agocha o que escriben os observadores mentres xogas.",
+  "Keep units and buildings apart": "Separar unidades e edificios",
+  "Never select units and buildings together, even when adding with Shift: adding the other kind starts a new selection.": "Non seleccionar nunca unidades e edificios xuntos, nin sequera ao engadir con Maiús: engadir o outro tipo comeza unha nova selección.",
   "too many messages": "demasiadas mensaxes",
   "message too long": "mensaxe demasiado longa",
   "empty message": "mensaxe baleira",

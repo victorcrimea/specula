@@ -170,6 +170,8 @@
   "Kick %(player)s? They cannot play this match again.": "Poistetaanko %(player)s? Hän ei voi enää pelata tätä peliä.",
   "Hide observer chat": "Piilota tarkkailijoiden keskustelu",
   "Hide what observers write while you play.": "Piilottaa tarkkailijoiden kirjoittamat viestit pelatessasi.",
+  "Keep units and buildings apart": "Pidä yksiköt ja rakennukset erillään",
+  "Never select units and buildings together, even when adding with Shift: adding the other kind starts a new selection.": "Yksiköitä ja rakennuksia ei koskaan valita yhdessä, ei edes Shiftillä lisättäessä: toisen tyypin lisääminen aloittaa uuden valinnan.",
   "too many messages": "liikaa viestejä",
   "message too long": "viesti on liian pitkä",
   "empty message": "tyhjä viesti",

@@ -6,6 +6,11 @@
 use std::collections::HashMap;
 use std::collections::HashSet;
 
+use crate::chat;
+
+/// Settings -> Gameplay, on by default (not in vanilla, V143).
+pub const APART_KEY: &str = "specula.selection.apart";
+
 /// `g_MaxSelectionSize` raised from the engine's 300, which is a GUI limit
 /// only: the simulation takes any entity list. A player's selection stays
 /// bounded so one order cannot cost the engine unbounded path work in a
@@ -17,6 +22,12 @@ const HIGHLIGHTED_ALPHA: f32 = 0.75;
 const ALWAYS_VISIBLE_ALPHA: f32 = 0.65;
 /// `CCmpSelectable::FADE_DURATION`, in seconds.
 const FADE_DURATION: f32 = 0.3;
+
+/// Whether units and buildings never share a selection: read at each pick,
+/// as `control_groups::disjoint`, so the setting needs no plumbing.
+pub fn apart() -> bool {
+    chat::setting(APART_KEY, true)
+}
 
 /// What the selection needs to know of an entity that exists.
 #[derive(Clone, Copy)]

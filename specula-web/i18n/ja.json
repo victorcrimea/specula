@@ -170,6 +170,8 @@
   "Kick %(player)s? They cannot play this match again.": "%(player)s をキックしますか？ このプレイヤーはこの試合に再参加できなくなります。",
   "Hide observer chat": "観戦者のチャットを隠す",
   "Hide what observers write while you play.": "プレイ中、観戦者の書き込みを表示しません。",
+  "Keep units and buildings apart": "ユニットと建物を分けて選択",
+  "Never select units and buildings together, even when adding with Shift: adding the other kind starts a new selection.": "ユニットと建物を一緒に選択しません。Shiftで追加するときも同様で、別の種類を追加すると新しい選択になります。",
   "too many messages": "メッセージが多すぎます",
   "message too long": "メッセージが長すぎます",
   "empty message": "メッセージが空です",

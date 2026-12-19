@@ -5383,16 +5383,21 @@ fn wire_idle(app: &Rc<RefCell<App>>, window: &web_sys::Window) {
 /// The control group hotkeys (input.js `hotkeypress` of
 /// `selection.group.*`: Ctrl saves, no modifier selects, Shift adds, the
 /// digits 1-9 and 0 and their numpad keys), the panel's buttons, and the
-/// Gameplay tab's membership setting.
+/// Gameplay tab's membership and selection settings.
 fn wire_control_groups(app: &Rc<RefCell<App>>, window: &web_sys::Window, document: &Document) {
     use control_groups::Action;
     use control_groups::Key;
+    if let Ok(checkbox) = element::<HtmlInputElement>(document, "selection-apart") {
+        checkbox.set_checked(selection::apart());
+        let box_ = checkbox.clone();
+        on_change(&checkbox, move || {
+            chat::store_setting(selection::APART_KEY, box_.checked());
+        });
+    }
     if app.borrow().uplink.is_none() {
-        // Only /play has groups, so only it has the tab.
-        for id in ["tab-gameplay", "pane-gameplay"] {
-            if let Some(element) = document.get_element_by_id(id) {
-                let _ = element.set_attribute("hidden", "");
-            }
+        // Only /play has groups; an observer still selects.
+        if let Some(element) = document.get_element_by_id("control-group-membership-setting") {
+            let _ = element.set_attribute("hidden", "");
         }
         return;
     }

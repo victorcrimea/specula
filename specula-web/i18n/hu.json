@@ -170,6 +170,8 @@
   "Kick %(player)s? They cannot play this match again.": "Kirúgja %(player)s játékost? Nem játszhat többet ebben a játékban.",
   "Hide observer chat": "Megfigyelők csevegésének elrejtése",
   "Hide what observers write while you play.": "Elrejti, amit a megfigyelők írnak, amíg te játszol.",
+  "Keep units and buildings apart": "Egységek és épületek külön",
+  "Never select units and buildings together, even when adding with Shift: adding the other kind starts a new selection.": "Egységek és épületek soha nem jelölhetők ki együtt, Shifttel hozzáadáskor sem: a másik fajta hozzáadása új kijelölést kezd.",
   "too many messages": "túl sok üzenet",
   "message too long": "az üzenet túl hosszú",
   "empty message": "üres üzenet",

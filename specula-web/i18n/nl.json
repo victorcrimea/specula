@@ -170,6 +170,8 @@
   "Kick %(player)s? They cannot play this match again.": "%(player)s verwijderen? Deze speler kan dit spel niet meer spelen.",
   "Hide observer chat": "Toeschouwerchat verbergen",
   "Hide what observers write while you play.": "Verbergt wat toeschouwers schrijven terwijl je speelt.",
+  "Keep units and buildings apart": "Eenheden en gebouwen gescheiden houden",
+  "Never select units and buildings together, even when adding with Shift: adding the other kind starts a new selection.": "Selecteer eenheden en gebouwen nooit samen, ook niet bij toevoegen met Shift: het andere soort toevoegen begint een nieuwe selectie.",
   "too many messages": "te veel berichten",
   "message too long": "bericht te lang",
   "empty message": "leeg bericht",

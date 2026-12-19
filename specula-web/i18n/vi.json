@@ -170,6 +170,8 @@
   "Kick %(player)s? They cannot play this match again.": "Đuổi %(player)s? Người này sẽ không thể chơi trận này nữa.",
   "Hide observer chat": "Ẩn trò chuyện của người xem",
   "Hide what observers write while you play.": "Ẩn những gì người xem viết khi bạn đang chơi.",
+  "Keep units and buildings apart": "Tách riêng đơn vị và công trình",
+  "Never select units and buildings together, even when adding with Shift: adding the other kind starts a new selection.": "Không bao giờ chọn đơn vị và công trình cùng lúc, kể cả khi thêm bằng Shift: thêm loại kia sẽ bắt đầu một lựa chọn mới.",
   "too many messages": "quá nhiều tin nhắn",
   "message too long": "tin nhắn quá dài",
   "empty message": "tin nhắn trống",

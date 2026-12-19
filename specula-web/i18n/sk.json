@@ -170,6 +170,8 @@
   "Kick %(player)s? They cannot play this match again.": "Vylúčiť %(player)s? Nebude môcť znova hrať túto hru.",
   "Hide observer chat": "Skryť chat pozorovateľov",
   "Hide what observers write while you play.": "Skryje, čo pozorovatelia píšu, kým hráš.",
+  "Keep units and buildings apart": "Nevyberať jednotky a budovy spolu",
+  "Never select units and buildings together, even when adding with Shift: adding the other kind starts a new selection.": "Jednotky a budovy sa nikdy nevyberú spolu, ani pri pridávaní so Shiftom: pridanie iného druhu začne nový výber.",
   "too many messages": "príliš veľa správ",
   "message too long": "správa je príliš dlhá",
   "empty message": "prázdna správa",

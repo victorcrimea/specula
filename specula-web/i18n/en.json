@@ -170,6 +170,8 @@
   "Kick %(player)s? They cannot play this match again.": "question before a kick; %(player)s is the player's name",
   "Hide observer chat": "settings checkbox label in the Chat tab: a player does not see what observers write in chat",
   "Hide what observers write while you play.": "tooltip of the Hide observer chat checkbox",
+  "Keep units and buildings apart": "settings checkbox label in the Gameplay tab: units and buildings are never selected together",
+  "Never select units and buildings together, even when adding with Shift: adding the other kind starts a new selection.": "tooltip of the Keep units and buildings apart checkbox",
   "too many messages": "chat refusal shown to the sender: they sent messages too fast and must wait",
   "message too long": "chat refusal shown to the sender: the text is longer than the limit",
   "empty message": "chat refusal shown to the sender: the message has no text",

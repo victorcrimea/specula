@@ -170,6 +170,8 @@
   "Kick %(player)s? They cannot play this match again.": "%(player)s 님을 추방하시겠습니까? 이 판에 다시 참여할 수 없습니다.",
   "Hide observer chat": "관전자 채팅 숨기기",
   "Hide what observers write while you play.": "플레이하는 동안 관전자가 쓰는 글을 숨깁니다.",
+  "Keep units and buildings apart": "유닛과 건물을 따로 선택",
+  "Never select units and buildings together, even when adding with Shift: adding the other kind starts a new selection.": "유닛과 건물은 Shift로 추가할 때도 함께 선택되지 않습니다. 다른 종류를 추가하면 새로 선택합니다.",
   "too many messages": "메시지가 너무 많습니다",
   "message too long": "메시지가 너무 깁니다",
   "empty message": "빈 메시지입니다",

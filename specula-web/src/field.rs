@@ -100,6 +100,7 @@ use crate::postproc::Post;
 use crate::postproc::Upscale;
 use crate::projectile;
 use crate::projectile::Flight;
+use crate::selection;
 use crate::selection::Lookup;
 use crate::selection::Selectee;
 use crate::selection::Selection;
@@ -2167,9 +2168,14 @@ impl Field {
                     continue;
                 }
             };
-            let first = if add {
+            let (ids, replace) = if add && selection::apart() {
+                self.apart(ids)
+            } else {
+                (ids, false)
+            };
+            let first = if add && !replace {
                 self.selection.add_list(&ids, look)
-            } else if remove {
+            } else if remove && !add {
                 self.selection.remove_list(&ids, look);
                 None
             } else {
@@ -2278,6 +2284,30 @@ impl Field {
             return ids;
         }
         pick::preferred(ids, has_class)
+    }
+
+    /// What an addition keeps while units and buildings stay apart, and
+    /// whether it replaces the selection: a group saved with both adds
+    /// its units only, as a band prefers them, and an addition of the
+    /// other kind than what is selected starts a new selection instead.
+    fn apart(&self, mut ids: Vec<u32>) -> (Vec<u32>, bool) {
+        let unit = |id: &u32| {
+            self.dot_details(*id).is_some_and(|(_, details)| {
+                pick::has_class(details, &self.entities.strings, "Unit")
+            })
+        };
+        let structure = |id: &u32| {
+            self.dot_details(*id).is_some_and(|(_, details)| {
+                pick::has_class(details, &self.entities.strings, "Structure")
+            })
+        };
+        if ids.iter().any(unit) && ids.iter().any(structure) {
+            ids.retain(|id| !structure(id));
+        }
+        let selected = self.selection.selected();
+        let replace = (ids.iter().any(unit) && selected.iter().any(structure))
+            || (ids.iter().any(structure) && selected.iter().any(unit));
+        (ids, replace)
     }
 
     /// `PickSimilarEntities` for a double click, or with `exact` a triple

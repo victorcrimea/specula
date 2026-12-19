@@ -170,6 +170,8 @@
   "Kick %(player)s? They cannot play this match again.": "踢出 %(player)s？该玩家将无法再参加本局游戏。",
   "Hide observer chat": "隐藏观战者聊天",
   "Hide what observers write while you play.": "游戏时隐藏观战者发送的内容。",
+  "Keep units and buildings apart": "单位与建筑分开选择",
+  "Never select units and buildings together, even when adding with Shift: adding the other kind starts a new selection.": "单位和建筑永不同时选中，即使按 Shift 添加也是如此：添加另一类会开始新的选择。",
   "too many messages": "消息过多",
   "message too long": "消息过长",
   "empty message": "消息为空",

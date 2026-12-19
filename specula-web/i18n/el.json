@@ -170,6 +170,8 @@
   "Kick %(player)s? They cannot play this match again.": "Αποβολή του %(player)s; Δεν θα μπορεί να ξαναπαίξει σε αυτό το παιχνίδι.",
   "Hide observer chat": "Απόκρυψη συνομιλίας παρατηρητών",
   "Hide what observers write while you play.": "Απόκρυψη όσων γράφουν οι παρατηρητές όσο παίζεις.",
+  "Keep units and buildings apart": "Χωριστή επιλογή μονάδων και κτιρίων",
+  "Never select units and buildings together, even when adding with Shift: adding the other kind starts a new selection.": "Μονάδες και κτίρια δεν επιλέγονται ποτέ μαζί, ούτε κατά την προσθήκη με Shift: η προσθήκη του άλλου είδους ξεκινά νέα επιλογή.",
   "too many messages": "πάρα πολλά μηνύματα",
   "message too long": "το μήνυμα είναι πολύ μεγάλο",
   "empty message": "κενό μήνυμα",

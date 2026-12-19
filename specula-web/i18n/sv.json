@@ -170,6 +170,8 @@
   "Kick %(player)s? They cannot play this match again.": "Sparka %(player)s? Spelaren kan inte spela den här matchen igen.",
   "Hide observer chat": "Dölj åskådarchatten",
   "Hide what observers write while you play.": "Döljer vad åskådare skriver medan du spelar.",
+  "Keep units and buildings apart": "Håll enheter och byggnader isär",
+  "Never select units and buildings together, even when adding with Shift: adding the other kind starts a new selection.": "Markera aldrig enheter och byggnader tillsammans, inte ens när du lägger till med Skift: att lägga till den andra sorten påbörjar en ny markering.",
   "too many messages": "för många meddelanden",
   "message too long": "meddelandet är för långt",
   "empty message": "tomt meddelande",

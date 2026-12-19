@@ -170,6 +170,8 @@
   "Kick %(player)s? They cannot play this match again.": "Expulsar %(player)s? No podrà tornar a jugar aquesta partida.",
   "Hide observer chat": "Amaga el xat dels observadors",
   "Hide what observers write while you play.": "Amaga el que escriuen els observadors mentre jugues.",
+  "Keep units and buildings apart": "Separar unitats i edificis",
+  "Never select units and buildings together, even when adding with Shift: adding the other kind starts a new selection.": "No seleccionar mai unitats i edificis junts, ni tan sols en afegir amb Maj: afegir l'altre tipus comença una selecció nova.",
   "too many messages": "massa missatges",
   "message too long": "missatge massa llarg",
   "empty message": "missatge buit",

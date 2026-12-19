@@ -170,6 +170,8 @@
   "Kick %(player)s? They cannot play this match again.": "Keluarkan %(player)s? Pemain ini tidak dapat bermain lagi di permainan ini.",
   "Hide observer chat": "Sembunyikan obrolan pengamat",
   "Hide what observers write while you play.": "Sembunyikan apa yang ditulis pengamat saat Anda bermain.",
+  "Keep units and buildings apart": "Pisahkan unit dan bangunan",
+  "Never select units and buildings together, even when adding with Shift: adding the other kind starts a new selection.": "Unit dan bangunan tidak pernah dipilih bersama, bahkan saat menambah dengan Shift: menambah jenis lain memulai pilihan baru.",
   "too many messages": "terlalu banyak pesan",
   "message too long": "pesan terlalu panjang",
   "empty message": "pesan kosong",
