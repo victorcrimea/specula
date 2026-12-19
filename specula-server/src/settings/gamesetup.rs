@@ -507,6 +507,23 @@ impl Settings {
         }
     }
 
+    /// Specula: the engine's attributes (Play this setup, a challenge)
+    /// carry no filter, and under "default" `update_map_list` would swap a
+    /// naval or demo map for the list's first; the first filter that lists
+    /// the map keeps the game's own.
+    fn filter_listing_map(&mut self, catalog: &Catalog) {
+        let (Some(kind), Some(Choice::Fixed(path))) = (self.map.kind, self.map.map.as_ref()) else {
+            return;
+        };
+        if let Some(filter) = MAP_FILTERS.iter().find(|filter| {
+            map_list(catalog, kind, filter.name)
+                .iter()
+                .any(|map| &map.path == path)
+        }) {
+            self.gui.map_filter = filter.name.to_string();
+        }
+    }
+
     /// The GUI's type watchers, which register after the classes'.
     fn choose_type(&mut self, catalog: &Catalog, kind: MapType) {
         self.set_map_type(catalog, kind);
@@ -880,6 +897,9 @@ impl Settings {
             match trial.from_init_attributes(catalog, batch) {
                 Ok(()) => settings = trial,
                 Err(error) => eprintln!("setup batch ignored: {error}"),
+            }
+            if batch["guiData"]["mapFilter"].as_str().is_none() {
+                settings.filter_listing_map(catalog);
             }
         }
         if let Some(mode) = batch
