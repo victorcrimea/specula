@@ -292,14 +292,11 @@ impl Settings {
         {
             self.set_pop_cap_type(catalog, name);
         }
+        // Vanilla takes any cap from attributes, not only a dropdown option: a
+        // challenge file may set one the setup page does not offer.
         if let Some(cap) = legacy("PopulationCap")
             .and_then(Value::as_u64)
             .and_then(|cap| u32::try_from(cap).ok())
-            && catalog
-                .population_capacities
-                .iter()
-                .find(|capacity| capacity.name == self.population.cap_type)
-                .is_some_and(|capacity| capacity.options.contains(&cap))
         {
             self.set_pop_cap(cap);
         }
