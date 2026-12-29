@@ -6,6 +6,7 @@
 //! for that view's models too, and for the start hold.
 
 use wasm_bindgen::JsCast;
+use wasm_bindgen::JsValue;
 use web_sys::Document;
 use web_sys::HtmlElement;
 
@@ -43,6 +44,23 @@ enum Stage {
     /// A seat's own view is in, the other players' are not yet.
     Waiting,
     Done,
+}
+
+impl Stage {
+    /// The load report's name of the stage (`speculaBoot` in index.html).
+    fn name(self) -> &'static str {
+        match self {
+            Stage::Graphics => "graphics",
+            Stage::Interface => "interface",
+            Stage::Index => "index",
+            Stage::Worker => "worker",
+            Stage::Stream => "stream",
+            Stage::Terrain => "terrain",
+            Stage::Models => "models",
+            Stage::Waiting => "waiting",
+            Stage::Done => "done",
+        }
+    }
 }
 
 /// What the page has so far, read each frame.
@@ -96,6 +114,10 @@ pub struct Boot {
     idle_since: Option<f64>,
     failed: bool,
     shown: String,
+    /// What the load report was last told, so it is told only changes.
+    reported_stage: Option<Stage>,
+    reported_seat: bool,
+    reported_bytes: u64,
 }
 
 impl Boot {
@@ -115,7 +137,11 @@ impl Boot {
             idle_since: None,
             failed: false,
             shown: String::new(),
+            reported_stage: None,
+            reported_seat: false,
+            reported_bytes: 0,
         };
+        boot.report_stage();
         boot.show(String::new(), None);
         Some(boot)
     }
@@ -133,6 +159,7 @@ impl Boot {
     /// behind it will come.
     pub fn fail(&mut self, error: &str) {
         self.failed = true;
+        report_failed(error);
         self.spinner.set_hidden(true);
         let text = lang::format(
             &lang::translate("Loading failed: %(error)s"),
@@ -145,6 +172,22 @@ impl Boot {
     pub fn frame(&mut self, now: f64, signals: &Signals) {
         if self.failed || self.stage == Stage::Done {
             return;
+        }
+        if signals.seat && !self.reported_seat {
+            self.reported_seat = true;
+            report("set", &["seat".into(), "1".into()]);
+        }
+        // Over the network only: a repeat visit's files come from the
+        // browser's storage and say nothing of the connection.
+        if signals.downloads.bytes != self.reported_bytes {
+            self.reported_bytes = signals.downloads.bytes;
+            report(
+                "set",
+                &[
+                    "assets".into(),
+                    JsValue::from_f64(self.reported_bytes as f64),
+                ],
+            );
         }
         if signals.nothing_to_load {
             self.finish();
@@ -249,11 +292,20 @@ impl Boot {
             }
             _ => None,
         };
+        self.report_stage();
         self.show(detail, wait);
+    }
+
+    fn report_stage(&mut self) {
+        if self.reported_stage != Some(self.stage) {
+            self.reported_stage = Some(self.stage);
+            report("mark", &[self.stage.name().into()]);
+        }
     }
 
     fn finish(&mut self) {
         self.stage = Stage::Done;
+        report("finish", &[]);
         let _ = self.root.set_attribute("data-done", "");
         let _ = self.root.set_attribute("aria-hidden", "true");
     }
@@ -282,4 +334,37 @@ impl Boot {
         self.wait.set_hidden(wait.is_none());
         self.wait.set_text_content(wait.as_deref());
     }
+}
+
+/// The renderer the page started, for the load report.
+pub fn report_renderer(backend: &str) {
+    report("set", &["renderer".into(), backend.into()]);
+}
+
+/// The page could not load; the report says at which stage.
+pub fn report_failed(error: &str) {
+    report("fail", &[error.into()]);
+}
+
+/// Calls `speculaBoot.<method>` of the page's load report, which sends one
+/// beacon when the loading screen ends, fails or the page is closed under
+/// it. A page without it has nothing to report.
+fn report(method: &str, args: &[JsValue]) {
+    let Some(window) = web_sys::window() else {
+        return;
+    };
+    let Ok(target) = js_sys::Reflect::get(&window, &"speculaBoot".into()) else {
+        return;
+    };
+    if !target.is_object() {
+        return;
+    }
+    let Ok(function) = js_sys::Reflect::get(&target, &method.into()) else {
+        return;
+    };
+    let Ok(function) = function.dyn_into::<js_sys::Function>() else {
+        return;
+    };
+    let array: js_sys::Array = args.iter().collect();
+    let _ = function.apply(&target, &array);
 }

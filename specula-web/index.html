@@ -2036,6 +2036,153 @@ for (const [id, foldLabel, unfoldLabel, folded] of [
   });
 })();
 </script>
+<script>
+// The load report: one beacon per page load, sent when the loading screen
+// ends, fails or the page is closed under it, so that a visitor who leaves
+// before the game shows can be told from one whose computer or connection
+// could not load it. boot.rs marks its stages through speculaBoot. Only
+// coarse device facts go in, never the GPU's or the browser's full name.
+(() => {
+  // The stages in order; a mark never goes back (a failed page builds a
+  // second loading screen, which starts at graphics again).
+  const order = ["engine", "compile", "graphics", "interface", "index", "worker",
+    "stream", "terrain", "models", "waiting", "done"];
+  const marks = [["engine", performance.now()]];
+  const facts = {};
+  let error = "";
+  let sent = false;
+  let hidden = document.visibilityState === "hidden";
+  let stall = 0;
+  let last = null;
+  const clean = (text) => String(text).replace(/\s+/g, " ").replace(/[^\x20-\x7e]/g, "?").slice(0, 200);
+  // The longest frame while loading and shown: a machine too weak for the
+  // page stalls here before it ever draws the game.
+  const watch = (now) => {
+    if (sent) return;
+    if (last !== null) stall = Math.max(stall, now - last);
+    last = now;
+    requestAnimationFrame(watch);
+  };
+  requestAnimationFrame(watch);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") hidden = true;
+    // A hidden tab draws no frames, which is no stall.
+    last = null;
+  });
+  addEventListener("error", (event) => {
+    if (!error && event.message) error = clean(event.message);
+  });
+  addEventListener("unhandledrejection", (event) => {
+    if (!error) error = clean(event.reason?.message ?? event.reason ?? "unhandled rejection");
+  });
+  document.getElementById("view")?.addEventListener("webglcontextlost", () => {
+    if (!error) error = "webgl context lost";
+  });
+
+  const ua = navigator.userAgent;
+  facts.browser = /Edg\//.test(ua) ? "edge" : /OPR\//.test(ua) ? "opera"
+    : /Firefox\//.test(ua) ? "firefox" : /Chrome\//.test(ua) ? "chrome"
+    : /Safari\//.test(ua) ? "safari" : "other";
+  facts.os = /Android/.test(ua) ? "android" : /iPhone|iPad|iPod/.test(ua) ? "ios"
+    : /Windows/.test(ua) ? "windows" : /Mac OS X/.test(ua) ? "mac"
+    : /CrOS/.test(ua) ? "chromeos" : /Linux/.test(ua) ? "linux" : "other";
+  facts.mobile = (navigator.userAgentData?.mobile ?? /Mobi|Android|iPhone|iPad/.test(ua)) ? "1" : "0";
+  facts.touch = matchMedia("(pointer: coarse)").matches ? "1" : "0";
+  if (navigator.hardwareConcurrency) facts.cores = String(navigator.hardwareConcurrency);
+  if (navigator.deviceMemory) facts.memory = String(navigator.deviceMemory);
+  const hundreds = (value) => Math.round(value / 100) * 100;
+  facts.screen = `${hundreds(screen.width)}x${hundreds(screen.height)}`;
+  const connection = navigator.connection;
+  if (connection) {
+    if (connection.effectiveType) facts.net = connection.effectiveType;
+    if (connection.downlink) facts.downlink = String(connection.downlink);
+    if (connection.saveData) facts.savedata = "1";
+  }
+  // What the GPU is, coarsely: its maker and whether it is a software
+  // renderer, which starts but draws a few frames a second.
+  const software = /swiftshader|llvmpipe|softpipe|lavapipe|basic render|software/i;
+  const maker = (name) => {
+    const text = name.toLowerCase();
+    for (const [key, words] of [["nvidia", ["nvidia", "geforce", "quadro"]],
+      ["amd", ["amd", "radeon", "ati "]], ["intel", ["intel"]], ["apple", ["apple"]],
+      ["qualcomm", ["adreno", "qualcomm"]], ["arm", ["mali", "arm"]],
+      ["imagination", ["powervr", "imagination"]]]) {
+      if (words.some((word) => text.includes(word))) return key;
+    }
+    return "other";
+  };
+  setTimeout(() => {
+    try {
+      const gl = document.createElement("canvas").getContext("webgl2");
+      facts.webgl2 = gl ? "1" : "0";
+      if (gl) {
+        const info = gl.getExtension("WEBGL_debug_renderer_info");
+        const name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || "");
+        facts.gpu = maker(name);
+        if (software.test(name)) facts.software = "1";
+        gl.getExtension("WEBGL_lose_context")?.loseContext();
+      }
+    } catch {
+      facts.webgl2 = "0";
+    }
+    if (!navigator.gpu) {
+      facts.webgpu = "0";
+      return;
+    }
+    navigator.gpu.requestAdapter().then((adapter) => {
+      facts.webgpu = adapter ? "1" : "0";
+      if (adapter?.info?.isFallbackAdapter) facts.software = "1";
+    }, () => { facts.webgpu = "0"; });
+  }, 0);
+
+  const send = (outcome) => {
+    if (sent) return;
+    sent = true;
+    const now = performance.now();
+    const stage = outcome === "done" ? "done" : marks[marks.length - 1][0];
+    const stages = marks
+      .map(([name, at], index) => `${name}=${Math.round((marks[index + 1]?.[1] ?? now) - at)}`)
+      .join(" ");
+    // The assets' speed from the index on, where their downloads start;
+    // a few hundred KB is too little to time.
+    const assets = Number(facts.assets) || 0;
+    const index = marks.find(([name]) => name === "index");
+    const assetKbps = assets >= 1e6 && index ? Math.round(assets * 8 / (now - index[1])) : "-";
+    let mode = "watch";
+    if (facts.seat === "1") mode = "play";
+    else if (new URLSearchParams(location.search).has("match")) mode = "replay";
+    const skip = new Set(["assets", "seat", "renderer", "wasm", "wasmkbps"]);
+    const device = Object.entries(facts)
+      .filter(([key]) => !skip.has(key))
+      .map(([key, value]) => `${key}=${clean(value).replace(/[ =]/g, "_")}`)
+      .join(" ");
+    const line = ["boot", outcome, stage, Math.round(now), stages,
+      facts.wasmkbps ?? "-", facts.wasm ?? "-", assets, assetKbps,
+      facts.renderer ?? "-", mode, hidden ? "1" : "0", Math.round(stall), device,
+      error || "-"].join("\t");
+    navigator.sendBeacon?.("/beat", line);
+  };
+
+  window.speculaBoot = {
+    mark(stage) {
+      const at = order.indexOf(stage);
+      if (sent || at <= order.indexOf(marks[marks.length - 1][0])) return;
+      marks.push([stage, performance.now()]);
+    },
+    set(key, value) {
+      facts[key] = String(value);
+    },
+    finish() {
+      send("done");
+    },
+    fail(reason) {
+      if (!error) error = clean(reason);
+      send("failed");
+    },
+  };
+  addEventListener("pagehide", () => send("closed"));
+})();
+</script>
 <script type="module">
 const glue = "/pkg/specula_web.js?v=GLUE";
 const wasm = "/pkg/specula_web_bg.wasm?v=WASM";
@@ -2064,6 +2211,19 @@ const showFirstVisit = () => {
   const entry = performance.getEntriesByName(new URL(wasm, location.href).href).pop();
   if (entry && entry.transferSize > entry.encodedBodySize / 2) bootHint.hidden = false;
 };
+// The wasm is the largest single file: its transfer times the connection,
+// unless it came from the cache.
+const reportEngine = () => {
+  const entry = performance.getEntriesByName(new URL(wasm, location.href).href).pop();
+  if (!entry) return;
+  if (entry.transferSize <= entry.encodedBodySize / 2) {
+    speculaBoot.set("wasm", "cached");
+    return;
+  }
+  speculaBoot.set("wasm", "network");
+  const ms = entry.responseEnd - entry.responseStart;
+  if (ms > 0) speculaBoot.set("wasmkbps", Math.round(entry.encodedBodySize * 8 / ms));
+};
 // Counted as it streams in, so the compile still starts before the end.
 const engine = async () => {
   const response = await fetch(wasm);
@@ -2073,11 +2233,14 @@ const engine = async () => {
     transform(chunk, controller) {
       done += chunk.byteLength;
       showEngine(done);
+      if (wasmSize > 0) speculaBoot.set("wasm", `partial${Math.floor(done * 100 / wasmSize)}`);
       controller.enqueue(chunk);
     },
     flush() {
+      speculaBoot.mark("compile");
       // The Resource Timing entry is added after the body ends.
       setTimeout(showFirstVisit, 200);
+      setTimeout(reportEngine, 200);
     },
   });
   return new Response(response.body.pipeThrough(counter), {
@@ -2099,7 +2262,14 @@ if (typeof WebAssembly.compileStreaming === "function") {
 }
 window.speculaWasmModule = wasmModule;
 // A failed compile has used up the response, so the glue fetches it anew.
-await init({ module_or_path: wasmModule ?? wasm });
+// Without TransformStream nothing marked the download's end.
+speculaBoot.mark("compile");
+try {
+  await init({ module_or_path: wasmModule ?? wasm });
+} catch (error) {
+  speculaBoot.fail(`engine: ${error?.message ?? error}`);
+  throw error;
+}
 observer_main(glue, wasm, selection, icons);
 </script>
 <script src="/feedback.js?v=FEEDBACK" defer></script>

@@ -401,6 +401,57 @@ impl Usage {
                 crate::metrics::render_failed();
                 self.log("fail", &visitor, &[reason]);
             }
+            // The game page's load report (`speculaBoot` in index.html).
+            [
+                "boot",
+                outcome,
+                stage,
+                total_ms,
+                stages,
+                wasm_kbps,
+                wasm,
+                asset_bytes,
+                asset_kbps,
+                renderer,
+                mode,
+                hidden,
+                stall_ms,
+                device,
+                error,
+            ] => {
+                let positive = |text: &str| {
+                    text.parse::<f64>()
+                        .ok()
+                        .filter(|value| value.is_finite() && *value > 0.0)
+                };
+                crate::metrics::boot(
+                    outcome,
+                    stage,
+                    renderer,
+                    positive(total_ms).map(|ms| ms / 1000.0),
+                    positive(wasm_kbps),
+                );
+                self.log(
+                    "boot",
+                    &visitor,
+                    &[
+                        outcome,
+                        stage,
+                        total_ms,
+                        stages,
+                        wasm_kbps,
+                        wasm,
+                        asset_bytes,
+                        asset_kbps,
+                        renderer,
+                        mode,
+                        hidden,
+                        stall_ms,
+                        device,
+                        error,
+                    ],
+                );
+            }
             _ => {}
         }
     }

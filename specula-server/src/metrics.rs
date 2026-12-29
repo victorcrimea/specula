@@ -77,6 +77,32 @@ const SLOT_STATES: &[&str] = &[
     "demo_used",
 ];
 const RENDERERS: &[&str] = &["webgpu", "webgl2", "other"];
+/// The game page's load stages as its load report names them, `other` for
+/// anything else; `none` is a page whose renderer had not started.
+const BOOT_STAGES: &[&str] = &[
+    "engine",
+    "compile",
+    "graphics",
+    "interface",
+    "index",
+    "worker",
+    "stream",
+    "terrain",
+    "models",
+    "waiting",
+    "done",
+    "other",
+];
+const BOOT_OUTCOMES: &[&str] = &["done", "closed", "failed"];
+const BOOT_RENDERERS: &[&str] = &["webgpu", "webgl2", "none"];
+// From a cached page in a moment to a phone giving up after minutes.
+const BOOT_SECONDS_BUCKETS: &[f64] = &[
+    1.0, 2.0, 5.0, 10.0, 20.0, 30.0, 45.0, 60.0, 90.0, 120.0, 180.0, 300.0,
+];
+// Kilobits a second, from a weak mobile link to a fast line.
+const DOWNLOAD_KBPS_BUCKETS: &[f64] = &[
+    250.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0, 20000.0, 50000.0, 100000.0, 200000.0, 500000.0,
+];
 const ADMIN_SWITCHES: &[&str] = &["anonymous_play", "new_games"];
 const BAN_KINDS: &[&str] = &["player", "discord", "ip"];
 const BANNED_ACTIONS: &[&str] = &["host", "join", "chat", "flare", "signin"];
@@ -290,6 +316,34 @@ static BEATS: LazyLock<IntCounterVec> = LazyLock::new(|| {
         "specula_client_beats_total",
         "Usage beats the pages sent, by renderer",
         &["renderer"]
+    )
+    .unwrap()
+});
+
+static BOOT_OUTCOME: LazyLock<IntCounterVec> = LazyLock::new(|| {
+    register_int_counter_vec!(
+        "specula_boot_outcome_total",
+        "Game page loads by how they ended (done, closed under the loading screen, failed), the stage reached and the renderer",
+        &["stage", "outcome", "renderer"]
+    )
+    .unwrap()
+});
+
+static BOOT_SECONDS: LazyLock<HistogramVec> = LazyLock::new(|| {
+    register_histogram_vec!(
+        "specula_boot_seconds",
+        "Seconds from the game page's navigation to its loading screen ending, of the loads that ended",
+        &["renderer"],
+        BOOT_SECONDS_BUCKETS.to_vec()
+    )
+    .unwrap()
+});
+
+static DOWNLOAD_SPEED: LazyLock<Histogram> = LazyLock::new(|| {
+    register_histogram!(
+        "specula_download_speed_kbps",
+        "Kilobits a second of the game engine's download, of the pages that did not have it cached",
+        DOWNLOAD_KBPS_BUCKETS.to_vec()
     )
     .unwrap()
 });
@@ -658,6 +712,15 @@ pub fn init() {
         BEATS.with_label_values(&[renderer]);
     }
     LazyLock::force(&RENDER_FAILURES);
+    for renderer in BOOT_RENDERERS {
+        BOOT_SECONDS.with_label_values(&[renderer]);
+        for outcome in BOOT_OUTCOMES {
+            for stage in BOOT_STAGES {
+                BOOT_OUTCOME.with_label_values(&[stage, outcome, renderer]);
+            }
+        }
+    }
+    LazyLock::force(&DOWNLOAD_SPEED);
     LazyLock::force(&HTTP_REQUESTS);
     LazyLock::force(&HTTP_DURATION);
     LazyLock::force(&ENGINES_RUNNING);
@@ -900,6 +963,35 @@ pub fn beat(renderer: &str) {
 
 pub fn render_failed() {
     RENDER_FAILURES.inc();
+}
+
+/// A game page's load report: how it ended, at which stage, with which
+/// renderer (the page's own name for it), after `seconds`, and the engine
+/// download's speed when it came over the network.
+pub fn boot(outcome: &str, stage: &str, renderer: &str, seconds: Option<f64>, kbps: Option<f64>) {
+    let Some(outcome) = BOOT_OUTCOMES.iter().find(|known| **known == outcome) else {
+        return;
+    };
+    let stage = BOOT_STAGES
+        .iter()
+        .find(|known| **known == stage)
+        .unwrap_or(&"other");
+    let renderer = match renderer.to_ascii_lowercase().as_str() {
+        "webgpu" => "webgpu",
+        "webgl" | "webgl2" => "webgl2",
+        _ => "none",
+    };
+    BOOT_OUTCOME
+        .with_label_values(&[stage, outcome, renderer])
+        .inc();
+    if *outcome == "done"
+        && let Some(seconds) = seconds
+    {
+        BOOT_SECONDS.with_label_values(&[renderer]).observe(seconds);
+    }
+    if let Some(kbps) = kbps {
+        DOWNLOAD_SPEED.observe(kbps);
+    }
 }
 
 /// Counts every response by its route, so a websocket's upgrade and a

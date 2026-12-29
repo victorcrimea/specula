@@ -984,6 +984,7 @@ impl Field {
             backend,
             adapter,
         } = gpu::init(canvas.clone()).await?;
+        crate::boot::report_renderer(backend);
         let bc = device
             .features()
             .contains(wgpu::Features::TEXTURE_COMPRESSION_BC);
