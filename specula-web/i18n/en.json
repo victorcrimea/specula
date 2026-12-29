@@ -432,5 +432,12 @@
   "play an open challenge long enough first": "reason a password account cannot be created, shown after 'Cannot create the account:'; this browser has no long enough result in a challenge that is open now",
   "the password is too short or too long": "reason a password account cannot be created, shown after 'Cannot create the account:'; the password length is outside the allowed range",
   "wrong nickname or password": "reason a password sign-in fails, shown after 'Cannot sign in:'; the nickname has no password account or the password is wrong (deliberately not saying which)",
-  "too many tries; wait and try again": "reason a password sign-in or password account creation is refused, shown after 'Cannot sign in:' or 'Cannot create the account:'; too many wrong tries from this address lately, or too many password tries on the server at this moment"
+  "too many tries; wait and try again": "reason a password sign-in or password account creation is refused, shown after 'Cannot sign in:' or 'Cannot create the account:'; too many wrong tries from this address lately, or too many password tries on the server at this moment",
+  "Sound": "setup page checkbox label: play chimes for joins and chat messages",
+  "Play a chime when someone joins or writes a chat message. Sound starts after you click or press a key on this page.": "tooltip of the setup page Sound checkbox: the browser needs a click or key press before audio can start",
+  "Join notifications": "setup page checkbox label: show system notifications when someone joins while the tab is hidden",
+  "Show a system notification when someone joins while this tab is hidden.": "tooltip of the setup page Join notifications checkbox",
+  "Notifications need HTTPS and a browser that supports them.": "setup page status when this browser or connection cannot show notifications",
+  "Notifications were not enabled. Check this site's notification permission in your browser.": "setup page status when notification permission was refused or a notification could not be created",
+  "%(name)s joined the setup.": "system notification body when another participant joins or returns to the setup; %(name)s is their nickname"
 }

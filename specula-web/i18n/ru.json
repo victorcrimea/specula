@@ -432,5 +432,12 @@
   "play an open challenge long enough first": "сначала продержитесь достаточно долго в открытом испытании",
   "the password is too short or too long": "пароль слишком короткий или слишком длинный",
   "wrong nickname or password": "неверный никнейм или пароль",
-  "too many tries; wait and try again": "слишком много попыток; подождите и попробуйте снова"
+  "too many tries; wait and try again": "слишком много попыток; подождите и попробуйте снова",
+  "Sound": "Звук",
+  "Play a chime when someone joins or writes a chat message. Sound starts after you click or press a key on this page.": "Воспроизводить звук, когда кто-то присоединяется или пишет сообщение в чате. Звук включается после щелчка или нажатия клавиши на этой странице.",
+  "Join notifications": "Уведомления о присоединении",
+  "Show a system notification when someone joins while this tab is hidden.": "Показывать системное уведомление, когда кто-то присоединяется, пока эта вкладка скрыта.",
+  "Notifications need HTTPS and a browser that supports them.": "Для уведомлений нужны HTTPS и поддерживающий их браузер.",
+  "Notifications were not enabled. Check this site's notification permission in your browser.": "Уведомления не включены. Проверьте разрешение на уведомления для этого сайта в браузере.",
+  "%(name)s joined the setup.": "%(name)s присоединился к настройке игры."
 }

@@ -432,5 +432,12 @@
   "play an open challenge long enough first": "παίξτε πρώτα αρκετά μια ανοιχτή πρόκληση",
   "the password is too short or too long": "ο κωδικός είναι πολύ σύντομος ή πολύ μεγάλος",
   "wrong nickname or password": "λάθος ψευδώνυμο ή κωδικός",
-  "too many tries; wait and try again": "πάρα πολλές προσπάθειες· περιμένετε και δοκιμάστε ξανά"
+  "too many tries; wait and try again": "πάρα πολλές προσπάθειες· περιμένετε και δοκιμάστε ξανά",
+  "Sound": "Ήχος",
+  "Play a chime when someone joins or writes a chat message. Sound starts after you click or press a key on this page.": "Αναπαραγωγή ήχου όταν κάποιος συμμετέχει ή γράφει μήνυμα συνομιλίας. Ο ήχος ξεκινά αφού κάνετε κλικ ή πατήσετε ένα πλήκτρο σε αυτή τη σελίδα.",
+  "Join notifications": "Ειδοποιήσεις συμμετοχής",
+  "Show a system notification when someone joins while this tab is hidden.": "Εμφάνιση ειδοποίησης συστήματος όταν κάποιος συμμετέχει ενώ αυτή η καρτέλα είναι κρυφή.",
+  "Notifications need HTTPS and a browser that supports them.": "Οι ειδοποιήσεις απαιτούν HTTPS και πρόγραμμα περιήγησης που τις υποστηρίζει.",
+  "Notifications were not enabled. Check this site's notification permission in your browser.": "Οι ειδοποιήσεις δεν ενεργοποιήθηκαν. Ελέγξτε την άδεια ειδοποιήσεων αυτού του ιστότοπου στο πρόγραμμα περιήγησής σας.",
+  "%(name)s joined the setup.": "Ο χρήστης %(name)s συμμετείχε στη ρύθμιση αγώνα."
 }

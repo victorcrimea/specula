@@ -432,5 +432,12 @@
   "play an open challenge long enough first": "hãy chơi một thử thách đang mở đủ lâu trước",
   "the password is too short or too long": "mật khẩu quá ngắn hoặc quá dài",
   "wrong nickname or password": "sai biệt danh hoặc mật khẩu",
-  "too many tries; wait and try again": "quá nhiều lần thử; hãy đợi rồi thử lại"
+  "too many tries; wait and try again": "quá nhiều lần thử; hãy đợi rồi thử lại",
+  "Sound": "Âm thanh",
+  "Play a chime when someone joins or writes a chat message. Sound starts after you click or press a key on this page.": "Phát âm thanh khi có người tham gia hoặc viết tin nhắn trò chuyện. Âm thanh bắt đầu sau khi bạn nhấp hoặc nhấn phím trên trang này.",
+  "Join notifications": "Thông báo tham gia",
+  "Show a system notification when someone joins while this tab is hidden.": "Hiển thị thông báo hệ thống khi có người tham gia trong lúc thẻ này bị ẩn.",
+  "Notifications need HTTPS and a browser that supports them.": "Thông báo cần HTTPS và trình duyệt hỗ trợ.",
+  "Notifications were not enabled. Check this site's notification permission in your browser.": "Thông báo chưa được bật. Hãy kiểm tra quyền thông báo của trang web này trong trình duyệt.",
+  "%(name)s joined the setup.": "%(name)s đã tham gia thiết lập trận đấu."
 }

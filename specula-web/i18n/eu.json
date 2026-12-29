@@ -432,5 +432,12 @@
   "play an open challenge long enough first": "jokatu lehenik erronka ireki bat behar adina denboraz",
   "the password is too short or too long": "pasahitza laburregia edo luzeegia da",
   "wrong nickname or password": "ezizen edo pasahitz okerra",
-  "too many tries; wait and try again": "saiakera gehiegi; itxaron eta saiatu berriro"
+  "too many tries; wait and try again": "saiakera gehiegi; itxaron eta saiatu berriro",
+  "Sound": "Soinua",
+  "Play a chime when someone joins or writes a chat message. Sound starts after you click or press a key on this page.": "Erreproduzitu soinu bat norbaitek bat egiten duenean edo txat-mezu bat idazten duenean. Soinua orrialde honetan klik egin edo tekla bat sakatu ondoren hasten da.",
+  "Join notifications": "Bat egiteko jakinarazpenak",
+  "Show a system notification when someone joins while this tab is hidden.": "Erakutsi sistemako jakinarazpena norbaitek bat egiten duenean fitxa ezkutatuta dagoela.",
+  "Notifications need HTTPS and a browser that supports them.": "Jakinarazpenek HTTPS eta onartzen duen nabigatzailea behar dituzte.",
+  "Notifications were not enabled. Check this site's notification permission in your browser.": "Ez ziren jakinarazpenak gaitu. Egiaztatu gune honen jakinarazpen-baimena nabigatzailean.",
+  "%(name)s joined the setup.": "%(name)s erabiltzailea partidaren konfigurazioan sartu da."
 }

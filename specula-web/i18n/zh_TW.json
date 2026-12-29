@@ -432,5 +432,12 @@
   "play an open challenge long enough first": "請先在開放中的挑戰裡撐過足夠長的時間",
   "the password is too short or too long": "密碼太短或太長",
   "wrong nickname or password": "暱稱或密碼錯誤",
-  "too many tries; wait and try again": "嘗試次數過多；請稍候再試"
+  "too many tries; wait and try again": "嘗試次數過多；請稍候再試",
+  "Sound": "聲音",
+  "Play a chime when someone joins or writes a chat message. Sound starts after you click or press a key on this page.": "當有人加入或傳送聊天訊息時播放提示音。在此頁面上按一下或按下按鍵後才會開始播放聲音。",
+  "Join notifications": "加入通知",
+  "Show a system notification when someone joins while this tab is hidden.": "當此分頁隱藏且有人加入時顯示系統通知。",
+  "Notifications need HTTPS and a browser that supports them.": "通知需要 HTTPS 和支援通知的瀏覽器。",
+  "Notifications were not enabled. Check this site's notification permission in your browser.": "通知未啟用。請在瀏覽器中檢查此網站的通知權限。",
+  "%(name)s joined the setup.": "%(name)s 加入了比賽設定。"
 }

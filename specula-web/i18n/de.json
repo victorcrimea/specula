@@ -432,5 +432,12 @@
   "play an open challenge long enough first": "spiele zuerst lange genug eine offene Herausforderung",
   "the password is too short or too long": "das Passwort ist zu kurz oder zu lang",
   "wrong nickname or password": "falscher Spielername oder falsches Passwort",
-  "too many tries; wait and try again": "zu viele Versuche; warte und versuche es erneut"
+  "too many tries; wait and try again": "zu viele Versuche; warte und versuche es erneut",
+  "Sound": "Ton",
+  "Play a chime when someone joins or writes a chat message. Sound starts after you click or press a key on this page.": "Einen Ton abspielen, wenn jemand beitritt oder eine Chatnachricht schreibt. Der Ton startet, nachdem Sie auf dieser Seite klicken oder eine Taste drücken.",
+  "Join notifications": "Beitrittsbenachrichtigungen",
+  "Show a system notification when someone joins while this tab is hidden.": "Eine Systembenachrichtigung anzeigen, wenn jemand beitritt, während dieser Tab ausgeblendet ist.",
+  "Notifications need HTTPS and a browser that supports them.": "Benachrichtigungen erfordern HTTPS und einen Browser, der sie unterstützt.",
+  "Notifications were not enabled. Check this site's notification permission in your browser.": "Benachrichtigungen wurden nicht aktiviert. Prüfen Sie die Benachrichtigungsberechtigung dieser Website in Ihrem Browser.",
+  "%(name)s joined the setup.": "%(name)s ist dem Spiel-Setup beigetreten."
 }

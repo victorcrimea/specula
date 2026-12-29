@@ -432,5 +432,12 @@
   "play an open challenge long enough first": "spela först en öppen utmaning tillräckligt länge",
   "the password is too short or too long": "lösenordet är för kort eller för långt",
   "wrong nickname or password": "fel smeknamn eller lösenord",
-  "too many tries; wait and try again": "för många försök; vänta och försök igen"
+  "too many tries; wait and try again": "för många försök; vänta och försök igen",
+  "Sound": "Ljud",
+  "Play a chime when someone joins or writes a chat message. Sound starts after you click or press a key on this page.": "Spela upp ett ljud när någon ansluter eller skriver ett chattmeddelande. Ljudet startar efter att du klickar eller trycker på en tangent på den här sidan.",
+  "Join notifications": "Anslutningsaviseringar",
+  "Show a system notification when someone joins while this tab is hidden.": "Visa en systemavisering när någon ansluter medan fliken är dold.",
+  "Notifications need HTTPS and a browser that supports them.": "Aviseringar kräver HTTPS och en webbläsare som stöder dem.",
+  "Notifications were not enabled. Check this site's notification permission in your browser.": "Aviseringar aktiverades inte. Kontrollera webbplatsens aviseringsbehörighet i webbläsaren.",
+  "%(name)s joined the setup.": "%(name)s anslöt till spelinställningarna."
 }

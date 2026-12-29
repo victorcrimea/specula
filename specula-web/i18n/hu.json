@@ -432,5 +432,12 @@
   "play an open challenge long enough first": "előbb játsszon elég ideig egy nyitott kihívást",
   "the password is too short or too long": "a jelszó túl rövid vagy túl hosszú",
   "wrong nickname or password": "hibás becenév vagy jelszó",
-  "too many tries; wait and try again": "túl sok próbálkozás; várjon, és próbálja újra"
+  "too many tries; wait and try again": "túl sok próbálkozás; várjon, és próbálja újra",
+  "Sound": "Hang",
+  "Play a chime when someone joins or writes a chat message. Sound starts after you click or press a key on this page.": "Hang lejátszása, amikor valaki csatlakozik vagy chatüzenetet ír. A hang azután indul, hogy kattintasz vagy billentyűt nyomsz ezen az oldalon.",
+  "Join notifications": "Csatlakozási értesítések",
+  "Show a system notification when someone joins while this tab is hidden.": "Rendszerértesítés megjelenítése, amikor valaki csatlakozik, miközben ez a lap rejtett.",
+  "Notifications need HTTPS and a browser that supports them.": "Az értesítésekhez HTTPS és azt támogató böngésző szükséges.",
+  "Notifications were not enabled. Check this site's notification permission in your browser.": "Az értesítések nem lettek engedélyezve. Ellenőrizd a webhely értesítési engedélyét a böngésződben.",
+  "%(name)s joined the setup.": "%(name)s csatlakozott a játék beállításaihoz."
 }

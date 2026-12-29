@@ -432,5 +432,12 @@
   "play an open challenge long enough first": "önce açık bir meydan okumayı yeterince uzun oynayın",
   "the password is too short or too long": "parola çok kısa ya da çok uzun",
   "wrong nickname or password": "yanlış takma ad veya parola",
-  "too many tries; wait and try again": "çok fazla deneme; bekleyip yeniden deneyin"
+  "too many tries; wait and try again": "çok fazla deneme; bekleyip yeniden deneyin",
+  "Sound": "Ses",
+  "Play a chime when someone joins or writes a chat message. Sound starts after you click or press a key on this page.": "Birisi katıldığında veya sohbet mesajı yazdığında bir zil sesi çal. Ses, bu sayfada tıkladıktan veya bir tuşa bastıktan sonra başlar.",
+  "Join notifications": "Katılım bildirimleri",
+  "Show a system notification when someone joins while this tab is hidden.": "Bu sekme gizliyken birisi katıldığında sistem bildirimi göster.",
+  "Notifications need HTTPS and a browser that supports them.": "Bildirimler HTTPS ve bunu destekleyen bir tarayıcı gerektirir.",
+  "Notifications were not enabled. Check this site's notification permission in your browser.": "Bildirimler etkinleştirilmedi. Bu sitenin bildirim iznini tarayıcınızda kontrol edin.",
+  "%(name)s joined the setup.": "%(name)s oyun ayarlarına katıldı."
 }

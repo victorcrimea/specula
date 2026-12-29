@@ -432,5 +432,12 @@
   "play an open challenge long enough first": "まず開催中のチャレンジを十分に長く遊んでください",
   "the password is too short or too long": "パスワードが短すぎるか長すぎます",
   "wrong nickname or password": "ニックネームかパスワードが違います",
-  "too many tries; wait and try again": "試行回数が多すぎます。しばらく待ってから再試行してください"
+  "too many tries; wait and try again": "試行回数が多すぎます。しばらく待ってから再試行してください",
+  "Sound": "サウンド",
+  "Play a chime when someone joins or writes a chat message. Sound starts after you click or press a key on this page.": "誰かが参加したときやチャットメッセージを書いたときにチャイムを鳴らします。サウンドは、このページでクリックするかキーを押した後に開始されます。",
+  "Join notifications": "参加通知",
+  "Show a system notification when someone joins while this tab is hidden.": "このタブが非表示のときに誰かが参加したら、システム通知を表示します。",
+  "Notifications need HTTPS and a browser that supports them.": "通知には HTTPS と対応ブラウザが必要です。",
+  "Notifications were not enabled. Check this site's notification permission in your browser.": "通知は有効になりませんでした。ブラウザでこのサイトの通知許可を確認してください。",
+  "%(name)s joined the setup.": "%(name)s がゲーム設定に参加しました。"
 }

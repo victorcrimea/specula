@@ -432,5 +432,12 @@
   "play an open challenge long enough first": "nejprve hrajte otevřenou výzvu dostatečně dlouho",
   "the password is too short or too long": "heslo je příliš krátké nebo příliš dlouhé",
   "wrong nickname or password": "špatná přezdívka nebo heslo",
-  "too many tries; wait and try again": "příliš mnoho pokusů; počkejte a zkuste to znovu"
+  "too many tries; wait and try again": "příliš mnoho pokusů; počkejte a zkuste to znovu",
+  "Sound": "Zvuk",
+  "Play a chime when someone joins or writes a chat message. Sound starts after you click or press a key on this page.": "Přehrát tón, když se někdo připojí nebo napíše zprávu do chatu. Zvuk se spustí po kliknutí nebo stisku klávesy na této stránce.",
+  "Join notifications": "Oznámení o připojení",
+  "Show a system notification when someone joins while this tab is hidden.": "Zobrazit systémové oznámení, když se někdo připojí, zatímco je tato karta skrytá.",
+  "Notifications need HTTPS and a browser that supports them.": "Oznámení vyžadují HTTPS a prohlížeč, který je podporuje.",
+  "Notifications were not enabled. Check this site's notification permission in your browser.": "Oznámení nebyla zapnuta. Zkontrolujte oprávnění tohoto webu k oznámením v prohlížeči.",
+  "%(name)s joined the setup.": "%(name)s se připojil(a) k přípravě hry."
 }

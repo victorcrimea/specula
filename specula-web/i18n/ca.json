@@ -432,5 +432,12 @@
   "play an open challenge long enough first": "primer juga prou temps un repte obert",
   "the password is too short or too long": "la contrasenya és massa curta o massa llarga",
   "wrong nickname or password": "sobrenom o contrasenya incorrectes",
-  "too many tries; wait and try again": "massa intents; espera i torna-ho a provar"
+  "too many tries; wait and try again": "massa intents; espera i torna-ho a provar",
+  "Sound": "So",
+  "Play a chime when someone joins or writes a chat message. Sound starts after you click or press a key on this page.": "Reprodueix un senyal quan algú s'uneix o escriu un missatge de xat. El so comença després de fer clic o prémer una tecla en aquesta pàgina.",
+  "Join notifications": "Notificacions d'unió",
+  "Show a system notification when someone joins while this tab is hidden.": "Mostra una notificació del sistema quan algú s'uneix mentre aquesta pestanya està oculta.",
+  "Notifications need HTTPS and a browser that supports them.": "Les notificacions necessiten HTTPS i un navegador compatible.",
+  "Notifications were not enabled. Check this site's notification permission in your browser.": "No s'han activat les notificacions. Comprova el permís de notificacions d'aquest lloc al navegador.",
+  "%(name)s joined the setup.": "%(name)s s'ha unit a la configuració."
 }

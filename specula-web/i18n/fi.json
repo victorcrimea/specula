@@ -432,5 +432,12 @@
   "play an open challenge long enough first": "pelaa ensin avointa haastetta tarpeeksi kauan",
   "the password is too short or too long": "salasana on liian lyhyt tai liian pitkä",
   "wrong nickname or password": "väärä nimimerkki tai salasana",
-  "too many tries; wait and try again": "liian monta yritystä; odota ja yritä uudelleen"
+  "too many tries; wait and try again": "liian monta yritystä; odota ja yritä uudelleen",
+  "Sound": "Ääni",
+  "Play a chime when someone joins or writes a chat message. Sound starts after you click or press a key on this page.": "Toista ääni, kun joku liittyy tai kirjoittaa chat-viestin. Ääni alkaa, kun napsautat tai painat näppäintä tällä sivulla.",
+  "Join notifications": "Liittymisilmoitukset",
+  "Show a system notification when someone joins while this tab is hidden.": "Näytä järjestelmäilmoitus, kun joku liittyy tämän välilehden ollessa piilotettuna.",
+  "Notifications need HTTPS and a browser that supports them.": "Ilmoitukset vaativat HTTPS:n ja selaimen, joka tukee niitä.",
+  "Notifications were not enabled. Check this site's notification permission in your browser.": "Ilmoituksia ei otettu käyttöön. Tarkista tämän sivuston ilmoituslupa selaimesta.",
+  "%(name)s joined the setup.": "%(name)s liittyi pelin asetuksiin."
 }

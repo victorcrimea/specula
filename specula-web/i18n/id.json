@@ -432,5 +432,12 @@
   "play an open challenge long enough first": "mainkan dulu tantangan yang dibuka cukup lama",
   "the password is too short or too long": "kata sandi terlalu pendek atau terlalu panjang",
   "wrong nickname or password": "nama panggilan atau kata sandi salah",
-  "too many tries; wait and try again": "terlalu banyak percobaan; tunggu lalu coba lagi"
+  "too many tries; wait and try again": "terlalu banyak percobaan; tunggu lalu coba lagi",
+  "Sound": "Suara",
+  "Play a chime when someone joins or writes a chat message. Sound starts after you click or press a key on this page.": "Putar bunyi saat seseorang bergabung atau menulis pesan obrolan. Suara dimulai setelah Anda mengeklik atau menekan tombol di halaman ini.",
+  "Join notifications": "Notifikasi bergabung",
+  "Show a system notification when someone joins while this tab is hidden.": "Tampilkan notifikasi sistem saat seseorang bergabung selagi tab ini tersembunyi.",
+  "Notifications need HTTPS and a browser that supports them.": "Notifikasi memerlukan HTTPS dan browser yang mendukungnya.",
+  "Notifications were not enabled. Check this site's notification permission in your browser.": "Notifikasi tidak diaktifkan. Periksa izin notifikasi situs ini di browser Anda.",
+  "%(name)s joined the setup.": "%(name)s bergabung ke penyiapan pertandingan."
 }

@@ -54,6 +54,7 @@ const UNLIMITED_POPULATION: f64 = 10000.0;
 /// The sliders' lowest value for the durations (`Sliders/*Duration.js`).
 const RELIC_DURATION_MIN: f64 = 0.0;
 
+mod alerts;
 mod map_browser;
 
 type Shared = Rc<RefCell<Page>>;
@@ -465,6 +466,10 @@ struct Page {
     spectator_buttons: HashMap<usize, (HtmlButtonElement, HtmlButtonElement)>,
     /// The map browser dialog (`MapBrowser.js`).
     map_browser: map_browser::MapBrowser,
+    alerts: alerts::Alerts,
+    /// The last setup state's `present` flags by member index. None until
+    /// the first state, which must not alert for everyone already here.
+    member_presence: Option<HashMap<usize, bool>>,
     /// The seated player's warm-up: the asset store, made once seated, for
     /// its index; the crawl of its civ's starting entities; and the percent
     /// last told the server.
@@ -549,6 +554,8 @@ pub async fn run() -> Result<(), String> {
         done: false,
         spectator_buttons: HashMap::new(),
         map_browser: map_browser::MapBrowser::new(&document)?,
+        alerts: alerts::Alerts::new(&document)?,
+        member_presence: None,
         warm_store: None,
         warm_crawl: None,
         warm_sent: None,
@@ -561,6 +568,7 @@ pub async fn run() -> Result<(), String> {
     lang::wire_selector(select, move || render(&redraw)).await;
 
     wire_static(&page);
+    alerts::wire(&page);
     map_browser::wire(&page);
     connect(&page);
     wire_chat(&page);
@@ -650,7 +658,11 @@ fn render_chat(shared: &Shared) {
         page.dom.error.set_text_content(Some(&translate(&reason)));
         show(&page.dom.error, true);
     }
-    let mut fresh = chat.take_fresh();
+    let fresh = chat.take_fresh();
+    // A color change redraws the retained entries, whose live flags still
+    // describe when they first arrived.
+    let chimes = fresh.iter().filter(|entry| entry.live).count();
+    let mut fresh = fresh;
     let lines = &page.dom.chat_lines;
     let at_bottom = lines.scroll_height() - lines.scroll_top() - lines.client_height() < 8;
     if redraw {
@@ -672,6 +684,9 @@ fn render_chat(shared: &Shared) {
     }
     if at_bottom {
         lines.set_scroll_top(lines.scroll_height());
+    }
+    for _ in 0..chimes {
+        page.alerts.chat();
     }
 }
 
@@ -1087,6 +1102,31 @@ fn save_settings(state: &JsValue) {
     }
 }
 
+/// Members that became present since the previous state, excluding the
+/// viewer. The first state only supplies the baseline.
+fn join_alerts(previous: &mut Option<HashMap<usize, bool>>, state: &JsValue) -> Vec<String> {
+    let you = get(state, "you").as_f64().map(|index| index as usize);
+    let members = list(state, "members");
+    let current: HashMap<usize, bool> = members
+        .iter()
+        .map(|member| (number(member, "index") as usize, flag(member, "present")))
+        .collect();
+    let Some(seen) = previous.as_ref() else {
+        *previous = Some(current);
+        return Vec::new();
+    };
+    let joined = members
+        .iter()
+        .filter(|member| {
+            let index = number(member, "index") as usize;
+            flag(member, "present") && Some(index) != you && seen.get(&index).copied() != Some(true)
+        })
+        .map(|member| text(member, "name"))
+        .collect();
+    *previous = Some(current);
+    joined
+}
+
 fn on_message_value(page: &Shared, message: JsValue) {
     match text(&message, "type").as_str() {
         "catalog" => {
@@ -1094,7 +1134,7 @@ fn on_message_value(page: &Shared, message: JsValue) {
         }
         "state" => {
             save_settings(&message);
-            {
+            let joins = {
                 let mut page = page.borrow_mut();
                 page.retry_ms = RETRY_MS;
                 let queue = get(&message, "queue");
@@ -1108,11 +1148,16 @@ fn on_message_value(page: &Shared, message: JsValue) {
                         flag(&queue, "signin"),
                     )
                 });
+                let joins = join_alerts(&mut page.member_presence, &message);
                 page.state = message;
-            }
+                joins
+            };
             render_queue(&page.borrow());
             render(page);
             render_chat(page);
+            for name in joins {
+                page.borrow_mut().alerts.join(&name);
+            }
         }
         "moved" => {
             page.borrow_mut().moving = true;
