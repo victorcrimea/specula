@@ -18,6 +18,7 @@ use web_sys::Response;
 
 use crate::detail::Control;
 use crate::lang;
+use crate::leave_guard;
 
 /// Long enough for an engine whose game the defeat finished to have quit,
 /// so that the page stays on that match's end instead.
@@ -399,6 +400,25 @@ fn play_path(action: &str) -> String {
     format!("/play/{action}{separator}tab={}", crate::tab_id())
 }
 
+/// Fires a seat action without waiting for it, keeping the request alive
+/// past the page; None when the browser refuses the request.
+pub fn post_keepalive(action: &str) -> Option<js_sys::Promise> {
+    let window = web_sys::window()?;
+    let fetch = js_sys::Reflect::get(&window, &"fetch".into())
+        .ok()?
+        .dyn_into::<js_sys::Function>()
+        .ok()?;
+    let init = js_sys::Object::new();
+    let _ = js_sys::Reflect::set(&init, &"method".into(), &"POST".into());
+    let _ = js_sys::Reflect::set(&init, &"keepalive".into(), &JsValue::from_bool(true));
+    let url = JsValue::from_str(&format!("{}{}", crate::match_base(), play_path(action)));
+    fetch
+        .call2(&window, &url, &init)
+        .ok()?
+        .dyn_into::<js_sys::Promise>()
+        .ok()
+}
+
 /// Posts to `path` under the match's base.
 pub async fn post_path(path: &str) -> Result<String, String> {
     post_reason(path)
@@ -446,6 +466,7 @@ async fn post_reason(path: &str) -> Result<String, String> {
 /// Opens the match's page again, which shows it as it now is for the
 /// visitor.
 pub fn reload() {
+    leave_guard::suppress();
     if let Some(window) = web_sys::window() {
         let _ = window.location().set_href(&crate::match_base());
     }
@@ -454,6 +475,7 @@ pub fn reload() {
 /// Opens the match's observers' view, which a seat that is out of the game
 /// (or has said it will return) watches from.
 pub fn watch() {
+    leave_guard::suppress();
     if let Some(window) = web_sys::window() {
         let _ = window
             .location()

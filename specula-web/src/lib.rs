@@ -20,6 +20,7 @@ mod icons;
 mod idle;
 mod impostor;
 mod lang;
+mod leave_guard;
 mod left;
 mod los;
 mod march;
@@ -2666,6 +2667,28 @@ impl App {
                 .is_some_and(|player| player.state != PlayerState::Active)
     }
 
+    /// Whether leaving the page now abandons a seat in a running match;
+    /// once the seat is out, kicked or taken over, or the match has ended,
+    /// there is nothing left to lose.
+    pub(crate) fn warn_on_leave(&self) -> bool {
+        self.page == Page::Observer
+            && seated()
+            && self.owner_seat.is_some()
+            && !self.own_out()
+            && !self.match_over.ended
+            && !self.kicked_noticed
+            && !self.stream_displaced
+    }
+
+    /// Whether the leave question should hold a pause: a game nobody is
+    /// holding paused yet, with pause time left to pay for the hold.
+    pub(crate) fn should_guard_pause(&self) -> bool {
+        self.warn_on_leave()
+            && self.scene.paused_by.is_empty()
+            && !self.own_pause()
+            && self.own_pause_left().is_none_or(|left| left >= 1000.0)
+    }
+
     /// The Menu as the pause, the feed and the control have it.
     fn update_menu(&self) {
         if let Some(menu) = &self.game_menu {
@@ -3499,6 +3522,9 @@ async fn run(
         placement: Placement::default(),
         preselected: None,
     }));
+    if page == Page::Observer {
+        leave_guard::start(Rc::downgrade(&app));
+    }
     wire_controls(&app);
     wire_details(&app);
     wire_top(&app);
