@@ -689,7 +689,7 @@ impl SetupRoom {
             "biomes": settings.biome.available,
             "daytime": raw(&settings.daytime.data),
             "landscape": raw(&settings.landscape.data),
-            "placements": settings.player_placement.available,
+            "placements": settings.placements(),
             "water_levels": raw(&settings.water_level.options),
             "trigger_difficulties": settings.trigger_difficulty.available,
             "sea_level_rise": sea_level,

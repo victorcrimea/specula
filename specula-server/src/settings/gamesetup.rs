@@ -240,9 +240,7 @@ pub(super) fn valid_landscape(settings: &Settings, landscape: &LandscapeChoice) 
 
 pub(super) fn valid_placement(settings: &Settings, placement: &Choice<String>) -> bool {
     settings
-        .player_placement
-        .available
-        .as_ref()
+        .placements()
         .is_some_and(|available| match placement {
             Choice::Random => true,
             Choice::Fixed(id) => available.contains(id),

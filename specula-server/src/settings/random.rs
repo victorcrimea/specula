@@ -224,10 +224,10 @@ impl Settings {
         if self.map_is_random() || self.player_placement.value != Some(Choice::Random) {
             return Ok(false);
         }
-        let Some(available) = &self.player_placement.available else {
+        let Some(available) = self.placements() else {
             return Ok(false);
         };
-        let id = pick(available, rng, "PlayerPlacement")?.clone();
+        let id = pick(&available, rng, "PlayerPlacement")?.clone();
         self.player_placement.value = Some(Choice::Fixed(id));
         Ok(true)
     }

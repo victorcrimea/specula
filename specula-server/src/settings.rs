@@ -100,7 +100,9 @@ pub const MIN_MAP_SIZE_ABOVE_8: u32 = 256;
 /// Random maps that hang or fail to place the players with more than
 /// `MAX_PLAYERS_SMALL_MAP` of them, found by generating every random map at
 /// 15 players (sizes 256 to 512). They stay in the list up to 8 players.
-pub const MAPS_UP_TO_8_PLAYERS: [&str; 20] = [
+/// `unknown` hangs only when it draws one of its river layouts, which that
+/// run did not hit.
+pub const MAPS_UP_TO_8_PLAYERS: [&str; 21] = [
     "aegean_sea",
     "bahrain",
     "belgian_uplands",
@@ -121,6 +123,7 @@ pub const MAPS_UP_TO_8_PLAYERS: [&str; 20] = [
     "red_sea",
     "scythian_rivulet",
     "the_nile",
+    "unknown",
 ];
 /// `PlayerColor.prototype.DefaultColors`, which the class offers instead of
 /// `player_defaults.json`'s colors.

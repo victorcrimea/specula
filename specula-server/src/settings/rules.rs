@@ -86,6 +86,13 @@ fn strings(value: &Value) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// The engine's `groupPlayersByArea` (rmgen-common/player.js) tries every
+/// permutation of the start positions these use: 12 players take about a
+/// minute, 14 hours, and the silent engine is killed. The map scripts stay
+/// as they are, for compatibility with vanilla.
+const SLOW_PLACEMENTS: [&str; 2] = ["river", "randomGroup"];
+const SLOW_PLACEMENT_MAX_PLAYERS: usize = 8;
+
 impl Settings {
     // ---- accessors ----
 
@@ -153,6 +160,7 @@ impl Settings {
             let old = self.player_count.players;
             self.player_count.players = n;
             self.players_changed(catalog, old);
+            self.placement_maybe_update();
         }
     }
 
@@ -1034,6 +1042,30 @@ impl Settings {
     pub fn set_player_count(&mut self, catalog: &Catalog, n: usize) {
         let n = n.clamp(1, self.player_count.max.max(1));
         self.assign_player_count(catalog, n);
+    }
+
+    /// The map's placements this many players may use; `None` for a map
+    /// without any.
+    pub fn placements(&self) -> Option<Vec<String>> {
+        let crowded = self.player_count.players > SLOW_PLACEMENT_MAX_PLAYERS;
+        self.player_placement.available.as_ref().map(|available| {
+            available
+                .iter()
+                .filter(|id| !crowded || !SLOW_PLACEMENTS.contains(&id.as_str()))
+                .cloned()
+                .collect()
+        })
+    }
+
+    /// Back to random once more players rule the chosen placement out.
+    fn placement_maybe_update(&mut self) {
+        if let Some(Choice::Fixed(id)) = &self.player_placement.value
+            && self
+                .placements()
+                .is_some_and(|placements| !placements.contains(id))
+        {
+            self.player_placement.value = Some(Choice::Random);
+        }
     }
 
     /// `PlayerPlacement.set`.
