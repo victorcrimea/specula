@@ -78,9 +78,18 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 21px;
 input[type=range]::-moz-range-thumb { width: 21px; height: 21px; border: 0; border-radius: 0;
   background: var(--gui-tick-on) 0 0 / 100% 100%; }
 input[type=range]:disabled { cursor: default; opacity: 0.6; }
-/* ModernInput. */
-input[type=text] { height: 26px; box-sizing: border-box; padding: 0 6px; border: 0;
-  background: var(--gui-gold-line) 0 100% / 100% 1px no-repeat, var(--dark); color: white; }
+/* ModernInput, with a full border and solid fill so the field reads as one
+   against the dark boxes instead of blending into them. */
+input[type=text] { height: 28px; box-sizing: border-box; padding: 0 8px;
+  border: 1px solid #8f783e; background: rgb(20, 18, 14);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.65); color: white; }
+input[type=text]::placeholder { color: #d0c9b8; opacity: 1; }
+input[type=text]:enabled:hover { border-color: #c4a757; }
+input[type=text]:focus { outline: 2px solid var(--gold); outline-offset: 1px;
+  border-color: var(--gold); }
+input[type=text]:disabled { border-color: #675a3b; background: rgb(32, 29, 24);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.45); }
+input[type=text]:disabled::placeholder { color: #bcb5a5; }
 /* StoneButton. */
 .stone { height: 32px; width: 140px; padding: 0 6px; border: 0; cursor: pointer;
   background: var(--gui-stone-button) 0 0 / 100% 100%; color: white; }
@@ -336,7 +345,7 @@ input[type=text] { height: 26px; box-sizing: border-box; padding: 0 6px; border:
 </div>
 <div id="chat" class="gold-box">
 <div id="chat-lines" role="log" aria-live="polite"></div>
-<form id="chat-form" class="input"><input id="chat-input" type="text" maxlength="1024" autocomplete="off" disabled><button id="chat-send" class="red" type="submit" disabled data-i18n>Send</button></form>
+<form id="chat-form" class="input"><input id="chat-input" type="text" maxlength="1024" autocomplete="off" placeholder="Join to chat" aria-label="Chat message" data-i18n-attrs="placeholder aria-label" disabled><button id="chat-send" class="red" type="submit" disabled data-i18n>Send</button></form>
 </div>
 </section>
 

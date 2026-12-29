@@ -636,6 +636,13 @@ fn chat_colors(page: &Page) -> String {
         .unwrap_or_default()
 }
 
+/// Keeps the English next to the translated placeholder, so i18n.js
+/// translates the current state again when the language changes.
+fn set_chat_placeholder(input: &HtmlInputElement, english: &str) {
+    let _ = input.set_attribute("data-i18n-en-placeholder", english);
+    let _ = input.set_attribute("placeholder", &translate(english));
+}
+
 fn render_chat(shared: &Shared) {
     let colors = chat_colors(&shared.borrow());
     let redraw = {
@@ -649,6 +656,14 @@ fn render_chat(shared: &Shared) {
         return;
     };
     let usable = chat.you().is_some() && !chat.closed();
+    let placeholder = if usable {
+        "Type a message..."
+    } else if chat.closed() {
+        "Chat is closed"
+    } else {
+        "Join to chat"
+    };
+    set_chat_placeholder(&page.dom.chat_input, placeholder);
     enable(&page.dom.chat_input, usable);
     enable(&page.dom.chat_send, usable);
     if usable {
