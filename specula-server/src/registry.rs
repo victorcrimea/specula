@@ -1009,7 +1009,10 @@ impl Registry {
                         "observers_delay": observers.effective_delay().as_secs(),
                     }));
                 }
-                MatchState::Running => {
+                // An ended match stays under running until its delayed view
+                // has caught up and it leaves memory, as the history lists
+                // it only then.
+                MatchState::Running | MatchState::Ended => {
                     // A demo's page cannot open before the engine has loaded
                     // the map and played a turn, and nobody is there to wait
                     // for it, so the card appears only then.
@@ -1052,15 +1055,17 @@ impl Registry {
                         "demo": found.demo,
                     }));
                 }
-                MatchState::Ended => {}
             }
         }
         let (stored, more) = match &self.history {
             Some(history) => history.lock().unwrap().list(replays, unfinished, demo),
             None => (Vec::new(), false),
         };
+        // The history lists a match a little before it leaves memory, when
+        // its card is still under running.
         let stored: Vec<Value> = stored
             .into_iter()
+            .filter(|info| !hosted.iter().any(|(id, _)| *id == info.uuid))
             .map(|info| {
                 let meta = info.meta.as_ref();
                 json!({
