@@ -1968,7 +1968,17 @@ fn play_command(
                 }
                 match Order::decode(&bytes) {
                     Ok(mut order) => {
-                        if to_feed(order.entity_ids_mut()) {
+                        // Commands.js acts on `cmd.entity` of these two
+                        // without the ownership filter a selection gets, so
+                        // the server is the only place that can refuse them.
+                        let owned = match &order {
+                            Order::Research { entity, .. }
+                            | Order::StopProduction { entity, .. } => hub
+                                .seat_entity(u32::from(seat), *entity)
+                                .is_some_and(|feed| hub.owned_by(u32::from(seat), feed)),
+                            _ => true,
+                        };
+                        if owned && to_feed(order.entity_ids_mut()) {
                             play.send(seat, &order);
                         }
                     }

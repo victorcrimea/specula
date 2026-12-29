@@ -3306,6 +3306,16 @@ impl Hub {
             .entity(handle)
     }
 
+    /// Whether the feed's `id` was `player`'s as of the last turn encoded.
+    pub fn owned_by(&self, player: u32, id: u32) -> bool {
+        let state = self.state.lock().unwrap();
+        state
+            .observer
+            .dots
+            .get(&id)
+            .is_some_and(|dot| u32::try_from(dot.owner) == Ok(player))
+    }
+
     /// The seat's handles of the feed's ids, sorted; an id the seat does
     /// not hold this turn is left out.
     pub fn seat_handles(&self, player: u32, ids: &[u32]) -> Vec<u32> {
