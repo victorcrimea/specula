@@ -1,7 +1,7 @@
 From f9776cb09f7f4ed207a86a138f6a98d4afef6137 Mon Sep 17 00:00:00 2001
 From: Viktor Semenov <suit.uanic@gmail.com>
 Date: Wed, 11 Nov 2026 11:05:51 +0000
-Subject: [PATCH 29/46] Read the Specula setup page's starting resources at
+Subject: [PATCH 29/47] Read the Specula setup page's starting resources at
  autostart
 
 ---

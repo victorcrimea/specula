@@ -1,7 +1,7 @@
 From e774ed969653c6ee4a454fe98a475de14d6bf7ae Mon Sep 17 00:00:00 2001
 From: Viktor Semenov <suit.uanic@gmail.com>
 Date: Thu, 8 Oct 2026 01:47:15 +0000
-Subject: [PATCH 10/46] Send the map's water and sky in the Specula feed
+Subject: [PATCH 10/47] Send the map's water and sky in the Specula feed
 
 CMapReader gives the water colour, tint, waviness, murkiness, wind angle
 and type to the renderer's WaterManager, and the sky set to SkyManager,

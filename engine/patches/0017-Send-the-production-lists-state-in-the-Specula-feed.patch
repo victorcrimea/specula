@@ -1,7 +1,7 @@
 From 4a5c5cf5d50707535f559b78f855cc43a93f84ff Mon Sep 17 00:00:00 2001
 From: Viktor Semenov <suit.uanic@gmail.com>
 Date: Wed, 21 Oct 2026 11:47:20 +0000
-Subject: [PATCH 17/46] Send the production lists' state in the Specula feed
+Subject: [PATCH 17/47] Send the production lists' state in the Specula feed
 
 The GUI greys a trainable or researchable item by its owner's state:
 requirements, entity limits and the modified cost. A viewer cannot

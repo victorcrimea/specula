@@ -1,7 +1,7 @@
 From 944d4909e9b352dc1014d4f25c49b6d23d37e29c Mon Sep 17 00:00:00 2001
 From: Viktor Semenov <suit.uanic@gmail.com>
 Date: Tue, 20 Oct 2026 22:52:35 +0000
-Subject: [PATCH 16/46] Send the owners of garrisoned entities in the Specula
+Subject: [PATCH 16/47] Send the owners of garrisoned entities in the Specula
  feed
 
 Garrisoned entities are out of the world, so the entity records leave

@@ -1,7 +1,7 @@
 From fd5b763a5eb0c11655d91c77db16c9116bef1db7 Mon Sep 17 00:00:00 2001
 From: Viktor Semenov <suit.uanic@gmail.com>
 Date: Wed, 7 Oct 2026 21:32:00 +0000
-Subject: [PATCH 07/46] Send projectiles in the Specula feed
+Subject: [PATCH 07/47] Send projectiles in the Specula feed
 
 Feed format v10. A projectiles record before the turn record lists the
 launches (point, target, speed, gravity, actor, impact actor and its

@@ -1,7 +1,7 @@
 From 13e87a1f1da7a1ed62ade50cf56c7fe4c4ba6910 Mon Sep 17 00:00:00 2001
 From: Viktor Semenov <suit.uanic@gmail.com>
 Date: Tue, 6 Oct 2026 14:26:20 +0000
-Subject: [PATCH 04/46] Send the 3D view state in the Specula feed
+Subject: [PATCH 04/47] Send the 3D view state in the Specula feed
 
 Feed format v6. Each turn entity grows from 28 to 64 bytes: its height,
 and what its VisualActor shows (actor, seed, variant set, animation with

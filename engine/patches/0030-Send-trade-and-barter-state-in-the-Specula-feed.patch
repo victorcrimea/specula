@@ -1,7 +1,7 @@
 From a1c18222efa738923790a1536793eb46740b3b6b Mon Sep 17 00:00:00 2001
 From: Viktor Semenov <suit.uanic@gmail.com>
 Date: Wed, 11 Nov 2026 13:38:40 +0000
-Subject: [PATCH 30/46] Send trade and barter state in the Specula feed
+Subject: [PATCH 30/47] Send trade and barter state in the Specula feed
 
 Kind 21 adds each player's canBarter, GetTradingGoods and
 GetTraderNumber, called as that player, as both read the caller. Kind 12

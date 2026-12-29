@@ -1,7 +1,7 @@
 From e9f4ba4fd49508f806e9843864c3064bca9b66a5 Mon Sep 17 00:00:00 2001
 From: Viktor Semenov <suit.uanic@gmail.com>
 Date: Thu, 12 Nov 2026 18:11:14 +0000
-Subject: [PATCH 31/46] Send the match summary in the Specula feed
+Subject: [PATCH 31/47] Send the match summary in the Specula feed
 
 Kind 25 carries GuiInterface.GetSpeculaSummaries: the replay metadata
 once with every player and once per seat, filtered to Gaia, the seat

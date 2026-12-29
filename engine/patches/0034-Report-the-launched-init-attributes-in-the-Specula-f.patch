@@ -1,7 +1,7 @@
 From 39bd824f9300a8bb3c55a45ff115c8668eab1386 Mon Sep 17 00:00:00 2001
 From: Viktor Semenov <suit.uanic@gmail.com>
 Date: Sat, 21 Nov 2026 18:30:58 +0000
-Subject: [PATCH 34/46] Report the launched init attributes in the Specula feed
+Subject: [PATCH 34/47] Report the launched init attributes in the Specula feed
  Kind 28, written once with the first turn's map record, carries
  CSimulation2::GetInitAttributes as JSON: what the simulation started with
  after the engine's own fromInitAttributes, launchGame and the network round

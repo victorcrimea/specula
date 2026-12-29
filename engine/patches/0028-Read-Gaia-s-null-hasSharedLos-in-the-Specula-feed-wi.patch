@@ -1,7 +1,7 @@
 From 7655086d444367bbaedc70def3f87cafbc00ba50 Mon Sep 17 00:00:00 2001
 From: Viktor Semenov <suit.uanic@gmail.com>
 Date: Wed, 11 Nov 2026 09:33:07 +0000
-Subject: [PATCH 28/46] Read Gaia's null hasSharedLos in the Specula feed
+Subject: [PATCH 28/47] Read Gaia's null hasSharedLos in the Specula feed
  without an error
 
 Diplomacy.js's HasSharedLos returns null for a player with no

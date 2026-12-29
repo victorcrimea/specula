@@ -1,7 +1,7 @@
 From 18595507b1d0c143370143ec16a7898f5c83c683 Mon Sep 17 00:00:00 2001
 From: Viktor Semenov <suit.uanic@gmail.com>
 Date: Sun, 22 Nov 2026 01:32:12 +0000
-Subject: [PATCH 35/46] Request a summary capture from the Specula feed
+Subject: [PATCH 35/47] Request a summary capture from the Specula feed
 
 Uplink kind 4, with no payload, asks for a kind 25 summary on the next
 turn, so the server can score a match at its time limit from a fresh

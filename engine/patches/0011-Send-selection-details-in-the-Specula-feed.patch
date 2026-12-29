@@ -1,7 +1,7 @@
 From d4f42a608fd80606d4d41be8854cf9b8f4a7d520 Mon Sep 17 00:00:00 2001
 From: Viktor Semenov <suit.uanic@gmail.com>
 Date: Sat, 10 Oct 2026 16:33:35 +0000
-Subject: [PATCH 11/46] Send selection details in the Specula feed
+Subject: [PATCH 11/47] Send selection details in the Specula feed
 
 New record kinds 11 to 15, skipped by an encoder that does not know them,
 carry what the selection panels and status bars show: template details

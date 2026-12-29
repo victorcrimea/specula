@@ -1,7 +1,7 @@
 From 21758ae30723731a6200d18ec7fea8aabd00b78e Mon Sep 17 00:00:00 2001
 From: Viktor Semenov <suit.uanic@gmail.com>
 Date: Sun, 22 Nov 2026 02:11:03 +0000
-Subject: [PATCH 36/46] Report attack and auto-queue notifications in the
+Subject: [PATCH 36/47] Report attack and auto-queue notifications in the
  Specula feed
 
 GuiInterface keeps a copy of the attack notifications and the "Could not

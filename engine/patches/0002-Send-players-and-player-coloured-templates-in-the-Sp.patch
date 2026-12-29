@@ -1,7 +1,7 @@
 From e74ab064f8a326a6397e87db5da698337ced04fa Mon Sep 17 00:00:00 2001
 From: Viktor Semenov <suit.uanic@gmail.com>
 Date: Wed, 30 Sep 2026 23:21:14 +0000
-Subject: [PATCH 02/46] Send players and player-coloured templates in the
+Subject: [PATCH 02/47] Send players and player-coloured templates in the
  Specula feed
 
 Feed format v4. Template records gain a flags byte; flag 1 says the
