@@ -332,6 +332,16 @@ pub struct UsageSection {
     pub dir: PathBuf,
     /// The key /stats?key=KEY wants (--stats-key). Empty turns /stats off.
     pub stats_key: String,
+    /// Monthly event logs kept (events-YYYY-MM.log); older ones are
+    /// deleted. 0 keeps every month.
+    pub keep_months: u32,
+    /// Beacons (/beat) one address (IPv6 by /64) may send in a minute. A
+    /// page sends a boot line, then a beat every minute while it is
+    /// visible, so this covers a LAN party's tabs behind one NAT.
+    pub beacons_per_ip: usize,
+    /// Beacons the whole server accepts in a minute, a backstop against
+    /// many addresses at once.
+    pub beacons_per_min: usize,
 }
 
 impl Default for UsageSection {
@@ -339,6 +349,9 @@ impl Default for UsageSection {
         Self {
             dir: PathBuf::from("usage"),
             stats_key: String::new(),
+            keep_months: 12,
+            beacons_per_ip: 20,
+            beacons_per_min: 600,
         }
     }
 }

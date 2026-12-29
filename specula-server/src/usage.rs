@@ -8,7 +8,7 @@
 //! everyone else the visitor field is `-`, and the events that make no sense
 //! without a visitor (`join`, `played`, `drop`, `back`) are not written.
 //!
-//! Every event is a line of `events.log`, tab separated:
+//! Every event is a line of the month's `events-YYYY-MM.log`, tab separated:
 //! `<unix seconds> <kind> <visitor or -> <fields...>`:
 //!
 //! - `page <page> <referrer host or ->`: a page load.
@@ -28,8 +28,8 @@
 //!   closed while the game ran, and a seat's socket opened again.
 //! - `end <match id> <reason>`: the match's engine is gone; no visitor.
 //!
-//! The report reads the whole log each time: it survives restarts with no
-//! state of its own, and an early broadcast's log is small.
+//! The report reads the kept months each time: it survives restarts with no
+//! state of its own, and `[usage] keep_months` bounds what it reads.
 
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
@@ -47,11 +47,13 @@ use std::io;
 use std::io::Read;
 use std::io::Write;
 use std::net::IpAddr;
+use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::Ordering;
+use std::time::Duration;
 use std::time::Instant;
 use std::time::SystemTime;
 
@@ -63,9 +65,17 @@ use rocket::request::FromRequest;
 use rocket::request::Outcome;
 
 use crate::admin::Admin;
+use crate::limit::Limiter;
 use crate::play::Play;
 
-const LOG: &str = "events.log";
+const LOG_PREFIX: &str = "events-";
+const LOG_SUFFIX: &str = ".log";
+/// The single log of older versions, renamed to its month on start.
+const LEGACY_LOG: &str = "events.log";
+/// The longest real beat line is about 700 B, so a bigger body is not a
+/// page of ours and is dropped before it can fill the disk.
+const BEAT_BODY_MAX: usize = 2048;
+const BEACON_WINDOW: Duration = Duration::from_secs(60);
 const COOKIE: &str = "sv";
 /// "1": the visitor allowed usage logging, "0": declined.
 const CONSENT_COOKIE: &str = "sc";
@@ -87,10 +97,81 @@ const FEEDBACK_TEXT_CHARS: usize = 2000;
 const FEEDBACK_SHARE_CHARS: usize = 200;
 pub const FEEDBACK_HEADER_MAX: usize = 8192;
 
+/// The open log and its month, as year * 12 + month - 1.
+struct MonthLog {
+    month: i64,
+    file: File,
+}
+
+#[derive(Clone, PartialEq, Eq, Hash)]
+enum BeaconKey {
+    Ip(IpAddr),
+    All,
+}
+
+fn month_now() -> i64 {
+    let (year, month, _) = civil_from_days(unix_now() / DAY);
+    year * 12 + month - 1
+}
+
+fn month_name(month: i64) -> String {
+    format!(
+        "{LOG_PREFIX}{:04}-{:02}{LOG_SUFFIX}",
+        month.div_euclid(12),
+        month.rem_euclid(12) + 1
+    )
+}
+
+fn parse_month(name: &str) -> Option<i64> {
+    let stem = name.strip_prefix(LOG_PREFIX)?.strip_suffix(LOG_SUFFIX)?;
+    let (year, month) = stem.split_once('-')?;
+    if year.len() != 4 || month.len() != 2 {
+        return None;
+    }
+    let (year, month) = (year.parse::<i64>().ok()?, month.parse::<i64>().ok()?);
+    (1..=12).contains(&month).then_some(year * 12 + month - 1)
+}
+
+fn open_month(dir: &Path, month: i64) -> io::Result<File> {
+    OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(dir.join(month_name(month)))
+}
+
+/// The kept months' files, oldest first.
+fn month_files(dir: &Path) -> Vec<(i64, PathBuf)> {
+    let mut files: Vec<(i64, PathBuf)> = fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| {
+            let month = parse_month(entry.file_name().to_str()?)?;
+            Some((month, entry.path()))
+        })
+        .collect();
+    files.sort();
+    files
+}
+
+fn prune(dir: &Path, current: i64) {
+    let keep = i64::from(crate::config::tuning().usage.keep_months);
+    if keep == 0 {
+        return;
+    }
+    for (month, path) in month_files(dir) {
+        if month <= current - keep
+            && let Err(error) = fs::remove_file(&path)
+        {
+            eprintln!("cannot delete {}: {error}", path.display());
+        }
+    }
+}
+
 pub struct Usage {
     dir: PathBuf,
-    path: PathBuf,
-    file: Mutex<File>,
+    file: Mutex<MonthLog>,
+    beacons: Mutex<Limiter<BeaconKey>>,
     /// None: `/stats` is not served.
     key: Option<String>,
     live: AtomicUsize,
@@ -109,12 +190,30 @@ pub struct Usage {
 impl Usage {
     pub fn open(dir: PathBuf, key: Option<String>) -> io::Result<Self> {
         fs::create_dir_all(&dir)?;
-        let path = dir.join(LOG);
-        let file = OpenOptions::new().create(true).append(true).open(&path)?;
+        let legacy = dir.join(LEGACY_LOG);
+        if let Ok(modified) = fs::metadata(&legacy).and_then(|meta| meta.modified()) {
+            let secs = modified
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .map_or(0, |since| since.as_secs());
+            let (year, month, _) = civil_from_days(secs / DAY);
+            let target = dir.join(month_name(year * 12 + month - 1));
+            if target.exists() {
+                eprintln!(
+                    "{} stays: {} exists already",
+                    legacy.display(),
+                    target.display()
+                );
+            } else {
+                fs::rename(&legacy, &target)?;
+            }
+        }
+        let month = month_now();
+        let file = open_month(&dir, month)?;
+        prune(&dir, month);
         Ok(Usage {
             dir,
-            path,
-            file: Mutex::new(file),
+            file: Mutex::new(MonthLog { month, file }),
+            beacons: Mutex::new(Limiter::new(BEACON_WINDOW)),
             key,
             live: AtomicUsize::new(0),
             replays: Mutex::new(HashSet::new()),
@@ -127,8 +226,9 @@ impl Usage {
 
     pub fn summary(&self) -> String {
         format!(
-            "usage logged to {}, /stats {}",
-            self.path.display(),
+            "usage logged to {}/{LOG_PREFIX}YYYY-MM{LOG_SUFFIX} ({} months kept), /stats {}",
+            self.dir.display(),
+            crate::config::tuning().usage.keep_months,
             if self.key.is_some() {
                 "served with --stats-key"
             } else {
@@ -145,7 +245,18 @@ impl Usage {
         }
         line.push('\n');
         // Usage is a side matter: a full disk must not take viewers down.
-        if let Err(error) = self.file.lock().unwrap().write_all(line.as_bytes()) {
+        let mut log = self.file.lock().unwrap();
+        let month = month_now();
+        if month != log.month {
+            match open_month(&self.dir, month) {
+                Ok(file) => {
+                    *log = MonthLog { month, file };
+                    prune(&self.dir, month);
+                }
+                Err(error) => eprintln!("cannot open the usage log: {error}"),
+            }
+        }
+        if let Err(error) = log.file.write_all(line.as_bytes()) {
             eprintln!("cannot log usage: {error}");
         }
     }
@@ -381,7 +492,21 @@ impl Usage {
     }
 
     /// The body of a `/beat` beacon, as `usage.rs` in the client writes it.
-    pub fn beat(&self, cookies: &CookieJar<'_>, body: &str) {
+    pub fn beat(&self, cookies: &CookieJar<'_>, ip: Option<IpAddr>, body: &str) {
+        if visitor(cookies).is_none() || body.len() > BEAT_BODY_MAX {
+            return;
+        }
+        let limits = &crate::config::tuning().usage;
+        let mut keys = vec![(BeaconKey::All, limits.beacons_per_min)];
+        if let Some(ip) = ip {
+            keys.push((
+                BeaconKey::Ip(crate::admin::subscriber(ip)),
+                limits.beacons_per_ip,
+            ));
+        }
+        if !self.beacons.lock().unwrap().allow(&keys, Instant::now()) {
+            return;
+        }
         let visitor = logged_visitor(cookies);
         let fields: Vec<&str> = body.trim_end().split('\t').collect();
         match fields.as_slice() {
@@ -464,15 +589,38 @@ impl Usage {
 
     pub fn report(&self) -> String {
         let mut text = String::new();
+        let mut since = None;
         // Read under the lock, so a line being written is not read half.
         let read = {
             let _file = self.file.lock().unwrap();
-            File::open(&self.path).and_then(|mut file| file.read_to_string(&mut text))
+            let mut result = Ok(());
+            for (month, path) in month_files(&self.dir) {
+                since.get_or_insert(month);
+                result = File::open(&path)
+                    .and_then(|mut file| file.read_to_string(&mut text))
+                    .map(|_| ());
+                if result.is_err() {
+                    break;
+                }
+            }
+            result
         };
         if let Err(error) = read {
-            return format!("cannot read {}: {error}\n", self.path.display());
+            return format!("cannot read the usage logs: {error}\n");
         }
-        report(&text, unix_now(), self.live.load(Ordering::Relaxed))
+        let since = since.map(|month| {
+            format!(
+                "{:04}-{:02}",
+                month.div_euclid(12),
+                month.rem_euclid(12) + 1
+            )
+        });
+        report(
+            &text,
+            unix_now(),
+            self.live.load(Ordering::Relaxed),
+            since.as_deref(),
+        )
     }
 }
 
@@ -747,7 +895,7 @@ impl Period {
     }
 }
 
-fn report(text: &str, now: u64, live_now: usize) -> String {
+fn report(text: &str, now: u64, live_now: usize, since: Option<&str>) -> String {
     let events = parse(text);
     let mut first_seen: HashMap<&str, u64> = HashMap::new();
     for event in &events {
@@ -796,6 +944,9 @@ fn report(text: &str, now: u64, live_now: usize) -> String {
         .filter_map(|event| event.visitor)
         .collect();
     let _ = writeln!(out, "now {} UTC", format_time(now));
+    if let Some(since) = since {
+        let _ = writeln!(out, "log kept from {since}");
+    }
     let _ = writeln!(
         out,
         "watching now: {live_now} live streams open, {} visitors active in the last {} s",

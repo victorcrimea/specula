@@ -2265,8 +2265,8 @@ fn play_summary(
 
 /// The client's heartbeat, a `sendBeacon` from `usage.rs` there.
 #[rocket::post("/beat", data = "<body>")]
-fn beat(body: String, usage: &State<Arc<Usage>>, cookies: &CookieJar<'_>) {
-    usage.beat(cookies, &body);
+fn beat(body: String, usage: &State<Arc<Usage>>, cookies: &CookieJar<'_>, ip: ClientIp) {
+    usage.beat(cookies, ip.0, &body);
 }
 
 /// The cookie notice's answer: "1" allows usage logging, anything else
