@@ -136,6 +136,14 @@ pub static STOPPING: LazyLock<IntGauge> = LazyLock::new(|| {
     .unwrap()
 });
 
+pub static OBSERVER_SLOTS_OPEN: LazyLock<IntGauge> = LazyLock::new(|| {
+    register_int_gauge!(
+        "specula_observer_slots_open",
+        "Observer sockets holding a slot of --max-observers"
+    )
+    .unwrap()
+});
+
 static SETUPS_OPENED: LazyLock<IntCounterVec> = LazyLock::new(|| {
     register_int_counter_vec!(
         "specula_setups_opened_total",
@@ -688,6 +696,7 @@ pub fn init() {
         MATCHES.with_label_values(&[phase]);
     }
     LazyLock::force(&STOPPING);
+    LazyLock::force(&OBSERVER_SLOTS_OPEN);
     for kind in ["human", "rematch", "copy", "demo", "challenge"] {
         SETUPS_OPENED.with_label_values(&[kind]);
     }

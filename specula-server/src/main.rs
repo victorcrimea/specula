@@ -92,6 +92,7 @@ use crate::history::History;
 use crate::history::StoredReplay;
 use crate::lease::Lease;
 use crate::play::Play;
+use crate::registry::DetailGuard;
 use crate::registry::MatchId;
 use crate::registry::Registry;
 use crate::usage::Usage;
@@ -553,8 +554,9 @@ fn viewer(
         return Some(close_with(socket, OBSERVERS_HIDDEN, "hidden"));
     }
     let visitor = player.id.clone();
-    let Ok(slot) = registry.observer_slot(id, visitor.as_deref()) else {
-        return Some(close_with(socket, OBSERVERS_FULL, "full"));
+    let slot = match registry.observer_slot(id, visitor.as_deref(), player.ip) {
+        Ok(slot) => slot,
+        Err(reason) => return Some(close_with(socket, OBSERVERS_FULL, reason)),
     };
     let watch = usage.watch(cookies);
     let counted = hub.observer_guard();
@@ -573,17 +575,25 @@ fn detail_viewer(
     id: MatchId,
     socket: WebSocket,
     registry: &State<Arc<Registry>>,
+    player: Player,
     admin: Option<AdminKey>,
 ) -> Option<Channel<'static>> {
     let hub = registry.resolve(id)?.hub?;
+    let mut permit = None;
     let view = if admin.is_some() {
         View::Live
     } else if registry.hidden(id) {
         return Some(close_with(socket, OBSERVERS_HIDDEN, "hidden"));
     } else {
+        // Each detail socket rides on one of the visitor's own `/ws`
+        // sockets, or the cap on those would not bound these.
+        match registry.detail_slot(id, player.id.as_deref()) {
+            Ok(found) => permit = found,
+            Err(()) => return Some(close_with(socket, OBSERVERS_FULL, "no observer")),
+        }
         View::Observer
     };
-    Some(relay(socket, "observer_detail", (), move || {
+    Some(relay_detail(socket, permit, move || {
         hub.subscribe_detail(view)
     }))
 }
@@ -2008,7 +2018,26 @@ fn relay(
     subscribe: impl Fn() -> Option<(Vec<Message>, Receiver<Message>)> + Send + 'static,
 ) -> Channel<'static> {
     capped(socket, QUIET_SOCKET_MAX)
-        .channel(move |stream| Box::pin(relay_loop(stream, kind, held, None, subscribe)))
+        .channel(move |stream| Box::pin(relay_loop(stream, kind, held, None, None, subscribe)))
+}
+
+/// `relay` for a detail stream, which ends (without a reason, so the page
+/// retries) once its visitor's observer socket is gone.
+fn relay_detail(
+    socket: WebSocket,
+    permit: Option<DetailGuard>,
+    subscribe: impl Fn() -> Option<(Vec<Message>, Receiver<Message>)> + Send + 'static,
+) -> Channel<'static> {
+    capped(socket, QUIET_SOCKET_MAX).channel(move |stream| {
+        Box::pin(relay_loop(
+            stream,
+            "observer_detail",
+            (),
+            None,
+            permit,
+            subscribe,
+        ))
+    })
 }
 
 /// `relay` for a seat's stream, which closes once another page or socket
@@ -2020,7 +2049,7 @@ fn relay_leased(
     subscribe: impl Fn() -> Option<(Vec<Message>, Receiver<Message>)> + Send + 'static,
 ) -> Channel<'static> {
     capped(socket, QUIET_SOCKET_MAX)
-        .channel(move |stream| Box::pin(relay_loop(stream, kind, (), Some(lease), subscribe)))
+        .channel(move |stream| Box::pin(relay_loop(stream, kind, (), Some(lease), None, subscribe)))
 }
 
 async fn relay_loop(
@@ -2028,6 +2057,7 @@ async fn relay_loop(
     kind: &'static str,
     held: impl Send + 'static,
     mut lease: Option<Lease>,
+    mut permit: Option<DetailGuard>,
     subscribe: impl Fn() -> Option<(Vec<Message>, Receiver<Message>)> + Send + 'static,
 ) -> rocket_ws::result::Result<()> {
     let _held = held;
@@ -2042,6 +2072,7 @@ async fn relay_loop(
         }
         rocket::tokio::select! {
             () = taken_over(&mut lease) => return close_taken_over(&mut stream).await,
+            () = detail_excess(&mut permit) => return Ok(()),
             broadcast = receiver.recv() => match broadcast {
                 Ok(message) => {
                     counted.sent(message.len());
@@ -2064,6 +2095,15 @@ async fn relay_loop(
             },
         }
     }
+}
+
+/// Fires once the detail socket's observer socket went away; never
+/// without a permit.
+async fn detail_excess(permit: &mut Option<DetailGuard>) {
+    if let Some(permit) = permit {
+        permit.excess().await;
+    }
+    std::future::pending().await
 }
 
 /// Fires once another page or socket took the seat's slot over (D64);
@@ -2708,6 +2748,7 @@ fn parse_args() -> Result<Launch, String> {
             registered_slots: file.registered_slots(),
             port_base: hosting.port_base,
             max_observers: hosting.max_observers,
+            observers_per_ip: hosting.observers_per_ip,
             admin_key: non_empty(&hosting.admin_key),
             engine_dir,
             wall_limit: Duration::from_secs(u64::from(hosting.wall_limit_minutes) * 60),

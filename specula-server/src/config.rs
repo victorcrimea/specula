@@ -232,6 +232,10 @@ pub struct HostingSection {
     /// Observer connections summed over every match; 0 refuses them all
     /// (--max-observers).
     pub max_observers: u32,
+    /// Observer sockets one address (IPv6 by /64) may hold; 0 for no limit.
+    /// Seats, hosts and the admin are not counted. A visitor's detail
+    /// sockets are also capped at their own observer sockets.
+    pub observers_per_ip: u32,
     /// The key of the admin page (--admin-key), asked for by the form at
     /// /admin. Empty turns the page off.
     pub admin_key: String,
@@ -293,6 +297,7 @@ impl Default for HostingSection {
             open_setups_per_ip: 20,
             port_base: 20777,
             max_observers: 100,
+            observers_per_ip: 100,
             admin_key: String::new(),
             ip_header: "CF-Connecting-IP".to_string(),
             trusted_proxies: vec!["127.0.0.1".to_string(), "::1".to_string()],
@@ -1067,6 +1072,7 @@ pub struct Config {
     pub port_base: u16,
     /// Observer connections summed over every match; 0 refuses them all.
     pub max_observers: u32,
+    pub observers_per_ip: u32,
     pub admin_key: Option<String>,
     /// Absolute: the engine reads a relative XDG path as relative to $HOME
     /// (`Paths::XDG_Path`).
@@ -1123,13 +1129,18 @@ impl Config {
         } else {
             ""
         };
+        let per_ip = if self.observers_per_ip > 0 {
+            format!(" ({} per address)", self.observers_per_ip)
+        } else {
+            String::new()
+        };
         let demo = if self.demo {
             ", one slot runs demo matches"
         } else {
             ""
         };
         format!(
-            "{hosting}{registered}, at most {} observers, {admin}, matches stop after {} min of wall time or {} min of game time{ai_only}{demo}",
+            "{hosting}{registered}, at most {} observers{per_ip}, {admin}, matches stop after {} min of wall time or {} min of game time{ai_only}{demo}",
             self.max_observers,
             self.wall_limit.as_secs() / 60,
             self.game_limit.as_secs() / 60

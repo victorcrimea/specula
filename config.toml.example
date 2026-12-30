@@ -44,6 +44,10 @@ port_base = 20777
 # Observer connections summed over every match; 0 refuses them all
 # (--max-observers).
 max_observers = 100
+# Observer sockets one address (IPv6 by /64) may hold; 0 for no limit.
+# Seats, hosts and the admin are not counted. A visitor's detail
+# sockets are also capped at their own observer sockets.
+observers_per_ip = 100
 # The key of the admin page (--admin-key), asked for by the form at
 # /admin. Empty turns the page off.
 admin_key = ""

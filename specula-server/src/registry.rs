@@ -54,7 +54,6 @@ use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::Weak;
 use std::sync::atomic::AtomicBool;
-use std::sync::atomic::AtomicU32;
 use std::sync::atomic::Ordering;
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -608,31 +607,178 @@ pub struct Registry {
 }
 
 /// How many observer sockets are open server-wide against `--max-observers`
-/// (D58).
+/// (D58), per address against `observers_per_ip`, and how many detail
+/// sockets each visitor holds against their own observer sockets.
 pub struct ObserverSlots {
-    open: AtomicU32,
+    /// A leaf lock: nothing else is taken under it.
+    held: Mutex<Held>,
     max: u32,
+    per_ip: u32,
+}
+
+#[derive(Default)]
+struct Held {
+    open: u32,
+    by_ip: HashMap<IpAddr, u32>,
+    by_visitor: HashMap<VisitorKey, Pair>,
+}
+
+type VisitorKey = (MatchId, String);
+
+/// One visitor's sockets on one match.
+struct Pair {
+    observers: u32,
+    details: u32,
+    /// The observer count, so a detail socket notices its `/ws` went away.
+    watch: rocket::tokio::sync::watch::Sender<u32>,
+}
+
+impl Held {
+    fn forget_if_idle(&mut self, key: &VisitorKey) {
+        if self
+            .by_visitor
+            .get(key)
+            .is_some_and(|pair| pair.observers == 0 && pair.details == 0)
+        {
+            self.by_visitor.remove(key);
+        }
+    }
 }
 
 /// Frees its slot when the socket closes.
-pub struct SlotGuard(Arc<ObserverSlots>);
+pub struct SlotGuard {
+    slots: Arc<ObserverSlots>,
+    ip: Option<IpAddr>,
+    key: Option<VisitorKey>,
+}
 
 impl Drop for SlotGuard {
     fn drop(&mut self) {
-        self.0.open.fetch_sub(1, Ordering::SeqCst);
+        let mut held = self.slots.held.lock().unwrap();
+        held.open = held.open.saturating_sub(1);
+        if let Some(ip) = self.ip
+            && let Some(count) = held.by_ip.get_mut(&ip)
+        {
+            *count -= 1;
+            if *count == 0 {
+                held.by_ip.remove(&ip);
+            }
+        }
+        if let Some(key) = &self.key {
+            if let Some(pair) = held.by_visitor.get_mut(key) {
+                pair.observers -= 1;
+                pair.watch.send_replace(pair.observers);
+            }
+            held.forget_if_idle(key);
+        }
+    }
+}
+
+/// Lets one detail socket per observer socket of the same visitor.
+pub struct DetailGuard {
+    slots: Arc<ObserverSlots>,
+    key: VisitorKey,
+    changes: rocket::tokio::sync::watch::Receiver<u32>,
+    released: bool,
+}
+
+impl DetailGuard {
+    /// Resolves once the visitor holds more detail sockets than observer
+    /// sockets, for exactly the excess ones; never otherwise.
+    pub async fn excess(&mut self) {
+        while !self.released {
+            if self.changes.changed().await.is_err() {
+                break;
+            }
+            let mut held = self.slots.held.lock().unwrap();
+            let over = held
+                .by_visitor
+                .get_mut(&self.key)
+                .is_some_and(|pair| pair.details > pair.observers);
+            if over {
+                if let Some(pair) = held.by_visitor.get_mut(&self.key) {
+                    pair.details -= 1;
+                }
+                held.forget_if_idle(&self.key);
+                self.released = true;
+                return;
+            }
+        }
+        std::future::pending::<()>().await;
+    }
+}
+
+impl Drop for DetailGuard {
+    fn drop(&mut self) {
+        if self.released {
+            return;
+        }
+        let mut held = self.slots.held.lock().unwrap();
+        if let Some(pair) = held.by_visitor.get_mut(&self.key) {
+            pair.details -= 1;
+        }
+        held.forget_if_idle(&self.key);
     }
 }
 
 impl ObserverSlots {
-    /// One atomic update, so two sockets arriving at once cannot both take
-    /// the last slot.
-    pub fn try_acquire(self: &Arc<Self>) -> Option<SlotGuard> {
-        self.open
-            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |open| {
-                (open < self.max).then_some(open + 1)
-            })
-            .ok()
-            .map(|_| SlotGuard(Arc::clone(self)))
+    /// One locked update, so two sockets arriving at once cannot both take
+    /// the last slot. `Err` is the refusal's reason.
+    pub fn try_acquire(
+        self: &Arc<Self>,
+        id: MatchId,
+        visitor: Option<&str>,
+        ip: Option<IpAddr>,
+    ) -> Result<SlotGuard, &'static str> {
+        let ip = ip.map(crate::admin::subscriber);
+        let mut held = self.held.lock().unwrap();
+        if held.open >= self.max {
+            return Err("full");
+        }
+        if self.per_ip > 0
+            && let Some(ip) = ip
+            && held.by_ip.get(&ip).copied().unwrap_or(0) >= self.per_ip
+        {
+            return Err("per ip");
+        }
+        held.open += 1;
+        if let Some(ip) = ip {
+            *held.by_ip.entry(ip).or_insert(0) += 1;
+        }
+        let key = visitor.map(|visitor| (id, visitor.to_string()));
+        if let Some(key) = &key {
+            let pair = held.by_visitor.entry(key.clone()).or_insert_with(|| Pair {
+                observers: 0,
+                details: 0,
+                watch: rocket::tokio::sync::watch::channel(0).0,
+            });
+            pair.observers += 1;
+            pair.watch.send_replace(pair.observers);
+        }
+        Ok(SlotGuard {
+            slots: Arc::clone(self),
+            ip,
+            key,
+        })
+    }
+
+    /// A detail permit, only while the visitor holds an observer socket
+    /// per detail socket.
+    pub fn try_detail(self: &Arc<Self>, id: MatchId, visitor: Option<&str>) -> Option<DetailGuard> {
+        let key = (id, visitor?.to_string());
+        let mut held = self.held.lock().unwrap();
+        let pair = held.by_visitor.get_mut(&key)?;
+        if pair.details >= pair.observers {
+            return None;
+        }
+        pair.details += 1;
+        let changes = pair.watch.subscribe();
+        Some(DetailGuard {
+            slots: Arc::clone(self),
+            key,
+            changes,
+            released: false,
+        })
     }
 }
 
@@ -823,8 +969,9 @@ impl Registry {
         let demo_slot = config.demo.then(|| config.slots - 1);
         let catalog_json = catalog.as_ref().map(catalog_json);
         let observer_slots = Arc::new(ObserverSlots {
-            open: AtomicU32::new(0),
+            held: Mutex::new(Held::default()),
             max: config.max_observers,
+            per_ip: config.observers_per_ip,
         });
         Registry {
             observer_slots,
@@ -885,18 +1032,38 @@ impl Registry {
 
     /// A slot of the server-wide observer limit, unless `cookie` is exempt:
     /// a seat holder or the host watching their own match must not be
-    /// locked out by a full server. `Err` is a refusal.
+    /// locked out by a full server. `Err` is the refusal's reason.
     pub fn observer_slot(
         &self,
         id: MatchId,
         cookie: Option<&str>,
-    ) -> Result<Option<SlotGuard>, ()> {
-        if let (Some(found), Some(cookie)) = (self.hosted(id), cookie)
-            && (found.seats.player_of(cookie).is_some() || found.seats.is_host(cookie))
-        {
+        ip: Option<IpAddr>,
+    ) -> Result<Option<SlotGuard>, &'static str> {
+        if self.seat_or_host(id, cookie) {
             return Ok(None);
         }
-        self.observer_slots.try_acquire().map(Some).ok_or(())
+        self.observer_slots.try_acquire(id, cookie, ip).map(Some)
+    }
+
+    /// The detail socket's permit, with the same exemption. `Err` is a
+    /// refusal.
+    pub fn detail_slot(
+        &self,
+        id: MatchId,
+        cookie: Option<&str>,
+    ) -> Result<Option<DetailGuard>, ()> {
+        if self.seat_or_host(id, cookie) {
+            return Ok(None);
+        }
+        self.observer_slots
+            .try_detail(id, cookie)
+            .map(Some)
+            .ok_or(())
+    }
+
+    fn seat_or_host(&self, id: MatchId, cookie: Option<&str>) -> bool {
+        matches!((self.hosted(id), cookie), (Some(found), Some(cookie))
+            if found.seats.player_of(cookie).is_some() || found.seats.is_host(cookie))
     }
 
     pub fn broadcast(&self) -> Option<MatchId> {
@@ -2463,6 +2630,8 @@ impl Registry {
     /// Sets the gauges whose source is the registry's own state, as a
     /// scrape asks, rather than at every change of it.
     pub fn refresh_metrics(&self) {
+        crate::metrics::OBSERVER_SLOTS_OPEN
+            .set(i64::from(self.observer_slots.held.lock().unwrap().open));
         let inner = self.inner.lock().unwrap();
         let pools = self.pools_in(&inner);
         let (mut demo_free, mut demo_used) = (0, 0);
