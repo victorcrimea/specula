@@ -1251,7 +1251,7 @@ impl Seat {
         }
         entities.sort_unstable_by_key(|entity| entity.id);
 
-        let details = self.details(feed, input, &view, &mirages);
+        let mut details = self.details(feed, input, &view, &mirages);
         self.detailed = details.entities.keys().copied().collect();
 
         self.players(feed);
@@ -1289,14 +1289,17 @@ impl Seat {
             delay: self.delay_of(common),
             ..*common
         };
-        let (visual, detail) = self.stream.encode_turn(
+        let encoded = self.stream.encode_turn(
             &seat_common,
             input.turn,
             &entities,
             &details,
             input.ground,
             start,
-        )?;
+        );
+        self.details.lists = std::mem::take(&mut details.lists);
+        self.details.data = std::mem::take(&mut details.data);
+        let (visual, detail) = encoded?;
         let growth = (self.explored
             && (!self.grown.is_empty() || !self.union_told && self.union_side != 0))
             .then(|| {
@@ -1402,7 +1405,7 @@ impl Seat {
         };
         // The templates, technologies and formations the seat is shown, for
         // the data table: (template name, player) as the tooltips read them.
-        let mut templates: HashSet<(String, i32)> = HashSet::new();
+        let mut templates: HashSet<(&str, i32)> = HashSet::new();
         let mut technologies: HashSet<u32> = HashSet::new();
         let mut detailed: Vec<(u32, i32, bool)> = view
             .iter()
@@ -1439,7 +1442,7 @@ impl Seat {
                             .name
                             .and_then(|name| feed.strings.items.get(name as usize))
                         {
-                            templates.insert((name.clone(), owner));
+                            templates.insert((name.as_str(), owner));
                         }
                     }
                 }
@@ -1461,7 +1464,7 @@ impl Seat {
                             }
                             (false, Some(name)) => {
                                 if let Some(text) = feed.strings.items.get(name as usize) {
-                                    templates.insert((text.clone(), owner));
+                                    templates.insert((text.as_str(), owner));
                                 }
                             }
                             _ => {}
@@ -1477,7 +1480,7 @@ impl Seat {
         }
         for entity in view {
             if let Some(template) = feed.templates.items.get(entity.template as usize) {
-                templates.insert((template.name.clone(), entity.owner));
+                templates.insert((template.name.as_str(), entity.owner));
             }
         }
         // The data the tooltips read for what the seat is shown.
@@ -1485,7 +1488,7 @@ impl Seat {
         // The window's spy tooltip reads the template and its technologies
         // for the seat's own player (`SpyRequestButton.prototype`).
         let me = self.player as usize;
-        templates.insert(("special/spy".to_string(), self.player as i32));
+        templates.insert(("special/spy", self.player as i32));
         if let Some(gui) = source.player_gui.get(me) {
             technologies.extend(gui.spy_techs.iter().copied());
         }
@@ -1495,7 +1498,7 @@ impl Seat {
                     let Some(text) = feed.strings.items.get(name as usize) else {
                         continue;
                     };
-                    if !all && !templates.contains(&(text.clone(), player)) {
+                    if !all && !templates.contains(&(text.as_str(), player)) {
                         continue;
                     }
                     DataKey::Template {
@@ -1617,9 +1620,6 @@ impl Seat {
             .filter(|handle| !details.entities.contains_key(handle))
             .collect();
         details.renames = self.renames(source);
-        self.details.lists = std::mem::take(&mut details.lists);
-        self.details.data = details.data.clone();
-        details.lists = self.details.lists.clone();
         details
     }
 
