@@ -910,6 +910,8 @@ pub struct Field {
     last_fade: f64,
     /// The animation time each entity's sound was last checked at.
     sound_clocks: HashMap<u32, SoundClock>,
+    /// Sweep generation for `sound_clocks`, advanced each check.
+    sound_frame: u32,
     /// The select sounds of the selections made since the last call, and
     /// the order sounds queued.
     entity_sounds: Vec<EntitySound>,
@@ -960,6 +962,8 @@ struct SoundClock {
     key: (u32, u32, u32, u64),
     /// Its time in ms, not wrapped at the end of a loop.
     time: f32,
+    /// The sweep generation this clock was last seen in.
+    frame: u32,
 }
 
 /// What the `#fps` box shows, as on the unit page, and the debug panes
@@ -1655,6 +1659,7 @@ impl Field {
                 .and_then(|element| element.dyn_into::<HtmlElement>().ok()),
             last_fade: now(),
             sound_clocks: HashMap::default(),
+            sound_frame: 0,
             entity_sounds: Vec::new(),
             order_targets: Vec::new(),
             order_line: Vec::new(),
@@ -2554,7 +2559,8 @@ impl Field {
         let mut sounds = Vec::new();
         let dots = std::mem::take(&mut self.entities.dots);
         let mut clocks = std::mem::take(&mut self.sound_clocks);
-        let mut seen = HashMap::with_capacity_and_hasher(clocks.len(), Default::default());
+        self.sound_frame = self.sound_frame.wrapping_add(1);
+        let frame = self.sound_frame;
         for (id, dot) in &dots {
             if dot.sound_group == 0 {
                 continue;
@@ -2566,10 +2572,23 @@ impl Field {
             };
             // A clock first seen now (a join, a seek, a model just loaded)
             // starts here rather than replaying what went before.
-            let last = match clocks.remove(id) {
-                Some(clock) if clock.key == key => clock.time,
-                Some(_) => start - f32::EPSILON.max(start.abs() * f32::EPSILON),
-                None => time,
+            let last = match clocks.get_mut(id) {
+                Some(clock) if clock.key == key => {
+                    let last = clock.time;
+                    clock.time = time;
+                    clock.frame = frame;
+                    last
+                }
+                Some(clock) => {
+                    clock.key = key;
+                    clock.time = time;
+                    clock.frame = frame;
+                    start - f32::EPSILON.max(start.abs() * f32::EPSILON)
+                }
+                None => {
+                    clocks.insert(*id, SoundClock { key, time, frame });
+                    time
+                }
             };
             let passed = if once {
                 last < point && point <= time
@@ -2585,10 +2604,10 @@ impl Field {
                     position: self.entity_position(dot, progress),
                 });
             }
-            seen.insert(*id, SoundClock { key, time });
         }
+        clocks.retain(|_, clock| clock.frame == frame);
         self.entities.dots = dots;
-        self.sound_clocks = seen;
+        self.sound_clocks = clocks;
         sounds
     }
 
