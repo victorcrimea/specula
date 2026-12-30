@@ -6717,7 +6717,7 @@ fn start_point(scene: &Scene, seat: Option<(usize, Option<[f32; 2]>)>) -> [f32; 
     let centre = scene
         .dots
         .values()
-        .filter(|dot| dot.owner > 0 && template(dot).contains("civil_centre"))
+        .filter(|dot| dot.owner > 0 && template(dot).ends_with("civil_centre"))
         .min_by_key(|dot| dot.owner);
     if let Some(dot) = centre {
         return at(dot);
