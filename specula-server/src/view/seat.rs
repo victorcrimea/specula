@@ -189,6 +189,8 @@ pub(super) struct Seat {
     union_told: bool,
     /// Explored mode: what the turn just published added to the union.
     grown: Vec<u32>,
+    /// Explored mode: the union changed since its stream grid was built.
+    union_changed: bool,
     /// The AI players: the engine reveals the whole map to them
     /// (`CCmpAIManager::AddPlayer`), so their grids say nothing of what
     /// they explored; their entities' surroundings stand in for it.
@@ -890,6 +892,7 @@ impl Seat {
             union_side: 0,
             union_told: false,
             grown: Vec::new(),
+            union_changed: false,
             ai_players: Vec::new(),
             ai_marked: HashMap::new(),
             outbox: Vec::new(),
@@ -953,6 +956,7 @@ impl Seat {
             self.union = vec![0; side * side];
             self.union_side = side;
             self.union_told = false;
+            self.union_changed = true;
         }
         self.mark_ai_sight(feed, entities);
         for (player, grid) in &los.players {
@@ -965,6 +969,9 @@ impl Seat {
                     self.grown.push(index as u32);
                 }
             }
+        }
+        if !self.grown.is_empty() {
+            self.union_changed = true;
         }
     }
 
@@ -1241,7 +1248,7 @@ impl Seat {
             let los = (!all)
                 .then(|| input.los.players.get(&self.eyes))
                 .flatten()
-                .map(Vec::as_slice);
+                .map(|grid| grid.as_slice());
             // Before the first LOS, nothing is revealed.
             let reveal = if self.explored {
                 if self.union.is_empty() {
@@ -1866,10 +1873,17 @@ impl Seat {
 
     fn los(&mut self, input: &SeatInput) {
         if self.sees_all() {
+            let old_union = self.stream.los.players.get(&0).cloned();
             self.stream.los = input.los.clone();
             if self.explored && !self.union.is_empty() {
+                let union = if self.union_changed {
+                    self.union_changed = false;
+                    Arc::new(self.union.clone())
+                } else {
+                    old_union.unwrap_or_else(|| Arc::new(self.union.clone()))
+                };
                 // Key 0 is what the Observer perspective is darkened by.
-                self.stream.los.players.insert(0, self.union.clone());
+                self.stream.los.players.insert(0, union);
             }
             return;
         }

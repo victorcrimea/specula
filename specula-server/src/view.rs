@@ -1523,7 +1523,19 @@ struct Stream {
 #[derive(Clone, Default, PartialEq, Eq)]
 struct Los {
     side: u32,
-    players: BTreeMap<u32, Vec<u8>>,
+    players: BTreeMap<u32, Arc<Vec<u8>>>,
+}
+
+impl Los {
+    fn same(&self, other: &Self) -> bool {
+        self.side == other.side
+            && self.players.len() == other.players.len()
+            && self
+                .players
+                .iter()
+                .zip(&other.players)
+                .all(|((a, ga), (b, gb))| a == b && Arc::ptr_eq(ga, gb))
+    }
 }
 
 impl Stream {
@@ -1826,7 +1838,7 @@ impl Stream {
                 self.territory_changed
                     .then_some(self.territory.as_ref())
                     .flatten(),
-                (self.los != self.los_shown).then_some((&self.los_shown, &self.los)),
+                (!self.los.same(&self.los_shown)).then_some((&self.los_shown, &self.los)),
                 self.reveal
                     .as_deref()
                     .map(|reveal| (self.terrain_revision, reveal)),
@@ -2858,10 +2870,13 @@ impl Hub {
                 .los
                 .players
                 .entry(index as u32 + 1)
-                .or_insert_with(|| vec![0; vertices]);
-            for run in runs {
-                let start = run.start as usize;
-                grid[start..start + run.states.len()].copy_from_slice(&run.states);
+                .or_insert_with(|| Arc::new(vec![0; vertices]));
+            if !runs.is_empty() {
+                let grid = Arc::make_mut(grid);
+                for run in runs {
+                    let start = run.start as usize;
+                    grid[start..start + run.states.len()].copy_from_slice(&run.states);
+                }
             }
         }
         state.observer.los = state.los.clone();
@@ -5082,7 +5097,7 @@ fn write_los(out: &mut Writer, los: &Los) {
 /// them: changes this close together go into one run.
 fn write_los_change(out: &mut Writer, before: &Los, now: &Los) {
     const GAP: usize = 8;
-    let players: Vec<(&u32, &Vec<u8>)> = now
+    let players: Vec<(&u32, &Arc<Vec<u8>>)> = now
         .players
         .iter()
         .filter(|(player, grid)| before.players.get(player) != Some(grid))
