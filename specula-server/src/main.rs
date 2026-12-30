@@ -68,6 +68,7 @@ use rocket_ws::Channel;
 use rocket_ws::WebSocket;
 use rocket_ws::frame::CloseCode;
 use rocket_ws::frame::CloseFrame;
+use serde::Deserialize;
 use specula_assets::command::COMMAND_VERSION;
 use specula_assets::command::Command as Order;
 use specula_assets::command::GROUP_TAG;
@@ -762,6 +763,13 @@ enum Timeline {
 #[response(content_type = "application/x-ndjson")]
 struct RunningTimeline(Vec<u8>, Header<'static>, Header<'static>);
 
+/// A stored timeline line's due time, which is all a replay poll reads.
+#[derive(Deserialize)]
+struct Due {
+    #[serde(default)]
+    due: u64,
+}
+
 /// A match's public chat, flares and observer notifications by turn (M43).
 /// The chat log of every channel is never served.
 #[rocket::get("/g/<id>/timeline.jsonl?<since>")]
@@ -831,11 +839,10 @@ async fn match_timeline(
                     if line.last() != Some(&b'\n') {
                         break;
                     }
-                    let Ok(value) = serde_json::from_slice::<serde_json::Value>(line) else {
+                    let Ok(entry) = serde_json::from_slice::<Due>(line) else {
                         continue;
                     };
-                    let due = value["due"].as_u64().unwrap_or(0);
-                    if from <= due && due < cutoff {
+                    if from <= entry.due && entry.due < cutoff {
                         out.extend_from_slice(line);
                     }
                 }
