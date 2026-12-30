@@ -331,8 +331,13 @@ impl History {
         // renamed while it is read may be listed again under its new name.
         let entries = fs::read_dir(&history.dir)?.collect::<io::Result<Vec<_>>>()?;
         for entry in entries {
-            if !entry.file_type()?.is_dir() {
-                continue;
+            match entry.file_type() {
+                Ok(kind) if kind.is_dir() => {}
+                Ok(_) => continue,
+                Err(error) => {
+                    eprintln!("history: cannot read {}: {error}", entry.path().display());
+                    continue;
+                }
             }
             let name = entry.file_name();
             let Some(name) = name.to_str() else {
@@ -362,7 +367,14 @@ impl History {
             } else {
                 continue;
             };
-            let mut stored = scan_match(&dir, uuid)?;
+            // One unreadable match must not keep the server down either.
+            let mut stored = match scan_match(&dir, uuid) {
+                Ok(stored) => stored,
+                Err(error) => {
+                    eprintln!("history: cannot read {}: {error}, skipped", dir.display());
+                    continue;
+                }
+            };
             let meta = fs::read(dir.join(META_FILE)).ok();
             stored.packed = meta
                 .as_ref()
@@ -1162,8 +1174,14 @@ fn scan_match(dir: &Path, uuid: MatchId) -> io::Result<Stored> {
         let path = entry.path();
         if entry.file_type()?.is_dir() {
             // As `disk_size` counts it when the directory is removed.
-            stored.bytes += allocated(&entry.metadata()?);
-            for file in fs::read_dir(&path)? {
+            let Some(metadata) = unless_gone(entry.metadata())? else {
+                continue;
+            };
+            stored.bytes += allocated(&metadata);
+            let Some(files) = unless_gone(fs::read_dir(&path))? else {
+                continue;
+            };
+            for file in files {
                 let file = file?;
                 let file_name = file.file_name();
                 let file_name = file_name.to_string_lossy();
@@ -1171,7 +1189,10 @@ fn scan_match(dir: &Path, uuid: MatchId) -> io::Result<Stored> {
                     let _ = fs::remove_file(file.path());
                     continue;
                 }
-                stored.bytes += allocated(&file.metadata()?);
+                let Some(metadata) = unless_gone(file.metadata())? else {
+                    continue;
+                };
+                stored.bytes += allocated(&metadata);
                 match &*name {
                     SEGMENTS_DIR => {
                         if let Ok(index) = file_name.parse::<usize>() {
@@ -1196,7 +1217,10 @@ fn scan_match(dir: &Path, uuid: MatchId) -> io::Result<Stored> {
             let _ = fs::remove_file(&path);
             continue;
         }
-        stored.bytes += allocated(&entry.metadata()?);
+        let Some(metadata) = unless_gone(entry.metadata())? else {
+            continue;
+        };
+        stored.bytes += allocated(&metadata);
         let terrain = name
             .strip_prefix(TERRAIN_PREFIX)
             .map(|id| id.strip_suffix(BROTLI_SUFFIX).unwrap_or(id));
@@ -1239,6 +1263,16 @@ fn scan_match(dir: &Path, uuid: MatchId) -> io::Result<Stored> {
     }
     stored.summaries.sort_unstable();
     Ok(stored)
+}
+
+/// None for a file deleted between its listing and this call: a tool
+/// cleaning the history while the server starts is not an error.
+fn unless_gone<T>(result: io::Result<T>) -> io::Result<Option<T>> {
+    match result {
+        Ok(value) => Ok(Some(value)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
 }
 
 /// `1G`, `500M`, `64K` (binary) or plain bytes.
