@@ -1720,11 +1720,14 @@ impl Stream {
                         thickness: overlay.thickness.to_bits(),
                     })
                     .collect();
-                let next = self.range_sets.items.len() as u32 + 1;
-                let index = *self.range_set_ids.entry(set.clone()).or_insert(next);
-                if index == next {
+                let index = if let Some(index) = self.range_set_ids.get(&set) {
+                    *index
+                } else {
+                    let next = self.range_sets.items.len() as u32 + 1;
+                    self.range_set_ids.insert(set.clone(), next);
                     self.range_sets.items.push(set);
-                }
+                    next
+                };
                 Some((entity.id, index))
             })
             .collect();
@@ -1772,7 +1775,7 @@ impl Stream {
         let mut shots = if start {
             BTreeMap::new()
         } else {
-            self.shots.clone()
+            std::mem::take(&mut self.shots)
         };
         shots.retain(|_, shot| shot.last_turn >= turn);
         let mut removals: Vec<u32> = self
@@ -1897,7 +1900,7 @@ impl Stream {
         self.choices.sent = self.choices.items.len();
         self.players_changed = false;
         self.territory_changed = false;
-        self.economy_shown = self.economy.clone();
+        self.economy_shown.clone_from(&self.economy);
         self.los_shown = self.los.clone();
         // A keyframe carries no sounds, so a new match's first turn drops
         // its own.
