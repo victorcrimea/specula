@@ -630,7 +630,7 @@ impl Settings {
             Change::Color { index, color } => ok(valid_color(self, *index, *color), "color"),
             Change::Ai { index, bot } => ok(
                 *index < count
-                    && !seated.contains(&(*index as u8 + 1))
+                    && u8::try_from(*index + 1).is_ok_and(|player| !seated.contains(&player))
                     && ai_by_id(catalog, bot).is_some_and(|ai| !ai.hidden),
                 "ai",
             ),

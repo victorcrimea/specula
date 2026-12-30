@@ -28,6 +28,7 @@ use crate::settings::DEFAULT_WAVES;
 use crate::settings::LandscapeChoice;
 use crate::settings::Launch;
 use crate::settings::MAPS_UP_TO_8_PLAYERS;
+use crate::settings::MAX_PLAYERS;
 use crate::settings::MAX_PLAYERS_SMALL_MAP;
 use crate::settings::MapInfo;
 use crate::settings::ObserverMode;
@@ -418,20 +419,21 @@ impl SetupRoom {
                         _ => None,
                     };
                     let unassign = matches!(&change, Change::Unassign { .. });
-                    let victim = slot
-                        .and_then(|index| u8::try_from(index + 1).ok())
-                        .and_then(|player| seats.cookie_of_player(player));
+                    let player = slot
+                        .and_then(|index| index.checked_add(1))
+                        .and_then(|number| u8::try_from(number).ok());
+                    let victim = player.and_then(|player| seats.cookie_of_player(player));
                     let mut seated = seats.players();
                     if victim.is_some()
-                        && let Some(index) = slot
+                        && let Some(player) = player
                     {
-                        seated.retain(|player| usize::from(*player) != index + 1);
+                        seated.retain(|seated| *seated != player);
                     }
                     // On a copy, so a refused change unseats nobody.
                     let mut trial = settings.clone();
                     trial.apply(catalog, change, &seated)?;
-                    if let Some(index) = slot.filter(|_| unassign) {
-                        reserved.retain(|hold| usize::from(hold.player) != index + 1);
+                    if slot.is_some() && unassign {
+                        reserved.retain(|hold| Some(hold.player) != player);
                     }
                     if let Some(victim) = victim {
                         let _ = seats.set_player(&victim, None);
@@ -923,7 +925,11 @@ fn parse_change(request: &Value) -> Option<Change> {
     let flag = || value.as_bool();
     let number = || value.as_f64();
     let whole = || u32::try_from(value.as_u64()?).ok();
-    let index = || usize::try_from(request["index"].as_u64()?).ok();
+    let index = || {
+        usize::try_from(request["index"].as_u64()?)
+            .ok()
+            .filter(|index| *index < MAX_PLAYERS)
+    };
     Some(match name {
         "map_type" => Change::MapType(MapType::from_name(value.as_str()?)?),
         "map_filter" => Change::MapFilter(text()?),
