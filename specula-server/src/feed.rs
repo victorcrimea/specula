@@ -1006,7 +1006,9 @@ pub const LOS_VISIBLE: u8 = 2;
 /// Consecutive vertices from `start`, row-major, x fastest.
 pub struct LosRun {
     pub start: u32,
-    pub states: Vec<u8>,
+    /// The vertex states, 2 bits each, as the feed sends them.
+    pub packed: Vec<u8>,
+    pub length: usize,
 }
 
 /// `ICmpTerritoryManager`'s grid, whenever it changes: row-major, x
@@ -1554,11 +1556,12 @@ fn decode_los(payload: &[u8]) -> io::Result<Record> {
             if start as usize + length > vertices {
                 return Err(invalid("LOS run past the grid"));
             }
-            let packed = cursor.bytes(length.div_ceil(4))?;
-            let states = (0..length)
-                .map(|k| (packed[k / 4] >> (2 * (k % 4))) & 3)
-                .collect();
-            player.push(LosRun { start, states });
+            let packed = cursor.bytes(length.div_ceil(4))?.to_vec();
+            player.push(LosRun {
+                start,
+                packed,
+                length,
+            });
         }
         players.push(player);
     }

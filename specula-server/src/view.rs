@@ -2886,7 +2886,10 @@ impl Hub {
                 let grid = Arc::make_mut(grid);
                 for run in runs {
                     let start = run.start as usize;
-                    grid[start..start + run.states.len()].copy_from_slice(&run.states);
+                    let cells = &mut grid[start..start + run.length];
+                    for (k, cell) in cells.iter_mut().enumerate() {
+                        *cell = (run.packed[k / 4] >> (2 * (k % 4))) & 3;
+                    }
                 }
             }
         }
