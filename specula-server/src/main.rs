@@ -1848,6 +1848,17 @@ fn play_command(
             // The token's list as the feed's ids, for this socket only, since
             // the page numbers its tokens per connection.
             let mut kept: Option<(u32, Vec<u32>)> = None;
+            // One seat holds one command lease (D64), so a limit per socket
+            // is a limit per seat.
+            let mut rate =
+                limit::Limiter::<()>::new(config::secs(config::tuning().game.order_scope_secs));
+            let mut refused = CommandTally {
+                id,
+                rate: 0,
+                malformed: 0,
+                unknown: 0,
+                run: 0,
+            };
             // Before the snapshot, so a push in between is not missed.
             let mut pushes = play.group_pushes();
             let mut hello = vec![COMMAND_VERSION, bound.unwrap_or(0)];
@@ -1905,6 +1916,20 @@ fn play_command(
                 else {
                     continue;
                 };
+                // Before any decode, so a flood costs the engine nothing.
+                if !rate.allow(
+                    &[((), config::tuning().game.orders_per_scope)],
+                    Instant::now(),
+                ) {
+                    refused.rate += 1;
+                    metrics::command_refused("rate");
+                    // The page counts a sent list as kept; a dropped one
+                    // must not leave an older list in its place.
+                    if bytes.first() == Some(&SELECTION_DEFINE_TAG) {
+                        kept = None;
+                    }
+                    continue;
+                }
                 // The page names entities by the seat's handles. Each keeps
                 // its last id for the match, so the engine filters a stale
                 // one; a handle never issued is no entity the seat was
@@ -1938,8 +1963,14 @@ fn play_command(
                                 play.save_group(cookie, seat, save);
                             }
                         }
-                        Err(error) => eprintln!("bad control group from the player: {error}"),
+                        Err(error) => {
+                            if refused.malformed("control group", &error) {
+                                return close_malformed(&mut stream).await;
+                            }
+                            continue;
+                        }
                     }
+                    refused.decoded();
                     continue;
                 }
                 if matches!(
@@ -1980,14 +2011,21 @@ fn play_command(
                                     play.send(seat, &command);
                                 }
                             }
-                            _ => eprintln!("order with an unknown selection token {token}"),
+                            _ => refused.unknown_token(token),
                         },
-                        Err(error) => eprintln!("bad tokened order from the player: {error}"),
+                        Err(error) => {
+                            if refused.malformed("tokened order", &error) {
+                                return close_malformed(&mut stream).await;
+                            }
+                            continue;
+                        }
                     }
+                    refused.decoded();
                     continue;
                 }
                 match Order::decode(&bytes) {
                     Ok(mut order) => {
+                        refused.decoded();
                         // Commands.js acts on `cmd.entity` of these two
                         // without the ownership filter a selection gets, so
                         // the server is the only place that can refuse them.
@@ -2002,7 +2040,11 @@ fn play_command(
                             play.send(seat, &order);
                         }
                     }
-                    Err(error) => eprintln!("bad command from the player: {error}"),
+                    Err(error) => {
+                        if refused.malformed("command", &error) {
+                            return close_malformed(&mut stream).await;
+                        }
+                    }
                 }
             }
         })
@@ -2134,6 +2176,68 @@ fn close_with(socket: WebSocket, code: u16, reason: &'static str) -> Channel<'st
 
 /// Tells a displaced page why its socket closes, so it does not reconnect
 /// and take the seat straight back.
+/// Past this many undecodable messages in a row the page is broken or
+/// hostile; closing makes a honest page reconnect clean.
+const MAX_MALFORMED_IN_A_ROW: u32 = 16;
+
+/// What one command socket refused, printed once when it closes so a flood
+/// does not fill the journal with a line per message.
+struct CommandTally {
+    id: MatchId,
+    rate: u32,
+    malformed: u32,
+    unknown: u32,
+    run: u32,
+}
+
+impl CommandTally {
+    /// True when the socket should close. Only the first is logged.
+    fn malformed(&mut self, what: &str, error: &dyn std::fmt::Display) -> bool {
+        metrics::command_refused("malformed");
+        if self.malformed == 0 {
+            eprintln!("bad {what} from the player: {error}");
+        }
+        self.malformed += 1;
+        self.run += 1;
+        self.run >= MAX_MALFORMED_IN_A_ROW
+    }
+
+    fn decoded(&mut self) {
+        self.run = 0;
+    }
+
+    /// A stale Define or a rate-dropped one leads here legitimately, so it
+    /// is neither malformed nor a reason to close.
+    fn unknown_token(&mut self, token: u32) {
+        if self.unknown == 0 {
+            eprintln!("order with an unknown selection token {token}");
+        }
+        self.unknown += 1;
+    }
+}
+
+impl Drop for CommandTally {
+    fn drop(&mut self) {
+        if self.rate + self.malformed + self.unknown > 0 {
+            eprintln!(
+                "match {}: command socket refused {} orders over the rate, {} malformed, {} with an unknown token",
+                self.id, self.rate, self.malformed, self.unknown
+            );
+        }
+    }
+}
+
+async fn close_malformed(
+    stream: &mut rocket_ws::stream::DuplexStream,
+) -> rocket_ws::result::Result<()> {
+    metrics::socket_closed_by_server("malformed orders");
+    let frame = CloseFrame {
+        code: CloseCode::Policy,
+        reason: "malformed orders".into(),
+    };
+    stream.send(rocket_ws::Message::Close(Some(frame))).await
+}
+
 async fn close_taken_over(
     stream: &mut rocket_ws::stream::DuplexStream,
 ) -> rocket_ws::result::Result<()> {

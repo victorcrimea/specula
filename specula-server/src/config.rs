@@ -487,6 +487,14 @@ pub struct MatchSection {
     /// How long a decided game's engine runs on, so its final summary
     /// comes in.
     pub decided_grace_secs: u64,
+    /// A seat's orders are counted over this many seconds; those past
+    /// `orders_per_scope` in it are dropped, so one page cannot flood the
+    /// engine.
+    pub order_scope_secs: u64,
+    /// Orders a seat may send within `order_scope_secs`. Generous on
+    /// purpose: a batch Train sends one order per building, a mass tribute
+    /// several at once, and a held hotkey repeats about 30 times a second.
+    pub orders_per_scope: usize,
 }
 
 impl Default for MatchSection {
@@ -506,6 +514,8 @@ impl Default for MatchSection {
             start_hold_secs: 60,
             host_grace_secs: 5 * 60,
             decided_grace_secs: 60,
+            order_scope_secs: 1,
+            orders_per_scope: 100,
         }
     }
 }
@@ -845,6 +855,11 @@ impl FileConfig {
         for (name, value) in [
             ("[history] pack_cache", self.history.pack_cache),
             ("[history] summary_cache", self.history.summary_cache),
+            (
+                "[match] order_scope_secs",
+                self.game.order_scope_secs as usize,
+            ),
+            ("[match] orders_per_scope", self.game.orders_per_scope),
             ("[chat] rate_per_member", self.chat.rate_per_member),
             ("[chat] rate_observers", self.chat.rate_observers),
             ("[chat] flare_maximum", self.chat.flare_maximum),

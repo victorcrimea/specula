@@ -302,6 +302,15 @@ static WEBSOCKET_REFUSED: LazyLock<IntCounterVec> = LazyLock::new(|| {
     .unwrap()
 });
 
+static COMMAND_REFUSED: LazyLock<IntCounterVec> = LazyLock::new(|| {
+    register_int_counter_vec!(
+        "specula_command_refused_total",
+        "Player orders the server refused, by reason (rate, malformed)",
+        &["reason"]
+    )
+    .unwrap()
+});
+
 static PAGE_VIEWS: LazyLock<IntCounterVec> = LazyLock::new(|| {
     register_int_counter_vec!(
         "specula_page_views_total",
@@ -957,6 +966,10 @@ impl Drop for SocketGuard {
 
 pub fn socket_closed_by_server(reason: &'static str) {
     WEBSOCKET_REFUSED.with_label_values(&[&slug(reason)]).inc();
+}
+
+pub fn command_refused(reason: &'static str) {
+    COMMAND_REFUSED.with_label_values(&[reason]).inc();
 }
 
 pub fn page_view(page: &'static str) {

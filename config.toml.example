@@ -225,6 +225,14 @@ host_grace_secs = 300
 # How long a decided game's engine runs on, so its final summary
 # comes in.
 decided_grace_secs = 60
+# A seat's orders are counted over this many seconds; those past
+# `orders_per_scope` in it are dropped, so one page cannot flood the
+# engine.
+order_scope_secs = 1
+# Orders a seat may send within `order_scope_secs`. Generous on
+# purpose: a batch Train sends one order per building, a mass tribute
+# several at once, and a held hotkey repeats about 30 times a second.
+orders_per_scope = 100
 
 # Each human seat's pause time (D41), in seconds.
 [pause]
