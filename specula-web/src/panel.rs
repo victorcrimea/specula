@@ -3463,11 +3463,12 @@ fn units_tooltip(scene: &Scene, entities: &[u32]) -> String {
         );
     }
     if !carried.is_empty() {
-        tooltip = format!(
+        // Vanilla overwrites the garrison line here; keep both.
+        tooltip.push_str(&format!(
             "{} {}\n",
             tooltip::header_font(&lang::translate("Carrying:")),
             tooltip::body_font(&list(&carried))
-        );
+        ));
         tooltip.push_str(&format!(
             "{} {}",
             tooltip::header_font(&lang::translate("Loot:")),
