@@ -37,6 +37,8 @@ mod wire;
 
 use std::collections::HashMap;
 use std::collections::HashSet;
+use std::fs::File;
+use std::fs::TryLockError;
 use std::io;
 use std::io::BufReader;
 use std::io::ErrorKind;
@@ -147,6 +149,17 @@ async fn main() {
         accounts,
         admin_db,
     } = args;
+    // Startup takes every engine, pid file and socket under the socket base
+    // for a dead server's leftovers, so a second server on the same base
+    // would end the first one's games; it must refuse before touching any.
+    // The lock is the OS's, so it is gone with the process, however it ends.
+    let _instance_lock = match lock_socket_base(&path) {
+        Ok(lock) => lock,
+        Err(error) => {
+            eprintln!("cannot lock {path}{INSTANCE_LOCK_SUFFIX}: {error}");
+            std::process::exit(1);
+        }
+    };
     println!("viewers see the game {} s late", delay.as_secs());
     println!("{}", config.summary());
     let config = Arc::new(config);
@@ -230,6 +243,12 @@ async fn main() {
 
     let supervised = observe.is_some();
     let broadcast = if config.slots == 0 {
+        // A server older than the instance lock does not take it, so the
+        // socket itself is asked whether anyone still listens on it.
+        if UnixStream::connect(&path).is_ok() {
+            eprintln!("another server is listening on {path}");
+            std::process::exit(1);
+        }
         if let Err(error) = remove_stale_socket(&path) {
             eprintln!("cannot remove stale socket {path}: {error}");
             std::process::exit(1);
@@ -2900,6 +2919,28 @@ fn parse_args() -> Result<Launch, String> {
 }
 
 // Only a socket is removed, so a mistyped path cannot delete a real file.
+/// Appended to the socket base; `kill_stale` skips it, as "lock" is no
+/// match id.
+const INSTANCE_LOCK_SUFFIX: &str = ".lock";
+
+/// Holds `<socket>.lock` exclusively while the returned file stays open,
+/// or fails with `WouldBlock` when another server holds it.
+fn lock_socket_base(socket: &str) -> io::Result<File> {
+    let file = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(format!("{socket}{INSTANCE_LOCK_SUFFIX}"))?;
+    match file.try_lock() {
+        Ok(()) => Ok(file),
+        Err(TryLockError::WouldBlock) => Err(io::Error::new(
+            ErrorKind::WouldBlock,
+            "another server uses this socket base",
+        )),
+        Err(TryLockError::Error(error)) => Err(error),
+    }
+}
+
 pub(crate) fn remove_stale_socket(path: &str) -> io::Result<()> {
     match std::fs::symlink_metadata(path) {
         Ok(metadata) if metadata.file_type().is_socket() => std::fs::remove_file(path),
