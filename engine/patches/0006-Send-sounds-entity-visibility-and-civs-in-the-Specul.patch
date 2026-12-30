@@ -1,7 +1,7 @@
 From 6eba867284e664da76aa3d28a5954fcb7ab6b6b0 Mon Sep 17 00:00:00 2001
 From: Viktor Semenov <suit.uanic@gmail.com>
 Date: Wed, 7 Oct 2026 21:31:59 +0000
-Subject: [PATCH 06/47] Send sounds, entity visibility and civs in the Specula
+Subject: [PATCH 06/48] Send sounds, entity visibility and civs in the Specula
  feed
 
 Feed format v9. A sounds record before the turn record lists the sound

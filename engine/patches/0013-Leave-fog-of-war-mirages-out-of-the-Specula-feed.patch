@@ -1,7 +1,7 @@
 From e9cd355df2396aa54c57bfc340b673773523d91c Mon Sep 17 00:00:00 2001
 From: Viktor Semenov <suit.uanic@gmail.com>
 Date: Tue, 20 Oct 2026 13:04:31 +0000
-Subject: [PATCH 13/47] Leave fog-of-war mirages out of the Specula feed
+Subject: [PATCH 13/48] Leave fog-of-war mirages out of the Specula feed
 
 Fogging.js adds mirages with AddEntity, so they are global entities and
 the local-entity filter did not skip them. On a map without a revealed

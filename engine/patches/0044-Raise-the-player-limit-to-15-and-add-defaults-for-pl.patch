@@ -1,7 +1,7 @@
 From c3aa91d25d1290650a5dd651cb1d114b5e56bb69 Mon Sep 17 00:00:00 2001
 From: Viktor Semenov <suit.uanic@gmail.com>
 Date: Thu, 26 Nov 2026 18:45:04 +0000
-Subject: [PATCH 44/47] Raise the player limit to 15 and add defaults for
+Subject: [PATCH 44/48] Raise the player limit to 15 and add defaults for
  players 9 to 15
 
 CCmpRangeManager::m_LosPlayerCounts holds 16 grids indexed by player id, so player 16 aborts the engine.

@@ -1,0 +1,230 @@
+From a9a2b80fd7586cfdef07a4a21cfd9faf6cdd99b5 Mon Sep 17 00:00:00 2001
+From: Viktor Semenov <suit.uanic@gmail.com>
+Date: Wed, 30 Dec 2026 14:12:55 +0000
+Subject: [PATCH 48/48] Specula feed: send on a writer thread so a slow server
+ cannot freeze the simulation
+
+Send() only queues the turn; a writer thread does the blocking send(). A
+backlog over 256 MiB disables the feed, and the destructor drains for at
+most 30 s.
+---
+ source/network/SpeculaFeed.cpp | 121 +++++++++++++++++++++++++++++----
+ source/network/SpeculaFeed.h   |  21 ++++++
+ 2 files changed, 128 insertions(+), 14 deletions(-)
+
+diff --git a/source/network/SpeculaFeed.cpp b/source/network/SpeculaFeed.cpp
+index e67b790f56..4edf17f21d 100644
+--- a/source/network/SpeculaFeed.cpp
++++ b/source/network/SpeculaFeed.cpp
+@@ -71,6 +71,7 @@
+ #include <algorithm>
+ #include <array>
+ #include <cerrno>
++#include <chrono>
+ #include <cmath>
+ #include <cstring>
+ #include <limits>
+@@ -812,6 +813,8 @@ CSpeculaFeed::CSpeculaFeed(const std::string& socketPath)
+ 		return;
+ 	}
+ 
++	m_Writer = std::thread(&CSpeculaFeed::WriterLoop, this);
++
+ 	m_Buffer.insert(m_Buffer.end(), { 'S', 'P', 'C', 'F' });
+ 	PutU32(m_Buffer, FEED_VERSION);
+ 	if (Send())
+@@ -823,7 +826,19 @@ CSpeculaFeed::~CSpeculaFeed()
+ 	if (g_SoundFeed == this)
+ 		g_SoundFeed = nullptr;
+ 	if (m_Socket >= 0)
++	{
++		// The final summary is queued like any turn; give it time to reach
++		// the server, but a stuck server must not keep the engine alive.
++		{
++			std::unique_lock<std::mutex> lock(m_QueueMutex);
++			m_QueueChanged.wait_for(lock, std::chrono::seconds(DRAIN_SECONDS), [this] {
++				return m_Queue.empty() || m_WriterFailed.load();
++			});
++		}
++		StopWriter();
+ 		close(m_Socket);
++		m_Socket = -1;
++	}
+ }
+ 
+ void CSpeculaFeed::OnTurn(CSimulation2& simulation, u32 turn, double updateSeconds)
+@@ -3441,25 +3456,100 @@ void CSpeculaFeed::WriteTerrain(CSimulation2& simulation)
+ 
+ bool CSpeculaFeed::Send()
+ {
+-	size_t sent = 0;
+-	while (sent < m_Buffer.size())
++	if (m_Socket < 0)
+ 	{
+-		// MSG_NOSIGNAL: a vanished encoder must not kill the observer with
+-		// SIGPIPE, the feed just stops.
+-		const ssize_t result = send(m_Socket, m_Buffer.data() + sent, m_Buffer.size() - sent, MSG_NOSIGNAL);
+-		if (result < 0)
+-		{
+-			if (errno == EINTR)
+-				continue;
+-			Disable("send");
+-			return false;
+-		}
+-		sent += static_cast<size_t>(result);
++		m_Buffer.clear();
++		return false;
++	}
++	if (m_WriterFailed.load())
++	{
++		errno = m_WriterErrno;
++		Disable("send");
++		return false;
++	}
++	if (m_Buffer.empty())
++		return true;
++	bool overflow = false;
++	{
++		std::lock_guard<std::mutex> lock(m_QueueMutex);
++		m_QueuedBytes += m_Buffer.size();
++		m_Queue.push_back(std::move(m_Buffer));
++		overflow = m_QueuedBytes > BACKLOG_LIMIT;
+ 	}
+ 	m_Buffer.clear();
++	m_QueueChanged.notify_all();
++	if (overflow)
++	{
++		errno = ENOBUFS;
++		Disable("backlog");
++		return false;
++	}
+ 	return true;
+ }
+ 
++void CSpeculaFeed::WriterLoop()
++{
++	debug_SetThreadName("CSpeculaFeedWriter");
++	std::unique_lock<std::mutex> lock(m_QueueMutex);
++	while (true)
++	{
++		m_QueueChanged.wait(lock, [this] { return m_Stopping || !m_Queue.empty(); });
++		if (m_Stopping)
++			return;
++		// The buffer stays in the queue while it is sent, so the sim thread
++		// never frees it under us; only this thread pops.
++		const std::vector<u8>& buffer = m_Queue.front();
++		const u8* data = buffer.data();
++		const size_t size = buffer.size();
++		lock.unlock();
++		size_t sent = 0;
++		int failure = 0;
++		while (sent < size)
++		{
++			// MSG_NOSIGNAL: a vanished encoder must not kill the observer with
++			// SIGPIPE, the feed just stops.
++			const ssize_t result = send(m_Socket, data + sent, size - sent, MSG_NOSIGNAL);
++			if (result < 0)
++			{
++				if (errno == EINTR)
++					continue;
++				failure = errno;
++				break;
++			}
++			sent += static_cast<size_t>(result);
++			lock.lock();
++			m_QueuedBytes -= static_cast<size_t>(result);
++			lock.unlock();
++		}
++		lock.lock();
++		if (failure != 0)
++		{
++			m_WriterErrno = failure;
++			m_WriterFailed.store(true);
++			m_QueueChanged.notify_all();
++			return;
++		}
++		m_Queue.pop_front();
++		m_QueueChanged.notify_all();
++	}
++}
++
++void CSpeculaFeed::StopWriter()
++{
++	{
++		std::lock_guard<std::mutex> lock(m_QueueMutex);
++		m_Stopping = true;
++	}
++	if (m_Socket >= 0)
++		shutdown(m_Socket, SHUT_RDWR);
++	m_QueueChanged.notify_all();
++	if (m_Writer.joinable())
++		m_Writer.join();
++	std::lock_guard<std::mutex> lock(m_QueueMutex);
++	m_Queue.clear();
++	m_QueuedBytes = 0;
++}
++
+ std::vector<std::pair<player_id_t, std::string>> CSpeculaFeed::ReadCommands()
+ {
+ 	ReadUplink();
+@@ -3564,7 +3654,10 @@ void CSpeculaFeed::ReadUplink()
+ 
+ void CSpeculaFeed::Disable(const char* what)
+ {
+-	LOGERROR("Specula feed: %s failed: %s, feed disabled", what, std::strerror(errno));
++	// Saved first: the shutdown and join below may change errno.
++	const int saved = errno;
++	StopWriter();
++	LOGERROR("Specula feed: %s failed: %s, feed disabled", what, std::strerror(saved));
+ 	if (m_Socket >= 0)
+ 		close(m_Socket);
+ 	m_Socket = -1;
+diff --git a/source/network/SpeculaFeed.h b/source/network/SpeculaFeed.h
+index 5c9df83b6d..b41e00c16f 100644
+--- a/source/network/SpeculaFeed.h
++++ b/source/network/SpeculaFeed.h
+@@ -29,10 +29,15 @@
+ #include "simulation2/system/Entity.h"
+ 
+ #include <array>
++#include <atomic>
++#include <condition_variable>
++#include <deque>
+ #include <map>
++#include <mutex>
+ #include <set>
+ #include <string_view>
+ #include <string>
++#include <thread>
+ #include <unordered_map>
+ #include <utility>
+ #include <vector>
+@@ -551,12 +556,28 @@ private:
+ 	void WriteTemplateData(CSimulation2& simulation, const ScriptRequest& rq, const std::unordered_map<entity_id_t, SDetailGroups>& entities, const SProductionCache& cache);
+ 	void PutStats(CSimulation2& simulation, const ScriptRequest& rq, u32 turn, std::unordered_map<entity_id_t, SDetailGroups>& entities);
+ 	const std::vector<u8>& RallyGroup(CSimulation2& simulation, entity_id_t ent, const std::vector<CFixedVector2D>& points, std::unordered_map<entity_id_t, SRallyGroup>& current);
++	// Queues m_Buffer for the writer thread; never blocks on the socket, so a
++	// slow server cannot freeze the simulation.
+ 	bool Send();
+ 	void Disable(const char* what);
++	void WriterLoop();
++	// Sim thread only: wakes a send() stuck on a dead server, then joins.
++	void StopWriter();
+ 	// Moves the whole uplink records received so far to m_Commands.
+ 	void ReadUplink();
+ 
+ 	int m_Socket = -1;
++	std::thread m_Writer;
++	std::mutex m_QueueMutex;
++	std::condition_variable m_QueueChanged;
++	std::deque<std::vector<u8>> m_Queue;
++	// Bytes still unsent, the front buffer included until it is fully sent.
++	size_t m_QueuedBytes = 0;
++	bool m_Stopping = false;
++	std::atomic<bool> m_WriterFailed{false};
++	int m_WriterErrno = 0;
++	static constexpr size_t BACKLOG_LIMIT = 256ull * 1024 * 1024;
++	static constexpr int DRAIN_SECONDS = 30;
+ 	bool m_MapSent = false;
+ 	std::vector<u8> m_Buffer;
+ 	// Uplink bytes read but not yet a whole record.

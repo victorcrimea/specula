@@ -1,7 +1,7 @@
 From 1ad16105d528bdb67bf762cf16cb0cb27392f0f6 Mon Sep 17 00:00:00 2001
 From: Viktor Semenov <suit.uanic@gmail.com>
 Date: Wed, 11 Nov 2026 09:28:15 +0000
-Subject: [PATCH 27/47] Make command delay configurable for lowest possible
+Subject: [PATCH 27/48] Make command delay configurable for lowest possible
  delay in web mode
 
 ---

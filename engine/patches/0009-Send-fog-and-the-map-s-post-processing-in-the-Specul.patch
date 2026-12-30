@@ -1,7 +1,7 @@
 From b3b26163b9193edbe43c2baae85d8522918df14f Mon Sep 17 00:00:00 2001
 From: Viktor Semenov <suit.uanic@gmail.com>
 Date: Thu, 8 Oct 2026 00:08:48 +0000
-Subject: [PATCH 09/47] Send fog and the map's post-processing in the Specula
+Subject: [PATCH 09/48] Send fog and the map's post-processing in the Specula
  feed
 
 Feed format v12. After the sun and ambient colours, the terrain record

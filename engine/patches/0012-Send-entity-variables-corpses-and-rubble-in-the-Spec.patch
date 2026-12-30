@@ -1,7 +1,7 @@
 From 3c9bc78cd2f8d2c9e35ed83cb9573c15144af16a Mon Sep 17 00:00:00 2001
 From: Viktor Semenov <suit.uanic@gmail.com>
 Date: Sat, 10 Oct 2026 16:53:16 +0000
-Subject: [PATCH 12/47] Send entity variables, corpses and rubble in the
+Subject: [PATCH 12/48] Send entity variables, corpses and rubble in the
  Specula feed
 
 Feed format v14. CCmpVisualActor::SetVariable only hands a variable to

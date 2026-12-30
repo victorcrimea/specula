@@ -1,7 +1,7 @@
 From d3c503b472fbec7a8af8dcb04aed6af094126276 Mon Sep 17 00:00:00 2001
 From: Viktor Semenov <suit.uanic@gmail.com>
 Date: Thu, 26 Nov 2026 11:38:52 +0000
-Subject: [PATCH 43/47] Specula: time each turn's simulation update and feed
+Subject: [PATCH 43/48] Specula: time each turn's simulation update and feed
  the mean once a second (kind 34)
 
 ---

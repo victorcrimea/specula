@@ -1,7 +1,7 @@
 From feb5aa04c83e73a93498e74eb2590d66d23c509a Mon Sep 17 00:00:00 2001
 From: Viktor Semenov <suit.uanic@gmail.com>
 Date: Wed, 21 Oct 2026 13:06:38 +0000
-Subject: [PATCH 18/47] Send rally points, template data and stats in the
+Subject: [PATCH 18/48] Send rally points, template data and stats in the
  Specula feed
 
 Kind 12 group 1048576 carries each building's RallyPoint positions with

@@ -1,7 +1,7 @@
 From 5cbcec838163c963a51b4278e6cfce8284e2be95 Mon Sep 17 00:00:00 2001
 From: Viktor Semenov <suit.uanic@gmail.com>
 Date: Tue, 24 Nov 2026 17:59:44 +0000
-Subject: [PATCH 40/47] Specula feed v16: obstruction details, control groups,
+Subject: [PATCH 40/48] Specula feed v16: obstruction details, control groups,
  wall piece data; drop the placement queries
 
 ---

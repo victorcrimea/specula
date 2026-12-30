@@ -1,7 +1,7 @@
 From f18dbaffcff161210b36fc7925df8aa7ca775908 Mon Sep 17 00:00:00 2001
 From: Viktor Semenov <suit.uanic@gmail.com>
 Date: Wed, 30 Sep 2026 23:51:21 +0000
-Subject: [PATCH 03/47] Send the game speed in the Specula feed
+Subject: [PATCH 03/48] Send the game speed in the Specula feed
 
 Feed format v5. The map record gains the match's sim rate
 (CGame::GetSimRate), so viewers know the pace the match runs at. A

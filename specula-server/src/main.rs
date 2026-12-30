@@ -168,6 +168,7 @@ async fn main() {
             Ok(history) => {
                 println!("{}", history.summary());
                 let history = Arc::new(Mutex::new(history));
+                history::start_writer();
                 compress::start(compress_workers, &history);
                 Some(history)
             }

@@ -1,7 +1,7 @@
 From 02b8079bd69ff6950e6cc86211937cd396ccf02f Mon Sep 17 00:00:00 2001
 From: Viktor Semenov <suit.uanic@gmail.com>
 Date: Tue, 10 Nov 2026 13:40:11 +0000
-Subject: [PATCH 25/47] Send the garrison and turret classes and Guard in the
+Subject: [PATCH 25/48] Send the garrison and turret classes and Guard in the
  Specula template details
 
 Kind 11 now ends with GarrisonHolder's List and the TurretHolder points'

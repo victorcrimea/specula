@@ -1,7 +1,7 @@
 From 034de7fa61b5e559357897cf32aadca62956713d Mon Sep 17 00:00:00 2001
 From: Viktor Semenov <suit.uanic@gmail.com>
 Date: Mon, 23 Nov 2026 13:44:07 +0000
-Subject: [PATCH 37/47] Report the other typed notifications and the time
+Subject: [PATCH 37/48] Report the other typed notifications and the time
  notifications in the Specula feed
 
 ---

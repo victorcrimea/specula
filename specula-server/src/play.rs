@@ -657,6 +657,11 @@ impl Play {
         *self.end_reason.lock().unwrap() == Some(ADMIN_ENDED)
     }
 
+    /// Whether the server stopped the engine, as opposed to it going away.
+    pub fn engine_stopped(&self) -> bool {
+        self.end_reason.lock().unwrap().is_some()
+    }
+
     pub fn end_reason(&self) -> &'static str {
         self.end_reason.lock().unwrap().unwrap_or("game over")
     }

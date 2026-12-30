@@ -3098,8 +3098,19 @@ fn feed_match(
         let served = crate::serve(stream, hub, Some(play));
         play.set_uplink(None);
         match served {
-            Ok(()) => println!("match {socket} observer disconnected"),
-            Err(error) => eprintln!("match {socket} observer feed failed: {error}"),
+            Ok(()) => {
+                println!("match {socket} observer disconnected");
+                // A feed that closes before the final summary, with nobody
+                // having stopped the engine, is the engine giving it up
+                // (its writer hit a backlog) or dying.
+                if !hub.final_seen() && !play.engine_stopped() {
+                    crate::metrics::feed_lost("closed");
+                }
+            }
+            Err(error) => {
+                eprintln!("match {socket} observer feed failed: {error}");
+                crate::metrics::feed_lost("error");
+            }
         }
         // Whether the host quit, the game was won or the observer died,
         // this match gets no more turns.

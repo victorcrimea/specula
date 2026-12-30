@@ -421,6 +421,7 @@ use crate::history::Meta;
 use crate::history::MetaPlayer;
 use crate::history::SummarySource;
 use crate::history::TIMELINE_FILE;
+use crate::history::submit;
 use crate::limit;
 use crate::pause;
 use crate::registry::MatchId;
@@ -935,12 +936,34 @@ pub struct TerrainFile {
     pub brotli: Arc<OnceLock<Message>>,
 }
 
+/// A closed segment, served from memory until the history writer has put
+/// it on disk and clears it, so the encoder never waits for the disk.
+struct ClosedSegment {
+    bytes: Mutex<Option<Message>>,
+}
+
+impl ClosedSegment {
+    fn new(bytes: Message) -> Arc<Self> {
+        Arc::new(ClosedSegment {
+            bytes: Mutex::new(Some(bytes)),
+        })
+    }
+
+    fn get(&self) -> Option<Message> {
+        self.bytes.lock().unwrap().clone()
+    }
+
+    fn on_disk(&self) -> bool {
+        self.bytes.lock().unwrap().is_none()
+    }
+}
+
 /// A finished match's history, kept for its viewers once the next one
 /// starts.
 struct Archive {
     match_id: u64,
-    segments: Vec<Option<Message>>,
-    detail_segments: Vec<Option<Message>>,
+    segments: Vec<Arc<ClosedSegment>>,
+    detail_segments: Vec<Arc<ClosedSegment>>,
     terrain: Option<(u64, TerrainFile)>,
     data_files: DataFiles,
     summaries: Vec<Arc<SummaryEntry>>,
@@ -982,7 +1005,11 @@ pub(crate) fn spawn_brotli(raw: Arc<[u8]>, store: impl FnOnce(Arc<[u8]>) + Send 
 
 /// Writes the history copy of a released capture, once. The caller must
 /// not hold the entry's lock.
-fn store_summary(history: Option<&Mutex<History>>, entry: &SummaryEntry, protect: &[u64]) {
+fn store_summary(
+    history: Option<&Arc<Mutex<History>>>,
+    entry: &Arc<SummaryEntry>,
+    protect: &[u64],
+) {
     let Some(history) = history else {
         return;
     };
@@ -997,17 +1024,13 @@ fn store_summary(history: Option<&Mutex<History>>, entry: &SummaryEntry, protect
         inner.stored = true;
         brotli
     };
-    if let Err(error) =
-        history
-            .lock()
-            .unwrap()
-            .write_summary(entry.match_id, entry.turn, &brotli, protect)
-    {
-        eprintln!(
-            "cannot store summary {} of match {:016x}: {error}",
-            entry.turn, entry.match_id
-        );
-    }
+    let (match_id, turn) = (entry.match_id, entry.turn);
+    let protect = protect.to_vec();
+    submit(history, move |history| {
+        if let Err(error) = history.write_summary(match_id, turn, &brotli, &protect) {
+            eprintln!("cannot store summary {turn} of match {match_id:016x}: {error}");
+        }
+    });
 }
 
 /// The capture at or before `turn`, or the last one.
@@ -1121,9 +1144,9 @@ impl Compressor {
 /// visual stream, and the detail stream (`detail.rs`), which is cut on the
 /// same turns.
 struct Track {
-    /// Closed segments, as served; `None` once on disk, so a long match
-    /// does not grow in memory.
-    segments: Vec<Option<Message>>,
+    /// Closed segments, as served; each is emptied once on disk, so a long
+    /// match does not grow in memory.
+    segments: Vec<Arc<ClosedSegment>>,
     /// The open segment, index `segments.len()`: its compressed keyframe,
     /// and its frame once a delta has gone into it. The frame's output is
     /// kept whole, since it is the segment's body and what a joining viewer
@@ -1143,9 +1166,14 @@ impl Track {
         }
     }
 
-    /// Returns the message every viewer is sent. `store` writes a closed
-    /// segment to disk and tells whether it did.
-    fn apply(&mut self, op: TrackOp, store: impl FnOnce(usize, &[u8]) -> bool) -> Message {
+    /// Returns the message every viewer is sent. `store` queues a closed
+    /// segment for the disk, which then empties it, and tells whether it
+    /// did.
+    fn apply(
+        &mut self,
+        op: TrackOp,
+        store: impl FnOnce(usize, &Arc<ClosedSegment>) -> bool,
+    ) -> Message {
         match op {
             TrackOp::Restart(keyframe) => {
                 self.segments.clear();
@@ -1171,17 +1199,18 @@ impl Track {
         }
     }
 
-    /// Keeps the open segment, its frame ended by `tail`: on disk if
-    /// `store` manages, else in memory.
-    fn close(&mut self, tail: &[u8], store: impl FnOnce(usize, &[u8]) -> bool) {
+    /// Keeps the open segment, its frame ended by `tail`: on disk once
+    /// `store`'s write is done, else in memory.
+    fn close(&mut self, tail: &[u8], store: impl FnOnce(usize, &Arc<ClosedSegment>) -> bool) {
         let mut segment = Vec::new();
         append_framed(&mut segment, &self.open_keyframe);
         if let Some(frame) = self.frame.take() {
             segment.extend_from_slice(&frame);
         }
         segment.extend_from_slice(tail);
-        let stored = store(self.segments.len(), &segment);
-        self.segments.push((!stored).then(|| segment.into()));
+        let closed = ClosedSegment::new(segment.into());
+        store(self.segments.len(), &closed);
+        self.segments.push(closed);
     }
 
     /// The open segment as served: its frame so far, unfinished.
@@ -1197,8 +1226,8 @@ impl Track {
     /// A segment of the current match, and whether it is closed.
     fn segment(&self, index: usize) -> Lookup {
         if let Some(closed) = self.segments.get(index) {
-            return match closed {
-                Some(closed) => Lookup::Found(Arc::clone(closed), true),
+            return match closed.get() {
+                Some(bytes) => Lookup::Found(bytes, true),
                 None => Lookup::OnDisk,
             };
         }
@@ -1283,24 +1312,29 @@ struct Shown {
 impl Shown {
     /// `encoding`: the match the encoder is on, which the history must not
     /// delete to make room.
-    fn apply(&mut self, release: Release, history: Option<&Mutex<History>>, encoding: u64) {
+    fn apply(&mut self, release: Release, history: Option<&Arc<Mutex<History>>>, encoding: u64) {
         let protect = [
             encoding,
             self.previous.as_ref().map_or(0, |archive| archive.match_id),
         ];
         let store = |match_id: u64, detail: bool| {
-            move |index: usize, bytes: &[u8]| {
+            move |index: usize, closed: &Arc<ClosedSegment>| {
                 let Some(history) = history else {
                     return false;
                 };
-                let written = history
-                    .lock()
-                    .unwrap()
-                    .write_segment(match_id, detail, index, bytes, &protect);
-                if let Err(error) = &written {
-                    eprintln!("cannot store segment {index} of match {match_id:016x}: {error}");
-                }
-                written.is_ok()
+                let Some(bytes) = closed.get() else {
+                    return false;
+                };
+                let closed = Arc::clone(closed);
+                submit(history, move |history| {
+                    match history.write_segment(match_id, detail, index, &bytes, &protect) {
+                        Ok(()) => *closed.bytes.lock().unwrap() = None,
+                        Err(error) => eprintln!(
+                            "cannot store segment {index} of match {match_id:016x}: {error}"
+                        ),
+                    }
+                });
+                true
             }
         };
         match release {
@@ -1378,8 +1412,10 @@ impl Shown {
                     .visual
                     .sender
                     .send(envelope_ended(&encode_ended(match_id, 0)).into());
+                // Queued behind the closing segments, so the lobby never lists
+                // a match whose last segment is not on disk.
                 if let Some(history) = history {
-                    history.lock().unwrap().set_live(match_id, false);
+                    submit(history, move |history| history.set_live(match_id, false));
                 }
             }
         }
@@ -2939,8 +2975,9 @@ impl Hub {
     }
 
     fn append(&self, state: &State, file: &'static str, line: &str) {
-        self.store(state, |history, protect| {
-            history.append_line(state.match_id, file, line, protect)
+        let (match_id, line) = (state.match_id, line.to_owned());
+        self.store(state, move |history, protect| {
+            history.append_line(match_id, file, &line, protect)
         });
     }
 
@@ -3252,13 +3289,14 @@ impl Hub {
         }
         // Before the match's first turn it has no id yet; then the files
         // are stored with the terrain.
+        let json: Arc<[u8]> = json.into();
         if state.has_turn && !state.new_feed && !state.ended {
-            let match_id = state.match_id;
-            self.store(state, |history, protect| {
-                history.write_data(match_id, hash, &json, protect)
+            let (match_id, stored) = (state.match_id, Arc::clone(&json));
+            self.store(state, move |history, protect| {
+                history.write_data(match_id, hash, &stored, protect)
             });
         }
-        state.data_files.insert(hash, json.into());
+        state.data_files.insert(hash, json);
         hash
     }
 
@@ -3355,10 +3393,15 @@ impl Hub {
 
     /// Writes a file of the match being encoded to the history; a failure
     /// costs only the stored copy, so it is logged and otherwise ignored.
-    fn store(&self, state: &State, write: impl FnOnce(&mut History, &[u64]) -> io::Result<()>) {
+    fn store(
+        &self,
+        state: &State,
+        write: impl FnOnce(&mut History, &[u64]) -> io::Result<()> + Send + 'static,
+    ) {
         let Some(history) = &self.history else {
             return;
         };
+        let match_id = state.match_id;
         let protect = [
             state.shown.match_id,
             state
@@ -3367,12 +3410,11 @@ impl Hub {
                 .as_ref()
                 .map_or(0, |archive| archive.match_id),
         ];
-        if let Err(error) = write(&mut history.lock().unwrap(), &protect) {
-            eprintln!(
-                "cannot store a file of match {:016x}: {error}",
-                state.match_id
-            );
-        }
+        submit(history, move |history| {
+            if let Err(error) = write(history, &protect) {
+                eprintln!("cannot store a file of match {match_id:016x}: {error}");
+            }
+        });
     }
 
     /// The terrain and the files gathered before the first turn of the
@@ -3385,8 +3427,9 @@ impl Hub {
         let match_id = state.match_id;
         if let Some((id, file)) = &state.terrain {
             let id = *id;
-            self.store(state, |history, protect| {
-                history.write_terrain(match_id, id, &file.raw, protect)
+            let raw = Arc::clone(&file.raw);
+            self.store(state, move |history, protect| {
+                history.write_terrain(match_id, id, &raw, protect)
             });
             // The brotli copy takes seconds on a large map.
             let (history, brotli) = (Arc::clone(history), Arc::clone(&file.brotli));
@@ -3403,8 +3446,9 @@ impl Hub {
             });
         }
         for (hash, json) in &state.data_files {
-            self.store(state, |history, protect| {
-                history.write_data(match_id, *hash, json, protect)
+            let (hash, json) = (*hash, Arc::clone(json));
+            self.store(state, move |history, protect| {
+                history.write_data(match_id, hash, &json, protect)
             });
         }
     }
@@ -3433,15 +3477,21 @@ impl Hub {
             }
         };
         let state = self.state.lock().unwrap();
-        self.store(&state, |history, protect| {
+        self.store(&state, move |history, protect| {
             history.write_replay_zip(match_id, &zip, protect)
         });
         if let Some(log) = commands_ai {
             let packed = crate::compress::compress(log, 22);
-            self.store(&state, |history, protect| {
+            self.store(&state, move |history, protect| {
                 history.write_commands_ai(match_id, &packed, protect)
             });
         }
+    }
+
+    /// Whether the match's final summary arrived, so its feed closing is
+    /// the game's end.
+    pub fn final_seen(&self) -> bool {
+        self.state.lock().unwrap().final_seen
     }
 
     /// A keepalive: the engine is up while the game is paused.
@@ -3521,7 +3571,7 @@ impl Hub {
                         .map_or(0, |archive| archive.match_id),
                 ]
             };
-            store_summary(hub.history.as_deref(), &entry, &protect);
+            store_summary(hub.history.as_ref(), &entry, &protect);
         });
     }
 
@@ -3697,9 +3747,7 @@ impl Hub {
                     self.follow_reveal(&mut state, start.is_some(), explored.as_deref());
                 }
                 let encoding = state.match_id;
-                state
-                    .shown
-                    .apply(release, self.history.as_deref(), encoding);
+                state.shown.apply(release, self.history.as_ref(), encoding);
                 forget_stored_live(&mut state);
             }
             state = match state.pending.front() {
@@ -3790,16 +3838,12 @@ impl Hub {
                 .as_ref()
                 .map_or(0, |archive| archive.match_id),
         ];
-        if let Err(error) = history
-            .lock()
-            .unwrap()
-            .write_meta(state.match_id, &meta, &protect)
-        {
-            eprintln!(
-                "cannot store match {:016x}'s record: {error}",
-                state.match_id
-            );
-        }
+        let match_id = state.match_id;
+        submit(history, move |history| {
+            if let Err(error) = history.write_meta(match_id, &meta, &protect) {
+                eprintln!("cannot store match {match_id:016x}'s record: {error}");
+            }
+        });
     }
 
     pub fn set_map(&self, size: u32, game_speed: f32) {
@@ -3830,17 +3874,21 @@ impl Hub {
                         .as_ref()
                         .map_or(0, |archive| archive.match_id),
                 ];
-                let mut history = history.lock().unwrap();
-                history.set_live(state.match_id, true);
-                if let Err(error) = history.start_match(state.match_id, uuid, &protect) {
-                    eprintln!("cannot store match {:016x}: {error}", state.match_id);
-                }
+                let match_id = state.match_id;
+                // One job, queued ahead of every file of the match.
+                submit(history, move |history| {
+                    history.set_live(match_id, true);
+                    if let Err(error) = history.start_match(match_id, uuid, &protect) {
+                        eprintln!("cannot store match {match_id:016x}: {error}");
+                    }
+                });
             }
             self.store_meta(state, false);
             if let Some(json) = state.init_attributes.take() {
                 let packed = crate::compress::compress(&json, 22);
-                self.store(state, |history, protect| {
-                    history.write_attributes(state.match_id, &packed, protect)
+                let match_id = state.match_id;
+                self.store(state, move |history, protect| {
+                    history.write_attributes(match_id, &packed, protect)
                 });
             }
             state.ended = false;
@@ -3969,8 +4017,8 @@ impl Hub {
             } else {
                 &archive.segments
             };
-            return match segments.get(index) {
-                Some(Some(bytes)) => Lookup::Found(Arc::clone(bytes), true),
+            return match segments.get(index).map(|closed| closed.get()) {
+                Some(Some(bytes)) => Lookup::Found(bytes, true),
                 Some(None) => Lookup::OnDisk,
                 None => Lookup::Missing,
             };
@@ -4133,7 +4181,7 @@ impl State {
 }
 
 /// A match's closed visual and detail segments as a `Shown` holds them.
-type StoredTracks<'a> = (&'a [Option<Message>], &'a [Option<Message>]);
+type StoredTracks<'a> = (&'a [Arc<ClosedSegment>], &'a [Arc<ClosedSegment>]);
 
 /// The live copy's closed segments that the delayed stream has stored are
 /// read from the history as the observers' are, so the copy keeps only
@@ -4151,10 +4199,10 @@ fn forget_stored_live(state: &mut State) {
         (shown.match_id == match_id && shown.has_turn)
             .then(|| (&shown.visual.segments[..], &shown.detail.segments[..]))
     };
-    let forget = |kept: &mut [Option<Message>], stored: &[Option<Message>]| {
-        for (kept, stored) in kept.iter_mut().zip(stored) {
-            if stored.is_none() {
-                *kept = None;
+    let forget = |kept: &mut [Arc<ClosedSegment>], stored: &[Arc<ClosedSegment>]| {
+        for (kept, stored) in kept.iter().zip(stored) {
+            if stored.on_disk() {
+                *kept.bytes.lock().unwrap() = None;
             }
         }
     };

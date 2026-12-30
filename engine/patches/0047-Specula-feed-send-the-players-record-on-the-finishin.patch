@@ -1,7 +1,7 @@
 From 19991da6671686259c8190fa755ece305b088853 Mon Sep 17 00:00:00 2001
 From: Viktor Semenov <suit.uanic@gmail.com>
 Date: Sat, 19 Dec 2026 01:10:09 +0000
-Subject: [PATCH 47/47] Specula feed: send the players record on the finishing
+Subject: [PATCH 47/48] Specula feed: send the players record on the finishing
  turn
 
 The nonvisual engine quits on the turn a player wins, so a result that

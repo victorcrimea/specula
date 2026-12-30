@@ -1,7 +1,7 @@
 From e504d49b073a3dfcf6058136f4e9174c410b9f81 Mon Sep 17 00:00:00 2001
 From: Viktor Semenov <suit.uanic@gmail.com>
 Date: Tue, 24 Nov 2026 16:03:49 +0000
-Subject: [PATCH 39/47] Feed status effects, turret counts, entity limits and
+Subject: [PATCH 39/48] Feed status effects, turret counts, entity limits and
  heal data to Specula
 
 Template details gain the unhealable flag, treasure bits, heal classes

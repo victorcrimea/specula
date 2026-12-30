@@ -1,7 +1,7 @@
 From 9f732be09af2b3e68ac814e1761d22afc8e1052b Mon Sep 17 00:00:00 2001
 From: Viktor Semenov <suit.uanic@gmail.com>
 Date: Tue, 10 Nov 2026 10:29:14 +0000
-Subject: [PATCH 23/47] Send the VisualActor's silhouette flags in the Specula
+Subject: [PATCH 23/48] Send the VisualActor's silhouette flags in the Specula
  template details
 
 Kind 11's flags add 8192 for SilhouetteDisplay and 16384 for

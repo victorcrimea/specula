@@ -1,7 +1,7 @@
 From 6b5ac86cd89f43f42aab25e4885f77687715b1dd Mon Sep 17 00:00:00 2001
 From: Viktor Semenov <suit.uanic@gmail.com>
 Date: Tue, 20 Oct 2026 14:13:07 +0000
-Subject: [PATCH 15/47] Send the template's Lang and Phenotype in the Specula
+Subject: [PATCH 15/48] Send the template's Lang and Phenotype in the Specula
  feed
 
 Kind 11 template details end with Identity's Lang and Phenotype tokens,

@@ -1,7 +1,7 @@
 From b21feb42e154efdb1d784828053d8f00813d7aea Mon Sep 17 00:00:00 2001
 From: Viktor Semenov <suit.uanic@gmail.com>
 Date: Thu, 17 Dec 2026 17:22:59 +0000
-Subject: [PATCH 46/47] Bake engine-mod AIs into the replay as human commands
+Subject: [PATCH 46/48] Bake engine-mod AIs into the replay as human commands
 
 An AI slot marked SpeculaBake gets its own RNG and shared script, runs by
 human rules, and its commands go to a baked queue that commands.txt logs

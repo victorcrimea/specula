@@ -1,7 +1,7 @@
 From af9d73a93405be3ea1407be5f1975ed290045ab9 Mon Sep 17 00:00:00 2001
 From: Viktor Semenov <suit.uanic@gmail.com>
 Date: Wed, 21 Oct 2026 15:09:20 +0000
-Subject: [PATCH 19/47] Send the builders' lists in the Specula feed
+Subject: [PATCH 19/48] Send the builders' lists in the Specula feed
 
 Kind 12 group 4194304 names a kind 17 list of Builder.GetEntitiesList,
 each item read for the owner as a trainable one (the construction panel

@@ -1,7 +1,7 @@
 From 0445bab7590a79dde28a121e6c84ae140ceb0088 Mon Sep 17 00:00:00 2001
 From: Viktor Semenov <suit.uanic@gmail.com>
 Date: Fri, 23 Oct 2026 16:29:19 +0000
-Subject: [PATCH 20/47] Send the stance, formation, command and upgrade state
+Subject: [PATCH 20/48] Send the stance, formation, command and upgrade state
  in the Specula feed
 
 The remaining session panels read state the feed did not carry. Kind 12

@@ -1,7 +1,7 @@
 From edfccb719d6787986f59f972a3f9b06c288c9195 Mon Sep 17 00:00:00 2001
 From: Viktor Semenov <suit.uanic@gmail.com>
 Date: Tue, 24 Nov 2026 22:11:11 +0000
-Subject: [PATCH 42/47] Write the replay's metadata on the Specula feed's
+Subject: [PATCH 42/48] Write the replay's metadata on the Specula feed's
  request
 
 Uplink kind 5 asks for metadata.json, which the next frame writes,

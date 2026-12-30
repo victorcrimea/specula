@@ -1,7 +1,7 @@
 From 1242cc56a9efbee4ad113ec67f16afa694722336 Mon Sep 17 00:00:00 2001
 From: Viktor Semenov <suit.uanic@gmail.com>
 Date: Wed, 7 Oct 2026 21:32:00 +0000
-Subject: [PATCH 08/47] Send the map's light in the Specula feed
+Subject: [PATCH 08/48] Send the map's light in the Specula feed
 
 Feed format v11. The terrain record gains the map's sun elevation and
 rotation, sun colour and ambient colour, as CLightEnv holds them, so the

@@ -46,6 +46,7 @@ const HTTP_SECONDS_BUCKETS: &[f64] = &[
     0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 10.0,
 ];
 // A release shown more than a frame late is already worth seeing.
+const HISTORY_WRITE_BUCKETS: &[f64] = &[0.001, 0.005, 0.02, 0.1, 0.5, 2.0, 10.0, 60.0];
 const LATE_SECONDS_BUCKETS: &[f64] = &[0.001, 0.005, 0.02, 0.05, 0.1, 0.25, 0.5, 1.0, 5.0];
 // From a slot freeing at once to waiting out a whole game.
 const QUEUE_WAIT_BUCKETS: &[f64] = &[
@@ -68,8 +69,9 @@ const SOCKET_KINDS: &[&str] = &[
     "chat",
 ];
 const PHASES: &[&str] = &["setup", "loading", "running", "ended"];
-/// The threads `run_supervised` in main.rs restarts after a panic.
-const SUPERVISED_THREADS: &[&str] = &["watch_matches", "run_demos"];
+/// The threads that survive a panic: `run_supervised` in main.rs restarts
+/// the first two, the history writer drops the job that panicked.
+const SUPERVISED_THREADS: &[&str] = &["watch_matches", "run_demos", "history_writer"];
 const SLOT_STATES: &[&str] = &[
     "free",
     "used",
@@ -510,6 +512,28 @@ static HISTORY_OVER_LIMIT: LazyLock<IntCounter> = LazyLock::new(|| {
     .unwrap()
 });
 
+static FEEDS_LOST: LazyLock<IntCounterVec> = LazyLock::new(|| {
+    register_int_counter_vec!(
+        "specula_feeds_lost_total",
+        "Hosted feeds that closed before the game ended, by reason (closed, error)",
+        &["reason"]
+    )
+    .unwrap()
+});
+
+static HISTORY_WRITE_QUEUE: LazyLock<IntGauge> = LazyLock::new(|| {
+    register_int_gauge!("specula_history_write_queue", "History writes waiting").unwrap()
+});
+
+static HISTORY_WRITE_SECONDS: LazyLock<Histogram> = LazyLock::new(|| {
+    register_histogram!(
+        "specula_history_write_seconds",
+        "Time per history write job, eviction included",
+        HISTORY_WRITE_BUCKETS.to_vec()
+    )
+    .unwrap()
+});
+
 static COMPRESS_QUEUE: LazyLock<IntGaugeVec> = LazyLock::new(|| {
     register_int_gauge_vec!(
         "specula_compress_jobs",
@@ -773,6 +797,11 @@ pub fn init() {
     }
     LazyLock::force(&HISTORY_EVICTED_BYTES);
     LazyLock::force(&HISTORY_OVER_LIMIT);
+    for reason in ["closed", "error"] {
+        FEEDS_LOST.with_label_values(&[reason]);
+    }
+    LazyLock::force(&HISTORY_WRITE_QUEUE);
+    LazyLock::force(&HISTORY_WRITE_SECONDS);
     for state in ["queued", "running"] {
         COMPRESS_QUEUE.with_label_values(&[state]);
     }
@@ -1128,6 +1157,19 @@ pub fn history_evicted(human: bool, bytes: u64) {
     let kind = if human { "human" } else { "bot" };
     HISTORY_EVICTIONS.with_label_values(&[kind]).inc();
     HISTORY_EVICTED_BYTES.inc_by(bytes);
+}
+
+pub fn feed_lost(reason: &'static str) {
+    FEEDS_LOST.with_label_values(&[reason]).inc();
+}
+
+pub fn history_write_queued() {
+    HISTORY_WRITE_QUEUE.inc();
+}
+
+pub fn history_write_done(took: Duration) {
+    HISTORY_WRITE_QUEUE.dec();
+    HISTORY_WRITE_SECONDS.observe(took.as_secs_f64());
 }
 
 pub fn history_over_limit() {

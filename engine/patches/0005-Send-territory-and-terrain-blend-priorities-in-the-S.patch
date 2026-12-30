@@ -1,7 +1,7 @@
 From 5a4a82bf479b74cdadbfbe96cb6b71dfd370a3ee Mon Sep 17 00:00:00 2001
 From: Viktor Semenov <suit.uanic@gmail.com>
 Date: Tue, 6 Oct 2026 23:14:52 +0000
-Subject: [PATCH 05/47] Send territory and terrain blend priorities in the
+Subject: [PATCH 05/48] Send territory and terrain blend priorities in the
  Specula feed
 
 Feed format v8. A territory record carries ICmpTerritoryManager's grid

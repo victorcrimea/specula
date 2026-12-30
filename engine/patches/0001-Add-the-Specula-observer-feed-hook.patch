@@ -1,7 +1,7 @@
 From f145b29584b342363daa6531ce653e4b7ef4514c Mon Sep 17 00:00:00 2001
 From: Viktor Semenov <suit.uanic@gmail.com>
 Date: Wed, 30 Sep 2026 22:56:00 +0000
-Subject: [PATCH 01/47] Add the Specula observer feed hook
+Subject: [PATCH 01/48] Add the Specula observer feed hook
 
 With specula.feed set to a Unix socket path, a network client streams a
 per-turn view of the simulation to specula-server (feed format v3, see

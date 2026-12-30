@@ -1,7 +1,7 @@
 From 44a28a07addb93a46f19df01c5702b4fd6153448 Mon Sep 17 00:00:00 2001
 From: Viktor Semenov <suit.uanic@gmail.com>
 Date: Mon, 23 Nov 2026 14:56:04 +0000
-Subject: [PATCH 38/47] Report the spy request's data and the spy-response
+Subject: [PATCH 38/48] Report the spy request's data and the spy-response
  notification in the Specula feed
 
 ---

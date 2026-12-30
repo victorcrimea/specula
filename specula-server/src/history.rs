@@ -52,6 +52,10 @@ use std::io::ErrorKind;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::Mutex;
+use std::sync::OnceLock;
+use std::sync::mpsc;
+use std::time::Instant;
 
 use crate::compress::Queue;
 use crate::registry::MatchId;
@@ -310,11 +314,83 @@ pub struct History {
     pinned: HashSet<u64>,
     /// The recompression workers' queue, if they run.
     queue: Option<Arc<Queue>>,
+    /// Evicted directories, already renamed into `TRASH_DIR`, for the
+    /// deleter thread: removing a big tree must not hold the lock.
+    trash: mpsc::Sender<PathBuf>,
+}
+
+/// Under the history dir; its name is neither a uuid nor hex, so the scan
+/// skips it.
+const TRASH_DIR: &str = ".trash";
+
+type WriteJob = Box<dyn FnOnce(&mut History) + Send>;
+
+static WRITER: OnceLock<mpsc::Sender<(Arc<Mutex<History>>, WriteJob)>> = OnceLock::new();
+
+/// Starts the one thread every history write of every hub goes through, in
+/// order, so a hub's `state` lock never waits on the disk (the engine's feed
+/// would stall behind it). Without it `submit` runs the job in place.
+pub fn start_writer() {
+    let (sender, receiver) = mpsc::channel::<(Arc<Mutex<History>>, WriteJob)>();
+    if WRITER.set(sender).is_err() {
+        return;
+    }
+    std::thread::spawn(move || {
+        for (history, job) in receiver {
+            let started = Instant::now();
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                job(&mut history.lock().unwrap());
+            }));
+            if result.is_err() {
+                eprintln!("history writer: a job panicked, going on");
+                crate::metrics::thread_panic("history_writer");
+            }
+            crate::metrics::history_write_done(started.elapsed());
+        }
+    });
+}
+
+/// Runs `job` on the history writer thread, after every job submitted
+/// before it.
+pub fn submit(history: &Arc<Mutex<History>>, job: impl FnOnce(&mut History) + Send + 'static) {
+    let Some(writer) = WRITER.get() else {
+        job(&mut history.lock().unwrap());
+        return;
+    };
+    crate::metrics::history_write_queued();
+    if let Err(error) = writer.send((Arc::clone(history), Box::new(job))) {
+        // Only if the thread is gone; the job is lost with the message.
+        eprintln!("history writer is gone: {error}");
+        crate::metrics::history_write_done(std::time::Duration::ZERO);
+    }
+}
+
+fn start_deleter(dir: &Path) -> mpsc::Sender<PathBuf> {
+    let (sender, receiver) = mpsc::channel::<PathBuf>();
+    let trash = dir.join(TRASH_DIR);
+    if let Err(error) = fs::create_dir_all(&trash) {
+        eprintln!("history: cannot create {}: {error}", trash.display());
+    }
+    // Left by a run that stopped before its deleter finished.
+    if let Ok(entries) = fs::read_dir(&trash) {
+        for entry in entries.flatten() {
+            let _ = sender.send(entry.path());
+        }
+    }
+    std::thread::spawn(move || {
+        for path in receiver {
+            if let Err(error) = fs::remove_dir_all(&path) {
+                eprintln!("cannot delete {}: {error}", path.display());
+            }
+        }
+    });
+    sender
 }
 
 impl History {
     pub fn open(dir: PathBuf, limit: u64) -> io::Result<Self> {
         fs::create_dir_all(&dir)?;
+        let trash = start_deleter(&dir);
         let mut history = History {
             dir,
             limit,
@@ -326,6 +402,7 @@ impl History {
             live: HashSet::new(),
             pinned: HashSet::new(),
             queue: None,
+            trash,
         };
         // Listed before any migration renames a directory: a directory
         // renamed while it is read may be listed again under its new name.
@@ -1039,9 +1116,17 @@ impl History {
         };
         let path = self.dir.join(stored.uuid.to_string());
         self.by_uuid.remove(&stored.uuid);
-        if let Err(error) = fs::remove_dir_all(&path) {
-            eprintln!("cannot delete {}: {error}", path.display());
-        }
+        // Unindexed above and renamed here, so nothing reaches the files
+        // while the deleter thread removes them.
+        let moved = self.dir.join(TRASH_DIR).join(stored.uuid.to_string());
+        let target = match fs::rename(&path, &moved) {
+            Ok(()) => moved,
+            Err(error) => {
+                eprintln!("cannot move {} to the trash: {error}", path.display());
+                path
+            }
+        };
+        let _ = self.trash.send(target);
         self.total -= stored.bytes;
         unindex(&mut self.terrains, &stored.terrains, match_id);
         unindex(&mut self.data, &stored.data, match_id);

@@ -1,7 +1,7 @@
 From 78e35b123bea9110b52b66c154d59ee8219cbb1a Mon Sep 17 00:00:00 2001
 From: Viktor Semenov <suit.uanic@gmail.com>
 Date: Mon, 9 Nov 2026 23:47:52 +0000
-Subject: [PATCH 21/47] Let a Specula player command an unassigned slot of a
+Subject: [PATCH 21/48] Let a Specula player command an unassigned slot of a
  hosted game
 
 -autostart-specula-play (autostart_specula_play.js, chosen in
