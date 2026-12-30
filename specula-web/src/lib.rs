@@ -12,6 +12,7 @@ mod detail;
 mod diplomacy;
 mod diplomacy_window;
 mod far;
+mod fasthash;
 mod field;
 mod flare;
 mod game_menu;

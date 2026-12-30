@@ -1592,7 +1592,7 @@ body:not([data-debug="storage"]) #stats-storage { display: none; }
 <option value="1" data-i18n>On</option>
 </select></label>
 <h3 data-i18n>Shadows</h3>
-<label data-i18n>Shadows <select id="shadows" data-balanced="4096">
+<label data-i18n>Shadows <select id="shadows" data-balanced="2048">
 <option value="0" data-i18n>Off</option>
 <option value="1024" data-i18n>Low</option>
 <option value="2048" data-i18n>Medium</option>
@@ -1676,7 +1676,7 @@ body:not([data-debug="storage"]) #stats-storage { display: none; }
 <option value="1" selected data-i18n>On</option>
 </select></label>
 <h3 data-i18n>Post-processing</h3>
-<label data-i18n>Post-processing <select id="postproc" data-balanced="1">
+<label data-i18n>Post-processing <select id="postproc" data-min="1" data-balanced="1">
 <option value="0" data-i18n>Off</option>
 <option value="1" data-i18n>On</option>
 </select></label>

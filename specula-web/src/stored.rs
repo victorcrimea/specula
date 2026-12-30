@@ -64,6 +64,16 @@ async fn stored(cache: &Cache, url: &str) -> Option<Vec<u8>> {
     Some(js_sys::Uint8Array::new(&buffer).to_vec())
 }
 
+/// Drops a stored copy, so the next fetch downloads the file.
+pub async fn forget(url: &str) {
+    let Some(cache) = open().await else {
+        return;
+    };
+    if JsFuture::from(cache.delete_with_str(url)).await.is_err() {
+        crate::log(&format!("assets: cannot drop {url}"));
+    }
+}
+
 /// In the background: the caller has its bytes, and a full quota only
 /// costs the next visit a download.
 fn put(cache: &Cache, url: &str, bytes: &[u8]) {

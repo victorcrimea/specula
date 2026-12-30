@@ -12,12 +12,12 @@
 //! Decals (a field's soil, the dirt under a building) are drawn over the
 //! ground's own triangles, at every distance.
 
+use crate::fasthash::HashMap;
 use std::borrow::Cow;
 use std::cell::Cell;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
-use std::collections::HashMap;
 use std::hash::DefaultHasher;
 use std::hash::Hash;
 use std::hash::Hasher;
@@ -288,6 +288,9 @@ const DECAL_ATTRIBUTES: [wgpu::VertexAttribute; 2] =
 /// The anisotropy terrain textures are sampled with, as the engine's
 /// default for them; seen at a slant, they would blur without it.
 const TERRAIN_ANISOTROPY: u16 = 16;
+/// Metres added to the early culling sphere for the gap between the
+/// interpolated simulation height and the terrain-following one.
+const CULL_MARGIN: f32 = 4.0;
 
 /// (actor, variant set, animation, seed, choices) as the stream indexes
 /// them: what decides an entity's variation.
@@ -854,6 +857,11 @@ pub struct Field {
     models: HashMap<ModelKey, Option<Rc<Model>>>,
     /// `tree_bounds`' pieces, once every piece of the tree has arrived.
     bounds: HashMap<ModelKey, Vec<(Vec3, Vec3)>>,
+    /// Per entity, the model key it was last placed with and its culling
+    /// sphere's height over the entity and radius, widened to hold any
+    /// sink, tilt and terrain-following offset, so an entity out of view
+    /// is skipped before its model, mesh and bounds are looked up.
+    cull: HashMap<u32, (ModelKey, f32, f32)>,
     camera: Rc<RefCell<Camera>>,
     /// The seat's player and starting camera, until the camera has moved
     /// to them; the seat arrives after the first scene.
@@ -1607,18 +1615,19 @@ impl Field {
                 store.borrow_mut().set_texture_tiers(max_texture_tiers(bc));
                 store
             },
-            meshes: HashMap::new(),
-            textures: HashMap::new(),
+            meshes: HashMap::default(),
+            textures: HashMap::default(),
             uploads: 0,
-            materials: HashMap::new(),
+            materials: HashMap::default(),
             entities: Entities::default(),
             palette: Vec::new(),
-            models: HashMap::new(),
-            bounds: HashMap::new(),
+            models: HashMap::default(),
+            bounds: HashMap::default(),
+            cull: HashMap::default(),
             camera,
             seat_start: None,
             instances,
-            groups: HashMap::new(),
+            groups: HashMap::default(),
             shadow_instances,
             shadow_groups: Default::default(),
             shadow_planes: Vec::new(),
@@ -1631,7 +1640,7 @@ impl Field {
             placed: 0,
             far,
             far_instances,
-            far_groups: HashMap::new(),
+            far_groups: HashMap::default(),
             decals: Vec::new(),
             decal_instances,
             decal_indices,
@@ -1643,7 +1652,7 @@ impl Field {
                 .get_element_by_id("bandbox")
                 .and_then(|element| element.dyn_into::<HtmlElement>().ok()),
             last_fade: now(),
-            sound_clocks: HashMap::new(),
+            sound_clocks: HashMap::default(),
             entity_sounds: Vec::new(),
             order_targets: Vec::new(),
             order_line: Vec::new(),
@@ -1653,11 +1662,11 @@ impl Field {
             ghosts: Vec::new(),
             target_markers: Vec::new(),
             flare_markers: Vec::new(),
-            ghost_models: HashMap::new(),
+            ghost_models: HashMap::default(),
             shading: 0.0,
-            shots: HashMap::new(),
-            shot_models: HashMap::new(),
-            impact_models: HashMap::new(),
+            shots: HashMap::default(),
+            shot_models: HashMap::default(),
+            impact_models: HashMap::default(),
             projectiles: true,
             all_status_bars: None,
             perspective: Perspective::Observer,
@@ -1853,6 +1862,11 @@ impl Field {
                 &mut groups,
             );
         }
+        // Dead entities' spheres go once they outnumber the living.
+        if self.cull.len() > 2 * dots.len() + 64 {
+            self.cull
+                .retain(|id, _| dots.binary_search_by_key(id, |(id, _)| *id).is_ok());
+        }
         self.entities.dots = dots;
         if self.projectiles {
             self.place_shots(progress, view_proj, &planes, pixel_scale, &mut groups);
@@ -1895,6 +1909,21 @@ impl Field {
             dot.seed,
             dot.choices,
         );
+        if let Some(&(cached, centre_y, reach)) = self.cull.get(&id)
+            && cached == key
+        {
+            let lerp = |from: f32, to: i32| {
+                (from + (to as f32 - from) * progress) / POSITION_UNITS_PER_METRE
+            };
+            let centre = [
+                lerp(dot.from_x, dot.x),
+                lerp(dot.from_y, dot.y) + centre_y,
+                lerp(dot.from_z, dot.z),
+            ];
+            if outside(planes, centre, reach) && self.casting_into(centre, reach) == 0 {
+                return;
+            }
+        }
         let Some(model) = self.entity_model(dot) else {
             return;
         };
@@ -1998,6 +2027,8 @@ impl Field {
         let radius = reach.hypot((high.y - low.y) / 2.0) * REACH_MARGIN + 1.0;
         let centre_y = (low.y + high.y) / 2.0;
         let centre = [x, y + sink + centre_y, z];
+        self.cull
+            .insert(id, (key, centre_y, radius + (high.y - low.y) + CULL_MARGIN));
         let casting = self.casting_into(centre, radius);
         let Some(level) = screen_level(centre, radius, view_proj, planes, pixel_scale) else {
             if casting != 0 {
@@ -2525,7 +2556,7 @@ impl Field {
         let mut sounds = Vec::new();
         let dots = std::mem::take(&mut self.entities.dots);
         let mut clocks = std::mem::take(&mut self.sound_clocks);
-        let mut seen = HashMap::with_capacity(clocks.len());
+        let mut seen = HashMap::with_capacity_and_hasher(clocks.len(), Default::default());
         for (id, dot) in &dots {
             if dot.sound_group == 0 {
                 continue;
@@ -2771,7 +2802,7 @@ impl Field {
                 level: usize::MAX,
                 time: Some(position * frame_ms),
             };
-            let mut groups = HashMap::new();
+            let mut groups = HashMap::default();
             if !self.place_model(
                 &model,
                 &Mat4::identity(),
@@ -3258,7 +3289,7 @@ impl Field {
         };
         let maps = wanted.map(|file| file.and_then(|file| self.texture(file, detail).flatten()));
         let hashes = [base, maps[0], maps[1], maps[2]];
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = crate::fasthash::FastHasher::default();
         hashes.hash(&mut hasher);
         model.effect.map(f32::to_bits).hash(&mut hasher);
         model
@@ -4408,8 +4439,15 @@ impl Field {
 
         let targets = options.refraction || options.reflection;
         if targets != self.water_targets.is_some() {
-            self.water_targets = targets
-                .then(|| water::Targets::new(&self.device, self.config.format, self.config.height));
+            self.water_targets = targets.then(|| {
+                // Portrait screens are far taller than wide; the shorter side keeps the targets near the
+                // screen's pixel count, and is the height on landscape screens as in the engine.
+                water::Targets::new(
+                    &self.device,
+                    self.config.format,
+                    self.config.width.min(self.config.height),
+                )
+            });
             self.water_targets_generation += 1;
         }
         let effects_size = self.scaled_size();
@@ -4563,12 +4601,13 @@ impl View for Field {
         self.surface.configure(&self.device, &self.config);
         self.resize_post();
         if self.water_targets.as_ref().is_some_and(|targets| {
-            targets.side != water::Targets::side(&self.device, self.config.height)
+            targets.side
+                != water::Targets::side(&self.device, self.config.width.min(self.config.height))
         }) {
             self.water_targets = Some(water::Targets::new(
                 &self.device,
                 self.config.format,
-                self.config.height,
+                self.config.width.min(self.config.height),
             ));
             self.water_targets_generation += 1;
         }
@@ -4745,6 +4784,7 @@ impl View for Field {
             // String and variant set indices belong to their match.
             self.models.clear();
             self.bounds.clear();
+            self.cull.clear();
             self.far.clear();
             self.shots.clear();
             self.shot_models.clear();

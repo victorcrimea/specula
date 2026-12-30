@@ -10,9 +10,9 @@
 //! comes in tiers, each fetched once the smaller one is in, up to the
 //! viewer's texture quality.
 
+use crate::fasthash::HashMap;
 use std::cell::Cell;
 use std::cell::RefCell;
-use std::collections::HashMap;
 use std::collections::HashSet;
 use std::collections::VecDeque;
 use std::rc::Rc;
@@ -37,6 +37,12 @@ use specula_assets::files::TextureDetail;
 /// Requests at once; more would only queue in the browser and hold back
 /// the segment fetches.
 const MAX_IN_FLIGHT: usize = 6;
+/// Tries after the first for a download that failed on the way (no
+/// response, a 5xx, a cut body): one lost request would otherwise hide
+/// every entity drawn with the file until the page reloads.
+const FETCH_RETRIES: u32 = 3;
+/// The wait before the first retry, doubled for each further one.
+const FETCH_RETRY_MS: i32 = 1000;
 /// While the cache answers: they take no connection, and one at a time
 /// each still waits a round of the event loop.
 const MAX_CACHED_IN_FLIGHT: usize = 32;
@@ -708,33 +714,71 @@ pub fn pump(store: &Rc<RefCell<Store>>) {
 
 async fn fetch(store: Rc<RefCell<Store>>, job: Job) {
     let url = format!("/assets/{}", job.kind.file_name(job.file.hash));
-    let went_out = Cell::new(false);
-    let bytes = crate::stored::fetch(&url, || {
-        went_out.set(true);
-        store.borrow_mut().network_started();
-    })
-    .await;
-    if went_out.get() {
-        let size = if bytes.is_ok() {
-            u64::from(job.file.size)
-        } else {
-            0
-        };
-        store.borrow_mut().network_finished(size);
-    }
-    let bytes = bytes.map(|(bytes, stored)| {
-        let size = u64::from(job.file.size);
-        let mut state = store.borrow_mut();
-        if stored {
-            state.count_stored(size);
-        } else {
-            state.count_transfer(&url, size);
+    let mut attempt = 0;
+    let mut forgotten = false;
+    let decoded = loop {
+        let went_out = Cell::new(false);
+        let bytes = crate::stored::fetch(&url, || {
+            went_out.set(true);
+            store.borrow_mut().network_started();
+        })
+        .await;
+        if went_out.get() {
+            let size = if bytes.is_ok() {
+                u64::from(job.file.size)
+            } else {
+                0
+            };
+            store.borrow_mut().network_finished(size);
         }
-        bytes
-    });
-    let decoded = bytes.and_then(|bytes| decode(job.kind, &bytes).map_err(String::from));
+        // A 4xx answer will not change; anything else may on a retry.
+        let transient = bytes
+            .as_ref()
+            .err()
+            .is_some_and(|error| !error.starts_with("HTTP 4"));
+        let from_storage = matches!(bytes, Ok((_, true)));
+        let bytes = bytes.map(|(bytes, stored)| {
+            let size = u64::from(job.file.size);
+            let mut state = store.borrow_mut();
+            if stored {
+                state.count_stored(size);
+            } else {
+                state.count_transfer(&url, size);
+            }
+            bytes
+        });
+        let decoded = bytes.and_then(|bytes| decode(job.kind, &bytes).map_err(String::from));
+        if decoded.is_err() && from_storage && !forgotten {
+            // A stored copy that does not decode was cut short or damaged
+            // on its way in; it would fail on every visit, so it goes and
+            // the file is downloaded again.
+            forgotten = true;
+            crate::stored::forget(&url).await;
+            continue;
+        }
+        if transient && attempt < FETCH_RETRIES {
+            sleep(FETCH_RETRY_MS << attempt).await;
+            attempt += 1;
+            continue;
+        }
+        break decoded;
+    };
     store.borrow_mut().arrive(job, decoded);
     pump(&store);
+}
+
+async fn sleep(ms: i32) {
+    let promise = js_sys::Promise::new(&mut |resolve, _| {
+        let waiting = web_sys::window().is_some_and(|window| {
+            window
+                .set_timeout_with_callback_and_timeout_and_arguments_0(&resolve, ms)
+                .is_ok()
+        });
+        if !waiting {
+            let _ = resolve.call0(&wasm_bindgen::JsValue::NULL);
+        }
+    });
+    let _ = wasm_bindgen_futures::JsFuture::from(promise).await;
 }
 
 fn decode(kind: Kind, bytes: &[u8]) -> Result<Decoded, &'static str> {
