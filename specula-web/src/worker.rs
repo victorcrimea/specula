@@ -152,6 +152,10 @@ type Turns = Vec<(u32, Vec<u8>)>;
 
 struct Segment {
     index: u32,
+    /// Closed when fetched. An open one holds only the turns flushed so
+    /// far, so once a later segment has begun it is fetched again rather
+    /// than read as whole, which would skip its missing turns.
+    complete: bool,
     /// (turn, message); the first is the keyframe.
     messages: Vec<(u32, Vec<u8>)>,
     /// The engine's simulation time messages (turn, message) of the
@@ -1030,8 +1034,16 @@ impl Playback {
             .iter()
             .position(|segment| segment.index == index)?;
         let segment = self.segments.remove(position);
+        if self.outgrown(&segment) {
+            return None;
+        }
         self.segments.push(segment);
         Some(self.segments.len() - 1)
+    }
+
+    /// Fetched while open, and closed since.
+    fn outgrown(&self, segment: &Segment) -> bool {
+        !segment.complete && segment.index < self.index_of(self.newest_turn)
     }
 
     /// One fetch at a time; the one in flight resumes whatever waits, which
@@ -1041,6 +1053,9 @@ impl Playback {
             return;
         }
         self.fetching = Some(index);
+        // Taken before the fetch: a segment that closes while it is in
+        // flight may still come back open.
+        let complete = index < self.index_of(self.newest_turn);
         let match_id = self.live_scene.match_id;
         let url = format!("{}/match/{match_id:016x}/seg/{index}", self.prefix);
         let this = self.this.clone();
@@ -1071,7 +1086,7 @@ impl Playback {
             if let Some(playback) = this.upgrade() {
                 let mut playback = playback.borrow_mut();
                 playback.segment_bytes += size;
-                playback.segment_arrived(match_id, index, result);
+                playback.segment_arrived(match_id, index, complete, result);
                 playback.sync_details();
             }
         });
@@ -1081,6 +1096,7 @@ impl Playback {
         &mut self,
         match_id: u64,
         index: u32,
+        complete: bool,
         result: Result<(Turns, Turns), String>,
     ) {
         self.fetching = None;
@@ -1095,6 +1111,7 @@ impl Playback {
                 }
                 self.segments.push(Segment {
                     index,
+                    complete,
                     messages,
                     sim_times,
                 });
@@ -1663,6 +1680,9 @@ impl Playback {
             .iter()
             .position(|segment| segment.index == index)?;
         let segment = self.detail_segments.remove(position);
+        if self.outgrown(&segment) {
+            return None;
+        }
         self.detail_segments.push(segment);
         Some(self.detail_segments.len() - 1)
     }
@@ -1673,6 +1693,8 @@ impl Playback {
             return;
         }
         self.detail_fetching = Some(index);
+        // As in `request_segment`.
+        let complete = index < self.index_of(self.newest_turn);
         let match_id = self.live_scene.match_id;
         let url = format!("{}/match/{match_id:016x}/detail/{index}", self.prefix);
         let this = self.this.clone();
@@ -1691,7 +1713,7 @@ impl Playback {
             if let Some(playback) = this.upgrade() {
                 let mut playback = playback.borrow_mut();
                 playback.detail_segment_bytes += size;
-                playback.detail_segment_arrived(match_id, index, result);
+                playback.detail_segment_arrived(match_id, index, complete, result);
                 playback.post_status();
                 playback.sync_details();
             }
@@ -1702,6 +1724,7 @@ impl Playback {
         &mut self,
         match_id: u64,
         index: u32,
+        complete: bool,
         result: Result<Vec<(u32, Vec<u8>)>, String>,
     ) {
         self.detail_fetching = None;
@@ -1715,6 +1738,7 @@ impl Playback {
                 }
                 self.detail_segments.push(Segment {
                     index,
+                    complete,
                     messages,
                     sim_times: Vec::new(),
                 });
