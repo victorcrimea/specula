@@ -122,10 +122,19 @@ impl Net {
             Some((addr, prefix)) => (addr, Some(prefix.parse::<u8>().ok()?)),
             None => (text.trim(), None),
         };
-        let addr = addr.parse::<IpAddr>().ok()?.to_canonical();
-        let bits = if addr.is_ipv4() { 32 } else { 128 };
+        let parsed = addr.parse::<IpAddr>().ok()?;
+        let bits = if parsed.is_ipv4() { 32 } else { 128 };
         let prefix = prefix.unwrap_or(bits);
-        (prefix <= bits).then_some(Net { addr, prefix })
+        if prefix > bits {
+            return None;
+        }
+        let addr = parsed.to_canonical();
+        let prefix = if parsed.is_ipv6() && addr.is_ipv4() {
+            prefix.checked_sub(96)?
+        } else {
+            prefix
+        };
+        Some(Net { addr, prefix })
     }
 
     pub(crate) fn contains(self, ip: IpAddr) -> bool {
