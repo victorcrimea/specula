@@ -1424,7 +1424,9 @@ impl Registry {
         let seat = from
             .as_ref()
             .and_then(|(settings, seat, _)| {
-                seat.filter(|seat| usize::from(*seat) <= settings.player_count.players)
+                seat.filter(|seat| {
+                    (1..=settings.player_count.players).contains(&usize::from(*seat))
+                })
             })
             .unwrap_or(1);
         let (settings, followers) = match from {
@@ -1456,7 +1458,9 @@ impl Registry {
         };
         let (reserved, dropped): (Followers, Followers) =
             followers.into_iter().partition(|(_, _, player)| {
-                let slot = usize::from(*player) - 1;
+                let Some(slot) = usize::from(*player).checked_sub(1) else {
+                    return false;
+                };
                 *player != seat
                     && slot < settings.player_count.players
                     && settings.player_ai.get(slot).is_some_and(Option::is_none)
