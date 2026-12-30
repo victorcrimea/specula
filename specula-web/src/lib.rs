@@ -3873,21 +3873,28 @@ fn set_notice(id: &str, shown: bool) {
     }
 }
 
+/// A hidden observer page checks every 10 s: often enough to reopen soon
+/// after the match ends without much load.
+const HIDDEN_POLL_MS: i32 = 10_000;
+
 /// The host hid the match until it ends (D56): the page says so and asks
-/// `<base>/info` until the match has something to watch and is no longer
-/// live, then reloads into its replay.
+/// `<base>/info` (404 while the match is hidden) until it is no longer live,
+/// then reloads into its replay.
 fn observers_hidden(app: &Rc<RefCell<App>>) {
+    if app.borrow().nothing_to_load {
+        return;
+    }
+    app.borrow_mut().nothing_to_load = true;
     app.borrow().worker.terminate();
     set_notice("hidden-notice", true);
     let Some(window) = web_sys::window() else {
         return;
     };
-    let path = window.location().pathname().unwrap_or_default();
-    let mut parts = path.split('/').skip(1);
-    let (Some(g), Some(id)) = (parts.next(), parts.next()) else {
+    let base = match_base();
+    if base.is_empty() {
         return;
-    };
-    let url = format!("/{g}/{id}/info");
+    }
+    let url = format!("{base}/info");
     let poll = Closure::<dyn FnMut()>::new(move || {
         let url = url.clone();
         wasm_bindgen_futures::spawn_local(async move {
@@ -3921,7 +3928,7 @@ fn observers_hidden(app: &Rc<RefCell<App>>) {
     });
     let _ = window.set_interval_with_callback_and_timeout_and_arguments_0(
         poll.as_ref().unchecked_ref(),
-        10_000,
+        HIDDEN_POLL_MS,
     );
     poll.forget();
 }
@@ -6776,10 +6783,7 @@ fn connect(app: &Rc<RefCell<App>>) {
             }
             Some((&POST_DETAIL, message)) => receive_detail(&receiver, message),
             Some((&POST_DISPLACED, _)) => receiver.borrow_mut().stream_displaced = true,
-            Some((&POST_HIDDEN, _)) => {
-                receiver.borrow_mut().nothing_to_load = true;
-                observers_hidden(&receiver);
-            }
+            Some((&POST_HIDDEN, _)) => observers_hidden(&receiver),
             Some((&POST_OBSERVERS_FULL, _)) => {
                 receiver.borrow_mut().nothing_to_load = true;
                 set_notice("observers-full", true);
