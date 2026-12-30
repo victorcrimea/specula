@@ -244,10 +244,15 @@ impl Pkg {
             brotli: OnceLock::new(),
             compressing: AtomicBool::new(false),
         });
-        self.builds
-            .lock()
-            .unwrap()
-            .insert(name.to_string(), Arc::clone(&build));
+        let mut builds = self.builds.lock().unwrap();
+        // Another request may have loaded the same file while this one read
+        // it; keep its build so the compression it started stays.
+        if let Some(existing) = builds.get(name)
+            && existing.stamp == build.stamp
+        {
+            return Some(Arc::clone(existing));
+        }
+        builds.insert(name.to_string(), Arc::clone(&build));
         Some(build)
     }
 
@@ -273,8 +278,17 @@ fn compressed(build: &Arc<Build>) -> Option<Shared> {
     }
     if !build.compressing.swap(true, Ordering::Relaxed) {
         let build = Arc::clone(build);
-        rocket::tokio::task::spawn_blocking(move || {
-            let _ = build.brotli.set(Shared(Arc::new(compress(&build.raw.0))));
+        let task = rocket::tokio::task::spawn_blocking({
+            let build = Arc::clone(&build);
+            move || {
+                let _ = build.brotli.set(Shared(Arc::new(compress(&build.raw.0))));
+            }
+        });
+        rocket::tokio::task::spawn(async move {
+            // A failed compression left no brotli; let a later request retry.
+            if task.await.is_err() {
+                build.compressing.store(false, Ordering::Relaxed);
+            }
         });
     }
     None
