@@ -192,7 +192,7 @@ impl<'r, B: Responder<'r, 'static>> Responder<'r, 'static> for Encoded<B> {
 
 /// Shared bytes as a response body, so a request does not copy the wasm.
 #[derive(Clone)]
-pub struct Shared(Arc<Vec<u8>>);
+pub struct Shared(Arc<[u8]>);
 
 impl AsRef<[u8]> for Shared {
     fn as_ref(&self) -> &[u8] {
@@ -239,7 +239,7 @@ impl Pkg {
         raw.hash(&mut hasher);
         let build = Arc::new(Build {
             stamp: (stamp.0, raw.len() as u64),
-            raw: Shared(Arc::new(raw)),
+            raw: Shared(Arc::from(raw)),
             hash: hex(hasher),
             brotli: OnceLock::new(),
             compressing: AtomicBool::new(false),
@@ -281,7 +281,7 @@ fn compressed(build: &Arc<Build>) -> Option<Shared> {
         let task = rocket::tokio::task::spawn_blocking({
             let build = Arc::clone(&build);
             move || {
-                let _ = build.brotli.set(Shared(Arc::new(compress(&build.raw.0))));
+                let _ = build.brotli.set(Shared(Arc::from(compress(&build.raw.0))));
             }
         });
         rocket::tokio::task::spawn(async move {
@@ -561,14 +561,14 @@ pub fn terrain(
     accepts: AcceptsBrotli,
     registry: &State<Arc<Registry>>,
     admin: Option<AdminKey>,
-) -> Option<Encoded<Vec<u8>>> {
+) -> Option<Encoded<Shared>> {
     let source = registry.watchable(id, admin.is_some())?;
     let tid = u64::from_str_radix(tid, 16).ok()?;
     // Not content-addressed: it grows with the shown exploration.
     if let Some(partial) = source.explored_terrain(tid) {
         return Some(Encoded {
             brotli: false,
-            body: partial.to_vec(),
+            body: Shared(partial),
             content_type: ContentType::Binary,
             cache: NO_STORE,
         });
@@ -585,7 +585,7 @@ pub fn terrain(
     };
     Some(Encoded {
         brotli: brotli.is_some(),
-        body: brotli.unwrap_or(&file.raw).to_vec(),
+        body: Shared(brotli.cloned().unwrap_or_else(|| Arc::clone(&file.raw))),
         content_type: ContentType::Binary,
         cache,
     })
@@ -598,13 +598,13 @@ pub fn data(
     hash: &str,
     registry: &State<Arc<Registry>>,
     admin: Option<AdminKey>,
-) -> Option<Encoded<Vec<u8>>> {
+) -> Option<Encoded<Shared>> {
     let file = registry
         .watchable(id, admin.is_some())?
         .data(u64::from_str_radix(hash, 16).ok()?)?;
     Some(Encoded {
         brotli: false,
-        body: file.to_vec(),
+        body: Shared(file),
         content_type: ContentType::JSON,
         cache: IMMUTABLE,
     })
