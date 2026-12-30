@@ -1724,7 +1724,7 @@ fn play_terrain(
         return None;
     };
     Some(SegmentBytes(
-        found.hub.seat_terrain(player)?,
+        SharedBytes(found.hub.seat_terrain(player)?.into()),
         Header::new("Cache-Control", "no-store"),
     ))
 }
@@ -2199,7 +2199,7 @@ async fn close_taken_over(
 
 #[derive(rocket::Responder)]
 #[response(content_type = "binary")]
-struct SegmentBytes(Vec<u8>, Header<'static>);
+struct SegmentBytes(SharedBytes, Header<'static>);
 
 #[rocket::get("/g/<id>/match/<mid>/seg/<index>")]
 fn segment_file(
@@ -2503,7 +2503,7 @@ fn segment_bytes((bytes, closed): (Message, bool), private: bool) -> Option<Segm
     } else {
         Header::new("Cache-Control", "no-store")
     };
-    Some(SegmentBytes(bytes.to_vec(), cache))
+    Some(SegmentBytes(SharedBytes(bytes), cache))
 }
 
 struct Args {
