@@ -1127,11 +1127,20 @@ fn decode(bytes: &[u8]) -> Result<UnitFile, &'static str> {
     }
     let vertex_count = cursor.u32()?;
     let texture_width = cursor.u32()?;
+    if texture_width == 0 {
+        return Err("unit file sizes overflow");
+    }
     let min = [cursor.f32()?, cursor.f32()?, cursor.f32()?];
     let max = [cursor.f32()?, cursor.f32()?, cursor.f32()?];
-    let uvs = cursor.take(vertex_count as usize * 8)?.to_vec();
+    let uv_bytes = (vertex_count as usize)
+        .checked_mul(8)
+        .ok_or("unit file sizes overflow")?;
+    let uvs = cursor.take(uv_bytes)?.to_vec();
     let index_count = cursor.u32()?;
-    let indices = cursor.take(index_count as usize * 4)?.to_vec();
+    let index_bytes = (index_count as usize)
+        .checked_mul(4)
+        .ok_or("unit file sizes overflow")?;
+    let indices = cursor.take(index_bytes)?.to_vec();
     let mut parts = Vec::new();
     for _ in 0..cursor.u32()? {
         let mut levels = Vec::new();
@@ -1145,7 +1154,14 @@ fn decode(bytes: &[u8]) -> Result<UnitFile, &'static str> {
         let alpha_ref = cursor.f32()?;
         let width = cursor.u32()?;
         let height = cursor.u32()?;
-        let rgba = cursor.take(width as usize * height as usize * 4)?.to_vec();
+        if width == 0 || height == 0 {
+            return Err("unit file sizes overflow");
+        }
+        let rgba_bytes = (width as usize)
+            .checked_mul(height as usize)
+            .and_then(|size| size.checked_mul(4))
+            .ok_or("unit file sizes overflow")?;
+        let rgba = cursor.take(rgba_bytes)?.to_vec();
         parts.push(PartData {
             levels,
             flags,
@@ -1163,8 +1179,14 @@ fn decode(bytes: &[u8]) -> Result<UnitFile, &'static str> {
             .to_string();
         let frame_ms = cursor.f32()?;
         let frames = cursor.u32()?;
-        let rows = (frames * vertex_count).div_ceil(texture_width);
-        let size = rows as usize * texture_width as usize * 8;
+        let rows = frames
+            .checked_mul(vertex_count)
+            .ok_or("unit file sizes overflow")?
+            .div_ceil(texture_width);
+        let size = (rows as usize)
+            .checked_mul(texture_width as usize)
+            .and_then(|size| size.checked_mul(8))
+            .ok_or("unit file sizes overflow")?;
         let positions = cursor.take(size)?.to_vec();
         let normals = cursor.take(size)?.to_vec();
         animations.push(AnimationData {
