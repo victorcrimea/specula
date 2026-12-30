@@ -52,13 +52,13 @@ use crate::detail::CONTROL_END_ALLOWED;
 use crate::detail::CONTROL_HOST;
 use crate::detail::CONTROL_KICKED;
 use crate::detail::CONTROL_OFFLINE;
+use crate::engine;
+use crate::engine::EngineDirs;
 use crate::feed;
 use crate::feed::Summary;
 use crate::groups;
 use crate::history;
 use crate::lease;
-use crate::observer;
-use crate::observer::EngineDirs;
 use crate::pause;
 use crate::registry::MatchId;
 use crate::registry::TURN_LENGTH;
@@ -528,7 +528,7 @@ impl Play {
             }
             let mut command = Command::new(PLAY_SCRIPT);
             command.arg(&play.socket).arg(port.to_string()).args(&args);
-            match observer::run_engine(
+            match engine::run_engine(
                 command,
                 "hosting a game",
                 &play.socket,
@@ -1669,7 +1669,7 @@ impl Play {
         }
         // Noted now: a later read could name the engine of the next game in
         // the slot.
-        let Some(pid) = observer::recorded(&self.socket) else {
+        let Some(pid) = engine::recorded(&self.socket) else {
             return;
         };
         *self.metadata_saved.0.lock().unwrap() = false;
@@ -1690,7 +1690,7 @@ impl Play {
                     eprintln!("the engine did not save its replay metadata");
                 }
             }
-            observer::kill_engine(pid);
+            engine::kill_engine(pid);
         });
     }
 

@@ -960,7 +960,7 @@ pub fn play(
     cookies: &CookieJar<'_>,
     player: Player,
 ) -> Result<String, BadRequest<&'static str>> {
-    let (visitor, nickname) = crate::host_prelude(registry, accounts, admin, &form, &player)?;
+    let (visitor, nickname) = crate::host_prelude(accounts, admin, &form, &player)?;
     let (settings, tag, lock) = challenges
         .setup_for(slug, player.admin)
         .map_err(BadRequest)?;

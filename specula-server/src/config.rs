@@ -176,13 +176,9 @@ impl Default for ChallengeSection {
 #[derive(Debug, Clone, Serialize, Deserialize, Documented, DocumentedFields)]
 #[serde(default, deny_unknown_fields)]
 pub struct ServerSection {
-    /// The Unix socket the observer engine feeds the match into (the
-    /// SOCKET argument).
+    /// The base of the Unix sockets the matches' engines feed (the SOCKET
+    /// argument); each match adds its own UUID.
     pub socket: String,
-    /// HOST:PORT of a game to keep an observer joined to across matches
-    /// (--observe). Set, it turns hosting off, and [hosting] slots and
-    /// port_base are ignored.
-    pub observe: String,
     /// The web server's address. Empty keeps Rocket's own (ROCKET_ADDRESS,
     /// Rocket.toml, else 127.0.0.1).
     pub address: String,
@@ -202,7 +198,6 @@ impl Default for ServerSection {
     fn default() -> Self {
         Self {
             socket: "/tmp/specula-feed.sock".to_string(),
-            observe: String::new(),
             address: String::new(),
             port: 0,
             web_root: PathBuf::from("specula-web"),
@@ -216,7 +211,7 @@ impl Default for ServerSection {
 #[derive(Debug, Clone, Serialize, Deserialize, Documented, DocumentedFields)]
 #[serde(default, deny_unknown_fields)]
 pub struct HostingSection {
-    /// Matches hosted at once; 0 hosts none (--slots). Setups take no
+    /// Matches hosted at once, at least 1 (--slots). Setups take no
     /// slot: a started game waits in a queue for one.
     pub slots: u16,
     /// Slots kept for hosts signed in with an account: an anonymous host's
@@ -671,8 +666,7 @@ impl Default for FeedbackSection {
     }
 }
 
-/// The engines the server runs: the observer of --observe and each hosted
-/// match's host.
+/// The engines the server runs, one per hosted match.
 #[derive(Debug, Clone, Serialize, Deserialize, Documented, DocumentedFields)]
 #[serde(default, deny_unknown_fields)]
 pub struct EngineSection {
@@ -684,10 +678,6 @@ pub struct EngineSection {
     /// before the engine is killed. Long enough to download and catch up on
     /// a game that has run for hours; a paused game sends keepalives.
     pub silence_limit_secs: u64,
-    /// The wait before the --observe observer is restarted, in seconds; the
-    /// restarted host refuses connections for a while, and each failed
-    /// join costs the engine's startup.
-    pub restart_delay_secs: u64,
     /// Run log dirs kept under <engine_dir>/logs, newest first.
     pub keep_logs: usize,
     /// Mods each hosted match's engine loads on top of public (--mod DIR,
@@ -703,7 +693,6 @@ impl Default for EngineSection {
         Self {
             join_limit_secs: 30,
             silence_limit_secs: 120,
-            restart_delay_secs: 5,
             keep_logs: 20,
             mods: Vec::new(),
         }
@@ -800,12 +789,9 @@ impl FileConfig {
         if hosting.wall_limit_minutes == 0 || hosting.game_limit_minutes == 0 {
             return Err("the wall and game limits must be at least 1 minute".to_string());
         }
-        if self.observe().is_some() && self.demo.enabled {
-            return Err("--demo needs a hosting slot, so not --observe".to_string());
-        }
         let slots = self.slots();
-        if self.demo.enabled && slots == 0 {
-            return Err("--demo needs a hosting slot, so not --slots 0".to_string());
+        if slots == 0 {
+            return Err("at least one hosting slot is needed, so not --slots 0".to_string());
         }
         let human = slots - u16::from(self.demo.enabled);
         if hosting.registered_slots < -1 || hosting.registered_slots > i32::from(human) {
@@ -814,23 +800,10 @@ impl FileConfig {
                 hosting.registered_slots
             ));
         }
-        if slots > 0 && u32::from(hosting.port_base) + u32::from(slots) - 1 > u32::from(u16::MAX) {
+        if u32::from(hosting.port_base) + u32::from(slots) - 1 > u32::from(u16::MAX) {
             return Err(format!(
                 "{slots} slots from port {} run past port 65535",
                 hosting.port_base
-            ));
-        }
-        if !self.server.observe.is_empty()
-            && self
-                .server
-                .observe
-                .rsplit_once(':')
-                .filter(|(host, port)| !host.is_empty() && port.parse::<u16>().is_ok())
-                .is_none()
-        {
-            return Err(format!(
-                "observe {}: expected HOST:PORT",
-                self.server.observe
             ));
         }
         if crate::history::parse_size(&self.history.limit).is_none() {
@@ -936,13 +909,6 @@ impl FileConfig {
         Ok(())
     }
 
-    pub fn observe(&self) -> Option<(String, String)> {
-        self.server
-            .observe
-            .rsplit_once(':')
-            .map(|(host, port)| (host.to_string(), port.to_string()))
-    }
-
     /// The slots kept for signed-in hosts; `validate` has checked the
     /// number fits.
     pub fn registered_slots(&self) -> u16 {
@@ -953,13 +919,8 @@ impl FileConfig {
         u16::try_from(self.hosting.registered_slots).unwrap_or(human / 2)
     }
 
-    /// Both would feed the one socket, so observing hosts nothing.
     pub fn slots(&self) -> u16 {
-        if self.server.observe.is_empty() {
-            self.hosting.slots
-        } else {
-            0
-        }
+        self.hosting.slots
     }
 
     pub fn write_example(path: &Path) -> Result<(), String> {
@@ -1081,8 +1042,7 @@ fn comment_text(comment: &str) -> String {
 }
 
 pub struct Config {
-    /// Matches hosted at once; 0 hosts none (`--observe`, or a feed
-    /// started by hand).
+    /// Matches hosted at once; `validate` has checked it is at least 1.
     pub slots: u16,
     /// Of the slots other than the demo slot, those kept for signed-in
     /// hosts.

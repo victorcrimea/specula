@@ -389,16 +389,16 @@ fn format_size(bytes: u64) -> String {
     }
 }
 
-/// `/`: the lobby when this server hosts, else the broadcast.
+/// A page, or a redirect to another.
 #[derive(rocket::Responder)]
 pub enum IndexPage {
     Page(RawHtml<String>),
     Redirect(Box<Redirect>),
 }
 
+/// `/`: the lobby.
 #[rocket::get("/")]
 pub async fn index(
-    registry: &State<Arc<Registry>>,
     pkg: &State<Pkg>,
     assets: &State<AssetsSize>,
     atlases: &State<AtlasVersions>,
@@ -406,11 +406,6 @@ pub async fn index(
     cookies: &CookieJar<'_>,
     referrer: Referrer,
 ) -> Option<IndexPage> {
-    if let Some(id) = registry.broadcast() {
-        return Some(IndexPage::Redirect(Box::new(Redirect::to(format!(
-            "/g/{id}"
-        )))));
-    }
     render("lobby.html", pkg, assets, atlases, usage, cookies, referrer)
         .await
         .map(IndexPage::Page)

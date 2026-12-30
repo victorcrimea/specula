@@ -5,13 +5,9 @@
 
 # Where the server listens, what it serves and which engine it runs.
 [server]
-# The Unix socket the observer engine feeds the match into (the
-# SOCKET argument).
+# The base of the Unix sockets the matches' engines feed (the SOCKET
+# argument); each match adds its own UUID.
 socket = "/tmp/specula-feed.sock"
-# HOST:PORT of a game to keep an observer joined to across matches
-# (--observe). Set, it turns hosting off, and [hosting] slots and
-# port_base are ignored.
-observe = ""
 # The web server's address. Empty keeps Rocket's own (ROCKET_ADDRESS,
 # Rocket.toml, else 127.0.0.1).
 address = ""
@@ -28,7 +24,7 @@ engine_dir = "engines"
 
 # The matches the server hosts and who may watch them.
 [hosting]
-# Matches hosted at once; 0 hosts none (--slots). Setups take no
+# Matches hosted at once, at least 1 (--slots). Setups take no
 # slot: a started game waits in a queue for one.
 slots = 1
 # Slots kept for hosts signed in with an account: an anonymous host's
@@ -313,8 +309,7 @@ log_max_bytes = 20971520
 # Entries /stats?feedback=1 lists, newest first.
 shown = 100
 
-# The engines the server runs: the observer of --observe and each hosted
-# match's host.
+# The engines the server runs, one per hosted match.
 [engine]
 # How long an engine may take until its feed connects, in seconds,
 # before it is killed. The feed connects as the game starts, before a
@@ -324,10 +319,6 @@ join_limit_secs = 30
 # before the engine is killed. Long enough to download and catch up on
 # a game that has run for hours; a paused game sends keepalives.
 silence_limit_secs = 120
-# The wait before the --observe observer is restarted, in seconds; the
-# restarted host refuses connections for a while, and each failed
-# join costs the engine's startup.
-restart_delay_secs = 5
 # Run log dirs kept under <engine_dir>/logs, newest first.
 keep_logs = 20
 # Mods each hosted match's engine loads on top of public (--mod DIR,

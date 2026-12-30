@@ -1,9 +1,6 @@
 //! The matches the server runs: each hosted match has its own `Hub`, its
 //! own `Play`, its own feed socket and the UDP port of its slot, and is
-//! addressed by a UUID (`/g/<uuid>`). The broadcast hub of `--observe` and
-//! `--slots 0` is one long-lived hub that many matches pass through; its
-//! UUID is its live view, and each match it encodes gets a UUID of its own.
-//! A match's UUID outlives its hub: once only the history holds it,
+//! addressed by a UUID (`/g/<uuid>`). A match's UUID outlives its hub: once only the history holds it,
 //! `/g/<uuid>` replays it from there (`Registry::resolve`).
 //!
 //! A match opens as a setup (D13): its seats, hub, play and `SetupRoom` exist
@@ -72,10 +69,10 @@ use crate::challenge::Outcome;
 use crate::challenge::Tag;
 use crate::chat::Chat;
 use crate::config::Config;
+use crate::engine;
 use crate::history::History;
 use crate::history::StoredReplay;
 use crate::nickname::Nickname;
-use crate::observer;
 use crate::play::Play;
 use crate::seats::Seats;
 use crate::settings::Choice;
@@ -378,9 +375,8 @@ impl Match {
 pub struct Source {
     /// The hub still holding the match; None once only the history has it.
     pub hub: Option<Arc<Hub>>,
-    /// The stream id of the match the UUID names; None for the broadcast's
-    /// own UUID, which follows whatever match its hub shows. 0 for a hosted
-    /// match before its first turn.
+    /// The stream id of the match the UUID names; 0 for a hosted match
+    /// before its first turn.
     match_id: Option<u64>,
     history: Option<Arc<Mutex<History>>>,
     /// `Observer`, or `Live` for the server admin.
@@ -450,7 +446,7 @@ impl Source {
     }
 
     /// The summary of the match the UUID names, for a route that does not
-    /// carry its stream id. None for the broadcast's own UUID.
+    /// carry its stream id.
     pub fn own_summary(&self, turn: Option<u32>) -> Option<SummaryBody> {
         self.summary(self.match_id?, turn)
     }
@@ -500,8 +496,7 @@ impl Source {
         self.hub.as_ref()?.timeline_due(id, since, cutoff)
     }
 
-    /// The match whose timeline the UUID names: its own, or for the
-    /// broadcast's UUID the one being shown.
+    /// The match whose timeline the UUID names.
     fn timeline_match(&self) -> Option<u64> {
         let id = match self.match_id {
             Some(id) => id,
@@ -510,8 +505,8 @@ impl Source {
         (id != 0).then_some(id)
     }
 
-    /// Whether the UUID names one match for good; the broadcast's own
-    /// follows whatever its hub shows, so what it serves is never cached.
+    /// Whether the UUID names one match for good, so what it serves may be
+    /// cached.
     pub fn names_fixed_match(&self) -> bool {
         self.match_id.is_some()
     }
@@ -587,9 +582,6 @@ pub struct Registry {
     socket_base: String,
     delay: Duration,
     history: Option<Arc<Mutex<History>>>,
-    /// `--observe` or `--slots 0`: the one long-lived hub.
-    broadcast: Option<(MatchId, Arc<Hub>)>,
-    /// Hosting only.
     catalog: Option<Catalog>,
     /// What every setup socket is sent first.
     catalog_json: Option<String>,
@@ -945,18 +937,6 @@ fn chain(first: Option<JoinHandle<()>>, second: Option<JoinHandle<()>>) -> Optio
     }
 }
 
-/// The publisher thread runs until `Hub::retire`, which only a dropped
-/// match's hub gets.
-pub fn spawn_hub(
-    delay: Duration,
-    history: Option<Arc<Mutex<History>>>,
-    uuid: Option<MatchId>,
-) -> Arc<Hub> {
-    let hub = Arc::new(Hub::new(delay, history, uuid));
-    hub.start_publisher();
-    hub
-}
-
 impl Registry {
     // A panic under the lock (one request, or a supervised thread) must not
     // turn every later route, and the exit's `kill_all`, into a panic too.
@@ -969,7 +949,6 @@ impl Registry {
         socket_base: String,
         delay: Duration,
         history: Option<Arc<Mutex<History>>>,
-        broadcast: Option<Arc<Hub>>,
         catalog: Option<Catalog>,
         usage: Arc<Usage>,
     ) -> Self {
@@ -987,7 +966,6 @@ impl Registry {
             socket_base,
             delay,
             history,
-            broadcast: broadcast.map(|hub| (MatchId::new_v4(), hub)),
             catalog,
             catalog_json,
             usage,
@@ -1074,10 +1052,6 @@ impl Registry {
             if found.seats.player_of(cookie).is_some() || found.seats.is_host(cookie))
     }
 
-    pub fn broadcast(&self) -> Option<MatchId> {
-        self.broadcast.as_ref().map(|(id, _)| *id)
-    }
-
     /// What `/g/<id>` reads: a hub still holding the match, or else the
     /// history.
     pub fn resolve(&self, id: MatchId) -> Option<Source> {
@@ -1087,19 +1061,9 @@ impl Registry {
             history: self.history.clone(),
             view: View::Observer,
         };
-        if let Some((broadcast, hub)) = &self.broadcast
-            && *broadcast == id
-        {
-            return Some(source(Some(Arc::clone(hub)), None));
-        }
         if let Some(found) = self.hosted(id) {
             let match_id = found.hub.match_of(id).unwrap_or(0);
             return Some(source(Some(Arc::clone(&found.hub)), Some(match_id)));
-        }
-        if let Some((_, hub)) = &self.broadcast
-            && let Some(match_id) = hub.match_of(id)
-        {
-            return Some(source(Some(Arc::clone(hub)), Some(match_id)));
         }
         // After `hosted` released `inner`: no registry lock is taken under
         // the history's.
@@ -1527,7 +1491,7 @@ impl Registry {
         let hub = Arc::new(Hub::new(self.delay, self.history.clone(), Some(id)));
         // The cache named here is never used: `start_engine` gives the
         // engine its slot's.
-        let dirs = observer::EngineDirs::new(&self.config.engine_dir, id, "setup")
+        let dirs = engine::EngineDirs::new(&self.config.engine_dir, id, "setup")
             .with_settings()
             .with_replay();
         let play = Arc::new(Play::new(
@@ -1927,7 +1891,7 @@ impl Registry {
             .collect();
         let root = self.config.engine_dir.clone();
         // Off the registry lock: removing a log dir can take a while.
-        std::thread::spawn(move || observer::prune_logs(&root, &live));
+        std::thread::spawn(move || engine::prune_logs(&root, &live));
         Ok(())
     }
 
@@ -3095,7 +3059,7 @@ impl Registry {
         let inner = self.inner();
         for found in inner.matches.values() {
             if found.state() == MatchState::Running {
-                observer::kill_recorded(&found.socket);
+                engine::kill_recorded(&found.socket);
             }
         }
     }

@@ -9,6 +9,7 @@ mod compress;
 mod config;
 mod delta;
 mod detail;
+mod engine;
 mod engine_load;
 mod feed;
 mod flare;
@@ -18,7 +19,6 @@ mod lease;
 mod limit;
 mod metrics;
 mod nickname;
-mod observer;
 mod pause;
 mod play;
 mod registry;
@@ -43,7 +43,6 @@ use std::io;
 use std::io::BufReader;
 use std::io::ErrorKind;
 use std::os::unix::fs::FileTypeExt;
-use std::os::unix::net::UnixListener;
 use std::os::unix::net::UnixStream;
 use std::panic::AssertUnwindSafe;
 use std::path::Path;
@@ -105,8 +104,7 @@ use crate::view::SummaryBody;
 use crate::view::View;
 
 const USAGE: &str = "usage: specula-server [SOCKET] [--config FILE] \
-                     [--observe HOST:PORT | [--slots N] \
-                     [--registered-slots N] [--port-base PORT]] [--max-observers N] [--admin-key KEY] \
+                     [--slots N] [--registered-slots N] [--port-base PORT] [--max-observers N] [--admin-key KEY] \
                      [--delay SECONDS] [--history DIR] [--history-limit SIZE] [--usage DIR] \
                      [--engine-dir DIR] [--stats-key KEY] [--metrics-address IP] \
                      [--metrics-port PORT] [--wall-limit MINUTES] \
@@ -138,7 +136,6 @@ async fn main() {
     };
     let Args {
         socket: path,
-        observe,
         config,
         delay,
         history_dir,
@@ -222,76 +219,29 @@ async fn main() {
     }
     println!("engine logs and caches in {}", config.engine_dir.display());
 
-    // Only hosting sets games up; an observer needs none of it.
-    let catalog = if config.slots == 0 {
-        None
-    } else {
-        match catalog::data_dir().and_then(|root| {
-            let mods = catalog::engine_mods()?;
-            Ok((catalog::Catalog::load(&root, &mods)?, root))
-        }) {
-            Ok((catalog, root)) => {
-                println!("{}", catalog.summary(&root));
-                Some(catalog)
-            }
-            Err(error) => {
-                eprintln!("cannot read the setup catalog: {error}");
-                std::process::exit(1);
-            }
+    let catalog = match catalog::data_dir().and_then(|root| {
+        let mods = catalog::engine_mods()?;
+        Ok((catalog::Catalog::load(&root, &mods)?, root))
+    }) {
+        Ok((catalog, root)) => {
+            println!("{}", catalog.summary(&root));
+            Some(catalog)
+        }
+        Err(error) => {
+            eprintln!("cannot read the setup catalog: {error}");
+            std::process::exit(1);
         }
     };
 
-    let supervised = observe.is_some();
-    let broadcast = if config.slots == 0 {
-        // A server older than the instance lock does not take it, so the
-        // socket itself is asked whether anyone still listens on it.
-        if UnixStream::connect(&path).is_ok() {
-            eprintln!("another server is listening on {path}");
-            std::process::exit(1);
-        }
-        if let Err(error) = remove_stale_socket(&path) {
-            eprintln!("cannot remove stale socket {path}: {error}");
-            std::process::exit(1);
-        }
-        let listener = match UnixListener::bind(&path) {
-            Ok(listener) => listener,
-            Err(error) => {
-                eprintln!("cannot listen on {path}: {error}");
-                std::process::exit(1);
-            }
-        };
-        println!("waiting for an observer on {path}");
-        let hub = registry::spawn_hub(delay, history.clone(), None);
-        let feed_hub = Arc::clone(&hub);
-        // The feed is blocking std I/O, so it gets its own thread rather
-        // than a slot in Rocket's async runtime.
-        std::thread::spawn(move || {
-            run_supervised("accept_observers", || {
-                accept_observers(&listener, &feed_hub)
-            })
-        });
-        if let Some((host, port)) = observe {
-            let supervisor_hub = Arc::clone(&hub);
-            let socket = path.clone();
-            let engine_dir = config.engine_dir.clone();
-            std::thread::spawn(move || {
-                observer::supervise(&host, &port, &socket, &engine_dir, &supervisor_hub)
-            });
-        }
-        Some(hub)
-    } else {
-        // As `observer::supervise`: an engine an older server left behind,
-        // and the matches' engines, which a dead server cannot list.
-        observer::kill_recorded(&path);
-        observer::kill_stale(&path);
-        None
-    };
+    // An engine an older server left behind, and the matches' engines,
+    // which a dead server cannot list.
+    engine::kill_recorded(&path);
+    engine::kill_stale(&path);
     let registry = Arc::new(Registry::new(
         Arc::clone(&config),
         path.clone(),
         delay,
         history.clone(),
-        broadcast,
         catalog,
         Arc::clone(&usage),
     ));
@@ -327,10 +277,8 @@ async fn main() {
         },
     };
     println!("{}", admin.summary(&registry));
-    if config.slots > 0 {
-        let watcher = Arc::clone(&registry);
-        std::thread::spawn(move || run_supervised("watch_matches", || watcher.watch_matches()));
-    }
+    let watcher = Arc::clone(&registry);
+    std::thread::spawn(move || run_supervised("watch_matches", || watcher.watch_matches()));
     std::thread::spawn(|| crate::engine_load::sample_forever());
     if config.demo {
         let demos = Arc::clone(&registry);
@@ -468,18 +416,11 @@ async fn main() {
     // Ignited first, so the handler is in place before the server listens.
     let result = match ignited {
         Ok(rocket) => {
-            rocket::tokio::spawn(stop::watch(
-                Arc::clone(&registry),
-                rocket.shutdown(),
-                supervised.then(|| path.clone()),
-            ));
+            rocket::tokio::spawn(stop::watch(Arc::clone(&registry), rocket.shutdown()));
             rocket.launch().await
         }
         Err(error) => Err(error),
     };
-    if supervised {
-        observer::kill_recorded(&path);
-    }
     registry.kill_all();
     if let Err(error) = result {
         eprintln!("web server failed: {error}");
@@ -546,27 +487,6 @@ fn run_supervised(thread: &'static str, body: impl Fn()) {
         crate::metrics::thread_panic(thread);
         // A panic on every pass must not spin.
         std::thread::sleep(Duration::from_secs(1));
-    }
-}
-
-fn accept_observers(listener: &UnixListener, hub: &Arc<Hub>) {
-    // One observer at a time: each one is a whole match.
-    for stream in listener.incoming() {
-        match stream {
-            Ok(stream) => {
-                println!("observer connected");
-                hub.start_feed();
-                match serve(stream, hub, None) {
-                    Ok(()) => println!("observer disconnected"),
-                    Err(error) => eprintln!("observer feed failed: {error}"),
-                }
-                // Whether the host quit, the game was won or the observer
-                // died, this match gets no more turns; a new observer starts
-                // a new one.
-                hub.end_match();
-            }
-            Err(error) => eprintln!("accept failed: {error}"),
-        }
     }
 }
 
@@ -943,9 +863,6 @@ fn lobby(
     unfinished: Option<bool>,
     demo: Option<bool>,
 ) -> Option<Json> {
-    if registry.broadcast().is_some() {
-        return None;
-    }
     Some(Json(
         registry.lobby_json(
             replays.unwrap_or(20).min(200),
@@ -961,9 +878,6 @@ fn lobby(
 /// to anyone.
 #[rocket::get("/new")]
 fn new_status(registry: &State<Arc<Registry>>, player: Player) -> Option<Json> {
-    if registry.broadcast().is_some() {
-        return None;
-    }
     let own = player
         .id
         .clone()
@@ -982,19 +896,15 @@ fn new_status(registry: &State<Arc<Registry>>, player: Player) -> Option<Json> {
 }
 
 /// What opening a setup for a visitor needs first, for `/new` and a copy:
-/// play mode, no server ban, the visitor's cookie (the page set it when it
+/// no server ban, the visitor's cookie (the page set it when it
 /// loaded) and the nickname they play under.
 fn host_prelude(
-    registry: &Registry,
     accounts: &Accounts,
     admin: &Admin,
     form: &HashMap<String, String>,
     player: &Player,
 ) -> Result<(String, nickname::Nickname), rocket::response::status::BadRequest<&'static str>> {
     let refuse = rocket::response::status::BadRequest;
-    if registry.broadcast().is_some() {
-        return Err(refuse("not in play mode"));
-    }
     if admin.banned(player) {
         metrics::banned_refusal("host");
         return Err(refuse(SERVER_BAN_REASON));
@@ -1020,7 +930,7 @@ fn play_new(
     player: Player,
 ) -> Result<String, rocket::response::status::BadRequest<&'static str>> {
     let refuse = rocket::response::status::BadRequest;
-    let (visitor, nickname) = host_prelude(registry, accounts, admin, &form, &player)?;
+    let (visitor, nickname) = host_prelude(accounts, admin, &form, &player)?;
     // A stale batch is the browser's, so it only means defaults, never a
     // refusal.
     let batch = form
@@ -1070,7 +980,7 @@ fn match_copy(
     player: Player,
 ) -> Result<String, rocket::response::status::BadRequest<&'static str>> {
     let refuse = rocket::response::status::BadRequest;
-    let (visitor, nickname) = host_prelude(registry, accounts, admin, &form, &player)?;
+    let (visitor, nickname) = host_prelude(accounts, admin, &form, &player)?;
     let mid = u64::from_str_radix(mid, 16).map_err(|_| refuse("no such match"))?;
     let same_seeds = match form.get("seeds").map(String::as_str) {
         Some("same") => true,
@@ -2597,7 +2507,6 @@ fn segment_bytes((bytes, closed): (Message, bool), private: bool) -> Option<Segm
 
 struct Args {
     socket: String,
-    observe: Option<(String, String)>,
     config: Config,
     delay: Duration,
     history_dir: PathBuf,
@@ -2625,7 +2534,6 @@ struct Flags {
     config: Option<PathBuf>,
     write_example: Option<PathBuf>,
     socket: Option<String>,
-    observe: Option<String>,
     slots: Option<u16>,
     registered_slots: Option<i32>,
     port_base: Option<u16>,
@@ -2650,8 +2558,8 @@ struct Flags {
     public_url: Option<String>,
 }
 
-/// `[SOCKET] [--config FILE] [--observe HOST:PORT | [--slots N]
-/// [--port-base PORT]] [--max-observers N] [--admin-key KEY]
+/// `[SOCKET] [--config FILE] [--slots N]
+/// [--port-base PORT] [--max-observers N] [--admin-key KEY]
 /// [--delay SECONDS] [--history DIR] [--history-limit SIZE] [--usage DIR]
 /// [--engine-dir DIR] [--mod DIR]... [--stats-key KEY] [--metrics-address IP]
 /// [--metrics-port PORT] [--wall-limit MINUTES]
@@ -2767,28 +2675,13 @@ fn parse_flags() -> Result<Flags, String> {
                 n.parse()
                     .map_err(|_| format!("--max-observers {n}: expected a number of observers"))?,
             );
-        } else if arg == "--observe" {
-            let target = args.next().ok_or("--observe needs HOST:PORT")?;
-            target
-                .rsplit_once(':')
-                .filter(|(host, port)| !host.is_empty() && port.parse::<u16>().is_ok())
-                .ok_or_else(|| format!("--observe {target}: expected HOST:PORT"))?;
-            flags.observe = Some(target);
         } else if arg == "--play" || arg == "--play-port" {
-            return Err(format!(
-                "{arg} is gone: hosting is on by default, --slots 0 turns it off"
-            ));
+            return Err(format!("{arg} is gone: hosting is always on"));
         } else if flags.socket.is_none() && !arg.starts_with("--") {
             flags.socket = Some(arg);
         } else {
             return Err(format!("unexpected argument {arg}"));
         }
-    }
-    // Both would feed the one socket.
-    if flags.observe.is_some()
-        && (flags.slots.is_some() || flags.port_base.is_some() || flags.registered_slots.is_some())
-    {
-        return Err("--observe excludes --slots, --registered-slots and --port-base".to_string());
     }
     Ok(flags)
 }
@@ -2801,7 +2694,6 @@ impl Flags {
             }
         }
         set(&mut file.server.socket, self.socket);
-        set(&mut file.server.observe, self.observe);
         set(&mut file.server.engine_dir, self.engine_dir);
         set(
             &mut file.engine.mods,
@@ -2883,7 +2775,6 @@ fn parse_args() -> Result<Launch, String> {
     let hosting = &file.hosting;
     let args = Args {
         socket: file.server.socket.clone(),
-        observe: file.observe(),
         config: Config {
             slots: file.slots(),
             registered_slots: file.registered_slots(),

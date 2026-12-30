@@ -1,17 +1,13 @@
-//! Keeps an observer joined to the game at HOST:PORT. A match ends when the
-//! host goes away (the demo restarts its host every 2 h) or a player wins,
-//! and the observer then exits, so it is started again and again; whatever
-//! game the host runs next is the next match.
-//!
-//! The engine answers a failed assertion with a prompt on stdin that, on
-//! EOF, forks a copy of itself (see `specula-tools/src/convert.rs`), so
-//! stdin answers "(E)xit" and the observer runs in its own process group,
-//! which is killed as a whole.
+//! Runs the engines of hosted matches. The engine answers a failed assertion
+//! with a prompt on stdin that, on EOF, forks a copy of itself (see
+//! `specula-tools/src/convert.rs`), so stdin answers "(E)xit" and each
+//! engine runs in its own process group, which is killed as a whole.
 //!
 //! That group outlives a server that dies without cleaning up, and the
-//! orphan would join the next game too and feed this server's socket, so
-//! the group is noted in `<socket>.observer` and killed on the next start.
-//! The play host (`play.rs`) is run and noted the same way, one pid file per
+//! orphan would keep feeding a socket the next server may reuse, so the
+//! group is noted in `<socket>.observer` and killed on the next start (the
+//! suffix is what older servers wrote, which `kill_stale` must still find).
+//! Each match's engine is run and noted the same way, one pid file per
 //! match socket.
 //!
 //! Each run writes its logs and cache under the engine dir (`EngineDirs`):
@@ -33,13 +29,10 @@ use std::time::Instant;
 use crate::registry::MatchId;
 use crate::view::Hub;
 
-/// Relative to the working directory, like the web root.
-const OBSERVE_SCRIPT: &str = "scripts/observe.sh";
 const POLL: Duration = Duration::from_secs(1);
 
 /// Where one engine run writes. Each run has its own log dir, so a crash
-/// log or `system_info.txt` is never another engine's; each slot (and the
-/// observer) has its own cache, because the engine rewrites cache files in
+/// log or `system_info.txt` is never another engine's; each slot has its own cache, because the engine rewrites cache files in
 /// place and a second engine could read one half-written.
 #[derive(Clone)]
 pub struct EngineDirs {
@@ -54,7 +47,7 @@ pub struct EngineDirs {
 
 impl EngineDirs {
     /// `root` is `Config::engine_dir`; `run` names the log dir and `cache`
-    /// the cache dir ("slot-0", "observe").
+    /// the cache dir ("slot-0").
     pub fn new(root: &Path, run: MatchId, cache: &str) -> Self {
         EngineDirs {
             state: root.join("logs").join(run.to_string()),
@@ -74,7 +67,7 @@ impl EngineDirs {
     }
 
     /// Gives the run a config dir of its own, which the engine reads the
-    /// setup's settings from (M20); the `--observe` engine keeps the user's.
+    /// setup's settings from (M20).
     /// It is under the run's log dir, so `prune_logs` removes it with them.
     pub fn with_settings(mut self) -> Self {
         self.config = Some(self.state.join("config"));
@@ -152,38 +145,9 @@ pub fn prune_logs(root: &Path, live: &[MatchId]) {
     }
 }
 
-pub fn supervise(host: &str, port: &str, socket: &str, engine_dir: &Path, hub: &Hub) {
-    kill_recorded(socket);
-    loop {
-        match run(host, port, socket, engine_dir, hub) {
-            Ok(outcome) => println!("observer {outcome}"),
-            Err(error) => eprintln!("cannot run the observer: {error}"),
-        }
-        std::thread::sleep(crate::config::secs(
-            crate::config::tuning().engine.restart_delay_secs,
-        ));
-        crate::metrics::observer_restarted();
-    }
-}
-
-fn run(host: &str, port: &str, socket: &str, engine_dir: &Path, hub: &Hub) -> io::Result<String> {
-    let run_id = MatchId::new_v4();
-    prune_logs(engine_dir, &[run_id]);
-    let dirs = EngineDirs::new(engine_dir, run_id, "observe");
-    let mut command = Command::new(OBSERVE_SCRIPT);
-    command.arg(host).arg(port).arg(socket);
-    run_engine(
-        command,
-        &format!("joining {host}:{port}"),
-        socket,
-        &dirs,
-        hub,
-    )
-}
-
 /// Runs an engine script until it exits or its feed goes quiet, and kills
-/// its process group then; `what` names it in the log. The play host
-/// (`play.rs`) runs through here too.
+/// its process group then; `what` names it in the log. `play.rs` runs a match's
+/// engine through here.
 pub fn run_engine(
     mut command: Command,
     what: &str,
@@ -224,7 +188,7 @@ pub fn run_engine(
         dirs.logs().display()
     );
     if let Err(error) = std::fs::write(pid_path(socket), child.id().to_string()) {
-        eprintln!("cannot note the observer in {}: {error}", pid_path(socket));
+        eprintln!("cannot note the engine in {}: {error}", pid_path(socket));
     }
     // Answers every prompt with exit; dropping the pipe closes it.
     if let Some(mut stdin) = child.stdin.take() {
@@ -260,7 +224,7 @@ pub fn run_engine(
         }
         std::thread::sleep(POLL);
     };
-    // Whatever the observer forked must not outlive it.
+    // Whatever the engine forked must not outlive it.
     kill_group(child.id());
     let _ = child.wait();
     hub.set_engine_pid(None);
@@ -272,7 +236,7 @@ fn pid_path(socket: &str) -> String {
     format!("{socket}.observer")
 }
 
-/// Kills the observer noted for this socket, if it is still running.
+/// Kills the engine noted for this socket, if it is still running.
 pub fn kill_recorded(socket: &str) {
     if let Some(pid) = recorded(socket) {
         kill_engine(pid);
@@ -295,7 +259,7 @@ pub fn kill_engine(pid: u32) {
     let is_engine = std::fs::read(format!("/proc/{pid}/cmdline"))
         .is_ok_and(|cmdline| cmdline.windows(11).any(|word| word == b"pyrogenesis"));
     if is_engine {
-        println!("killing observer {pid}");
+        println!("killing engine {pid}");
         kill_group(pid);
     }
 }

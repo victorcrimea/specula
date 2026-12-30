@@ -8,12 +8,9 @@ use rocket::tokio::signal::unix::Signal;
 use rocket::tokio::signal::unix::SignalKind;
 use rocket::tokio::signal::unix::signal;
 
-use crate::observer;
 use crate::registry::Registry;
 
-/// `observe_socket`: the `--observe` engine's socket, killed with the rest
-/// on a second signal.
-pub async fn watch(registry: Arc<Registry>, shutdown: Shutdown, observe_socket: Option<String>) {
+pub async fn watch(registry: Arc<Registry>, shutdown: Shutdown) {
     let (mut interrupt, mut terminate) = match (
         signal(SignalKind::interrupt()),
         signal(SignalKind::terminate()),
@@ -40,9 +37,6 @@ pub async fn watch(registry: Arc<Registry>, shutdown: Shutdown, observe_socket: 
     });
     next(&mut interrupt, &mut terminate).await;
     eprintln!("second signal: killing every engine");
-    if let Some(socket) = &observe_socket {
-        observer::kill_recorded(socket);
-    }
     registry.kill_all();
     std::process::exit(1);
 }
