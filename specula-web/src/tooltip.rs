@@ -17,6 +17,7 @@ use web_sys::Element;
 use web_sys::HtmlElement;
 use web_sys::MouseEvent;
 
+use crate::lang::format;
 use crate::lang::translate;
 
 /// The engine's markup, set by the panels.
@@ -518,11 +519,16 @@ pub fn current_health(hitpoints: f64, max: f64, label: Option<&str>) -> String {
     if max <= 0.0 {
         return String::new();
     }
-    format!(
-        "{} {} / {}",
-        header_font(&label.map_or_else(|| translate("Health:"), str::to_string)),
-        hitpoints.round(),
-        max.round()
+    let label = header_font(&label.map_or_else(|| translate("Health:"), str::to_string));
+    let current = hitpoints.round().to_string();
+    let max = max.round().to_string();
+    format(
+        &translate("%(healthLabel)s %(current)s / %(max)s"),
+        &[
+            ("healthLabel", &label),
+            ("current", &current),
+            ("max", &max),
+        ],
     )
 }
 
@@ -531,11 +537,16 @@ pub fn current_capture(points: f64, max: f64, label: Option<&str>) -> String {
     if max <= 0.0 {
         return String::new();
     }
-    format!(
-        "{} {} / {}",
-        header_font(&label.map_or_else(|| translate("Capture points:"), str::to_string)),
-        points.round(),
-        max.round()
+    let label = header_font(&label.map_or_else(|| translate("Capture points:"), str::to_string));
+    let current = points.round().to_string();
+    let max = max.round().to_string();
+    format(
+        &translate("%(captureLabel)s %(current)s / %(max)s"),
+        &[
+            ("captureLabel", &label),
+            ("current", &current),
+            ("max", &max),
+        ],
     )
 }
 
@@ -547,7 +558,10 @@ pub fn entity_names(generic: &str, specific: &str) -> String {
     if specific == generic || generic.is_empty() {
         return specific.to_string();
     }
-    format!("{specific} ({generic})")
+    format(
+        &translate("%(primaryName)s (%(secondaryName)s)"),
+        &[("primaryName", specific), ("secondaryName", generic)],
+    )
 }
 
 /// A resource's `name` and `description` in simulation/data/resources/.
