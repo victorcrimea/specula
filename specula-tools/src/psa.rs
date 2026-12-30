@@ -27,11 +27,18 @@ pub fn load(data: &[u8]) -> Result<Animation, String> {
     let frame_time = file.f32()?;
     let keys = file.size()?;
     let frames = file.size()?;
+    if keys == 0 {
+        return Err("animation has no keys".into());
+    }
     if frames == 0 {
         return Err("animation has no frames".into());
     }
-    let mut states = Vec::with_capacity(keys * frames);
-    for _ in 0..keys * frames {
+    let state_count = keys
+        .checked_mul(frames)
+        .ok_or("animation state count overflows")?;
+    file.check_count(state_count, 28)?;
+    let mut states = Vec::with_capacity(state_count);
+    for _ in 0..state_count {
         states.push(Bone {
             translation: file.vec3()?,
             rotation: file.quat()?,

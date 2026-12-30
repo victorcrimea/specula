@@ -50,6 +50,11 @@ pub fn load(data: &[u8]) -> Result<Model, String> {
     }
     let vertex_count = file.size()?;
     let uv_sets = if file.version <= 3 { 1 } else { file.size()? };
+    let vertex_bytes = uv_sets
+        .checked_mul(8)
+        .and_then(|bytes| bytes.checked_add(3 * 4 * 2 + 4 + 16))
+        .ok_or("PMD vertex size overflows")?;
+    file.check_count(vertex_count, vertex_bytes)?;
     let mut vertices = Vec::with_capacity(vertex_count);
     for _ in 0..vertex_count {
         let position = file.vec3()?;
@@ -77,13 +82,13 @@ pub fn load(data: &[u8]) -> Result<Model, String> {
         });
     }
 
-    let face_count = file.size()?;
+    let face_count = file.count(6)?;
     let mut faces = Vec::with_capacity(face_count);
     for _ in 0..face_count {
         faces.push([file.u16()?, file.u16()?, file.u16()?]);
     }
 
-    let bone_count = file.size()?;
+    let bone_count = file.count(28)?;
     let mut bones = Vec::with_capacity(bone_count);
     for _ in 0..bone_count {
         bones.push(Bone {
@@ -92,7 +97,7 @@ pub fn load(data: &[u8]) -> Result<Model, String> {
         });
     }
 
-    let prop_count = file.size()?;
+    let prop_count = file.count(33)?;
     let mut prop_points = Vec::with_capacity(prop_count);
     for _ in 0..prop_count {
         prop_points.push(PropPoint {

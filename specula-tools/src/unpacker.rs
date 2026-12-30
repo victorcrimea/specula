@@ -54,6 +54,22 @@ impl<'a> Unpacker<'a> {
         Ok(u32::from_le_bytes(self.bytes(4)?.try_into().unwrap()) as usize)
     }
 
+    /// A count whose records of `record_bytes` each must fit in what is left,
+    /// so a corrupt count cannot ask for a huge allocation.
+    pub fn count(&mut self, record_bytes: usize) -> Result<usize, String> {
+        let count = self.size()?;
+        self.check_count(count, record_bytes)?;
+        Ok(count)
+    }
+
+    pub fn check_count(&self, count: usize, record_bytes: usize) -> Result<(), String> {
+        let bytes = count.checked_mul(record_bytes).ok_or("count overflows")?;
+        if bytes > self.data.len() {
+            return Err("truncated".into());
+        }
+        Ok(())
+    }
+
     pub fn string(&mut self) -> Result<String, String> {
         let length = self.size()?;
         Ok(String::from_utf8_lossy(self.bytes(length)?).into_owned())
