@@ -1411,6 +1411,7 @@ impl Seat {
             .iter()
             .map(|entity| (entity.id, entity.owner, mirages.contains_key(&entity.id)))
             .collect();
+        let mut seen: HashSet<u32> = detailed.iter().map(|(id, _, _)| *id).collect();
         let mut index = 0;
         while index < detailed.len() {
             let (id, owner, mirage) = detailed[index];
@@ -1426,7 +1427,7 @@ impl Seat {
                         .get(k)
                         .filter(|_| owners.len() == garrison.entities.len())
                         .map_or(-1, |owner| i32::from(*owner));
-                    if !detailed.iter().any(|(known, _, _)| known == member) {
+                    if seen.insert(*member) {
                         detailed.push((*member, member_owner, false));
                     }
                 }
