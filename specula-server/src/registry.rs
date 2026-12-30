@@ -1869,6 +1869,7 @@ impl Registry {
         *found.state.lock().unwrap() = MatchState::Running;
         if found.challenge.is_some()
             && !found.admin
+            && self.config.challenge_attempts_per_hour > 0
             && let Some(host) = found.seats.host()
         {
             inner.note_attempt(&host, found);
