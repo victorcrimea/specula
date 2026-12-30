@@ -99,7 +99,9 @@ use web_sys::WorkerType;
 use crate::assets::Downloads;
 use crate::assets::Store;
 use crate::audio::Audio;
-use crate::audio::DEFAULT_VOLUME;
+use crate::audio::DEFAULT_EFFECTS_VOLUME;
+use crate::audio::DEFAULT_MASTER_VOLUME;
+use crate::audio::DEFAULT_MUSIC_VOLUME;
 use crate::audio::Settings;
 use crate::bench::Bench;
 use crate::bench::BenchInfo;
@@ -885,17 +887,17 @@ impl SoundControls {
 
     /// From a user gesture on the controls.
     fn changed(&mut self, on: bool) {
-        let volume = |input: &HtmlInputElement| {
+        let volume = |input: &HtmlInputElement, default: f32| {
             input
                 .value()
                 .parse::<f32>()
-                .map_or(DEFAULT_VOLUME, |value| value.clamp(0.0, 1.0))
+                .map_or(default, |value| value.clamp(0.0, 1.0))
         };
         let settings = Settings {
             on,
-            master: volume(&self.master),
-            effects: volume(&self.effects),
-            music: volume(&self.music),
+            master: volume(&self.master, DEFAULT_MASTER_VOLUME),
+            effects: volume(&self.effects, DEFAULT_EFFECTS_VOLUME),
+            music: volume(&self.music, DEFAULT_MUSIC_VOLUME),
         };
         self.audio.set_settings(settings);
         save_sound_settings(settings);
@@ -6400,22 +6402,22 @@ fn load_sound_settings() -> Settings {
         .and_then(|storage| storage.get_item(SOUND_SETTINGS_KEY).ok().flatten());
     let mut settings = Settings {
         on: false,
-        master: DEFAULT_VOLUME,
-        effects: DEFAULT_VOLUME,
-        music: DEFAULT_VOLUME,
+        master: DEFAULT_MASTER_VOLUME,
+        effects: DEFAULT_EFFECTS_VOLUME,
+        music: DEFAULT_MUSIC_VOLUME,
     };
     if let Some(saved) = saved {
         let fields: Vec<&str> = saved.split(',').collect();
         if let [on, master, effects, music] = fields[..] {
-            let volume = |text: &str| {
+            let volume = |text: &str, default: f32| {
                 text.parse::<f32>()
-                    .map_or(DEFAULT_VOLUME, |value| value.clamp(0.0, 1.0))
+                    .map_or(default, |value| value.clamp(0.0, 1.0))
             };
             settings = Settings {
                 on: on == "1",
-                master: volume(master),
-                effects: volume(effects),
-                music: volume(music),
+                master: volume(master, DEFAULT_MASTER_VOLUME),
+                effects: volume(effects, DEFAULT_EFFECTS_VOLUME),
+                music: volume(music, DEFAULT_MUSIC_VOLUME),
             };
         }
     }

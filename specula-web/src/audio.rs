@@ -35,8 +35,9 @@ use crate::assets::Store;
 /// `AL_LINEAR_DISTANCE` model the engine selects.
 const MIN_DISTANCE: f32 = 1.0;
 const MAX_DISTANCE: f32 = 350.0;
-/// `sound.maxstereoangle`: how far left or right the screen's edges are.
-const MAX_STEREO_ANGLE: f32 = std::f32::consts::PI / 6.0;
+/// `sound.maxstereoangle` in the shipped `default.cfg`: how far left or
+/// right the screen's edges are.
+const MAX_STEREO_ANGLE: f32 = 0.62;
 /// `DEFAULT_ROLLOFF` and, in the margin just off screen, `MAX_ROLLOFF`.
 const DEFAULT_ROLLOFF: f32 = 0.5;
 const MAX_ROLLOFF: f32 = 0.7;
@@ -54,9 +55,11 @@ const MAX_FETCHES: usize = 6;
 const MUSIC_FADE_OUT_S: f64 = 2.0;
 const MUSIC_FADE_IN_S: f64 = 1.0;
 const AMBIENT_FADE_IN_S: f64 = 2.0;
-/// `sound.mastergain`, `sound.actiongain` and `sound.musicgain`'s
-/// defaults; the ambient follows the music.
-pub const DEFAULT_VOLUME: f32 = 0.5;
+/// `sound.mastergain`, `sound.actiongain` and `sound.musicgain` in the
+/// shipped `default.cfg`; the ambient follows the music.
+pub const DEFAULT_MASTER_VOLUME: f32 = 0.9;
+pub const DEFAULT_EFFECTS_VOLUME: f32 = 0.7;
+pub const DEFAULT_MUSIC_VOLUME: f32 = 0.2;
 
 /// What the viewer set; volumes 0..=1.
 #[derive(Clone, Copy, PartialEq)]
