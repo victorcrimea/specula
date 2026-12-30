@@ -1,7 +1,9 @@
 //! What the pathfinder's terrain-only grid says of a navcell, worked out
 //! for one navcell at a time from the heightmap the seat holds, in the
 //! engine's raw 16.16 integers (heights, slopes and the shore grid are
-//! integers already, so these match the engine exactly).
+//! integers already, so these match the engine exactly). The passability
+//! classes are vanilla's `pathfinder.xml`; a mod overriding them is not
+//! supported.
 
 use crate::stream::Ground;
 
