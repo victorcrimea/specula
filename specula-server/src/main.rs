@@ -2463,12 +2463,16 @@ async fn stats(
         let page = admin::key_page(pkg, assets, atlases, usage, cookies, referrer).await?;
         return Some(StatsReply::Form(page));
     }
+    let text = if feedback.is_some() {
+        usage.feedback_report()
+    } else {
+        let usage = Arc::clone(usage.inner());
+        rocket::tokio::task::spawn_blocking(move || usage.report())
+            .await
+            .ok()?
+    };
     Some(StatsReply::Report(MatchInfo(
-        if feedback.is_some() {
-            usage.feedback_report()
-        } else {
-            usage.report()
-        },
+        text,
         // Nor kept by Cloudflare, which would show it without a session.
         Header::new("Cache-Control", "no-store"),
     )))

@@ -615,23 +615,24 @@ impl Usage {
     pub fn report(&self) -> String {
         let mut text = String::new();
         let mut since = None;
-        // Read under the lock, so a line being written is not read half.
-        let read = {
-            let _file = self.file.lock().unwrap();
-            let mut result = Ok(());
-            for (month, path) in month_files(&self.dir) {
-                since.get_or_insert(month);
-                result = File::open(&path)
-                    .and_then(|mut file| file.read_to_string(&mut text))
-                    .map(|_| ());
-                if result.is_err() {
-                    break;
-                }
+        // Appends are single write_all calls on O_APPEND files, so a reader
+        // only has to drop a last line that has no newline yet.
+        let mut result = Ok(());
+        for (month, path) in month_files(&self.dir) {
+            since.get_or_insert(month);
+            result = File::open(&path)
+                .and_then(|mut file| file.read_to_string(&mut text))
+                .map(|_| ());
+            if result.is_err() {
+                break;
             }
-            result
-        };
-        if let Err(error) = read {
+        }
+        if let Err(error) = result {
             return format!("cannot read the usage logs: {error}\n");
+        }
+        if !text.ends_with('\n') {
+            let keep = text.rfind('\n').map_or(0, |at| at + 1);
+            text.truncate(keep);
         }
         let since = since.map(|month| {
             format!(
