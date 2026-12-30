@@ -12,6 +12,7 @@
 //! cannot be recovered, as there is no email.
 
 use std::collections::HashMap;
+use std::collections::HashSet;
 use std::collections::VecDeque;
 use std::fmt::Write as _;
 use std::net::IpAddr;
@@ -112,6 +113,9 @@ struct Enabled {
     /// `HASHES_AT_ONCE` permits; a try that finds none is refused rather
     /// than queued, so a flood cannot make honest tries wait behind it.
     hashing: Arc<Semaphore>,
+    /// Every account's player id, so the `Player` guard can refuse an `sv`
+    /// cookie set to one without an SQL query per anonymous request.
+    players: Mutex<HashSet<String>>,
 }
 
 /// A Discord user with no account yet, between the sign-in and the
@@ -126,6 +130,9 @@ struct Pending {
 pub struct Account {
     id: i64,
     /// 16 hex digits as the `sv` cookie, so every seat check takes it as is.
+    /// That shape is also why `Accounts::visitor` refuses an `sv` cookie
+    /// holding one: the id leaks (admin page, logs, backups) and would
+    /// otherwise let anyone act as the account.
     pub player: String,
     pub nickname: Nickname,
 }
@@ -170,6 +177,14 @@ impl Accounts {
              );",
         )
         .map_err(|error| error.to_string())?;
+        let players = db
+            .prepare("SELECT player FROM accounts")
+            .and_then(|mut statement| {
+                statement
+                    .query_map([], |row| row.get::<_, String>(0))?
+                    .collect::<Result<HashSet<_>, _>>()
+            })
+            .map_err(|error| error.to_string())?;
         let public_url = settings.public_url.trim_end_matches('/').to_string();
         let config = ureq::Agent::config_builder()
             .timeout_global(Some(crate::config::secs(
@@ -188,11 +203,26 @@ impl Accounts {
                 failures: Mutex::new(HashMap::new()),
                 password_signups: Mutex::new(()),
                 hashing: Arc::new(Semaphore::new(HASHES_AT_ONCE)),
+                players: Mutex::new(players),
             }),
         })
     }
 
     /// One line for the startup log.
+    /// The anonymous visitor id in the `sv` cookie, none when it is an
+    /// account's player id (which is no anonymous identity). For identity
+    /// uses; usage logs stay on `usage::visitor`.
+    pub fn visitor(&self, cookies: &CookieJar<'_>) -> Option<String> {
+        let cookie = usage::visitor(cookies)?;
+        if let Some(enabled) = &self.enabled
+            && enabled.players.lock().unwrap().contains(&cookie)
+        {
+            eprintln!("accounts: ignored an sv cookie that is an account's player id");
+            return None;
+        }
+        Some(cookie)
+    }
+
     /// Sign-in is set up.
     pub fn enabled(&self) -> bool {
         self.enabled.is_some()
@@ -429,7 +459,7 @@ impl Enabled {
         if let Some(account) = existing {
             return Ok(account);
         }
-        let account = insert_account(&transaction, nickname)?;
+        let (account, player) = insert_account(&transaction, nickname)?;
         transaction
             .execute(
                 "INSERT INTO identities (provider, subject, account) VALUES (?1, ?2, ?3)",
@@ -437,6 +467,7 @@ impl Enabled {
             )
             .map_err(|_| FAILED)?;
         transaction.commit().map_err(|_| FAILED)?;
+        self.players.lock().unwrap().insert(player);
         Ok(account)
     }
 
@@ -452,21 +483,15 @@ impl Enabled {
         if is_taken(&transaction, nickname)? {
             return Err(TAKEN);
         }
-        let account = insert_account(&transaction, nickname)?;
+        let (account, player) = insert_account(&transaction, nickname)?;
         transaction
             .execute(
                 "INSERT INTO passwords (account, hash) VALUES (?1, ?2)",
                 (account, hash),
             )
             .map_err(|_| FAILED)?;
-        let player: String = transaction
-            .query_row(
-                "SELECT player FROM accounts WHERE id = ?1",
-                [account],
-                |row| row.get(0),
-            )
-            .map_err(|_| FAILED)?;
         transaction.commit().map_err(|_| FAILED)?;
+        self.players.lock().unwrap().insert(player.clone());
         Ok((account, player))
     }
 
@@ -565,15 +590,17 @@ impl<'r> FromRequest<'r> for Player {
 
     async fn from_request(request: &'r Request<'_>) -> Outcome<Self, ()> {
         let cookies = request.cookies();
-        let account = request
-            .rocket()
-            .state::<Arc<Accounts>>()
+        let accounts = request.rocket().state::<Arc<Accounts>>();
+        let account = accounts
             .zip(cookies.get(SESSION_COOKIE))
             .and_then(|(accounts, cookie)| accounts.session(cookie.value()));
         let id = account
             .as_ref()
             .map(|account| account.player.clone())
-            .or_else(|| usage::visitor(cookies));
+            .or_else(|| match accounts {
+                Some(accounts) => accounts.visitor(cookies),
+                None => usage::visitor(cookies),
+            });
         let ip = crate::admin::client_ip(request);
         let admin = request
             .rocket()
@@ -719,7 +746,7 @@ pub fn me(
         // Every page asks this after a sign-in, so the challenge results
         // the browser played anonymously go to the account here (the `sv`
         // cookie outlives the sign-in).
-        if let Some(cookie) = usage::visitor(cookies) {
+        if let Some(cookie) = accounts.visitor(cookies) {
             challenges.claim(&cookie, &account.player);
         }
         return RawJson(
@@ -730,7 +757,7 @@ pub fn me(
         .get(PENDING_COOKIE)
         .and_then(|cookie| enabled.pending(cookie.value()));
     let password_signup =
-        accounts.password_signup(challenges, &player, usage::visitor(cookies).as_deref());
+        accounts.password_signup(challenges, &player, accounts.visitor(cookies).as_deref());
     let tuning = &crate::config::tuning().accounts;
     let mins = tuning.password_signup_mins;
     let min_len = tuning.password_min_len;
@@ -837,7 +864,7 @@ async fn create_with_password(
     if admin.banned(&player) {
         return Err(BadRequest(BANNED));
     }
-    let cookie = usage::visitor(cookies);
+    let cookie = accounts.visitor(cookies);
     if !accounts.password_signup(challenges, &player, cookie.as_deref()) {
         return Err(BadRequest(NOT_QUALIFIED));
     }
@@ -1004,6 +1031,7 @@ pub fn delete(
             eprintln!("cannot delete an account: {error}");
             BadRequest(FAILED)
         })?;
+    enabled.players.lock().unwrap().remove(&account.player);
     cookies.remove(SESSION_COOKIE);
     Ok(())
 }
@@ -1023,22 +1051,24 @@ fn is_taken(
         .map_err(|_| FAILED)
 }
 
-/// The account row alone; the caller adds how it signs in.
+/// The account row alone, with its id and player id; the caller adds how
+/// it signs in.
 fn insert_account(
     transaction: &rusqlite::Transaction<'_>,
     nickname: &Nickname,
-) -> Result<i64, &'static str> {
+) -> Result<(i64, String), &'static str> {
+    let player = player_id();
     transaction
         .execute(
             "INSERT INTO accounts (player, nickname, nickname_key, created)
              VALUES (?1, ?2, ?3, ?4)",
-            (player_id(), nickname.as_str(), key(nickname), now()),
+            (&player, nickname.as_str(), key(nickname), now()),
         )
         .map_err(|error| {
             eprintln!("cannot create an account: {error}");
             FAILED
         })?;
-    Ok(transaction.last_insert_rowid())
+    Ok((transaction.last_insert_rowid(), player))
 }
 
 /// XMPP names, as the vanilla lobby's, ignore case.

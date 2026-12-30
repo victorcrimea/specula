@@ -1169,12 +1169,15 @@ fn play_action(
 fn claim_setup(
     id: MatchId,
     registry: &State<Arc<Registry>>,
+    accounts: &State<Arc<accounts::Accounts>>,
     cookies: &CookieJar<'_>,
     player: Player,
 ) -> Result<(), rocket::response::status::BadRequest<&'static str>> {
     let refuse = rocket::response::status::BadRequest;
     let account = player.account.ok_or(refuse("not signed in"))?;
-    let old = usage::visitor(cookies).ok_or(refuse("no visitor cookie"))?;
+    let old = accounts
+        .visitor(cookies)
+        .ok_or(refuse("no visitor cookie"))?;
     registry
         .claim_account(id, &old, &account.player, account.nickname)
         .map_err(refuse)

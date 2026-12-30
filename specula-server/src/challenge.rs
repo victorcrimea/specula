@@ -925,7 +925,7 @@ pub fn state(
     cookies: &CookieJar<'_>,
 ) -> Option<Json> {
     let challenge = challenges.get(slug)?;
-    let cookie = usage::visitor(cookies);
+    let cookie = accounts.visitor(cookies);
     // The page a visitor comes back to after signing in claims at once.
     if let (Some(cookie), Some(account)) = (&cookie, &player.account) {
         challenges.claim(cookie, &account.player);
