@@ -2291,6 +2291,11 @@ async fn feedback(
     usage: &State<Arc<Usage>>,
     cookies: &CookieJar<'_>,
 ) -> Result<(), rocket::response::status::BadRequest<&'static str>> {
+    // Before the read, so that refused posts are never buffered.
+    if let Err(reason) = usage.feedback_admit(cookies) {
+        metrics::feedback(reason);
+        return Err(rocket::response::status::BadRequest(reason));
+    }
     let bytes = body
         // The header's length prefix and the most the header and the
         // screenshot may take, rounded up.

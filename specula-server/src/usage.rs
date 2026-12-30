@@ -364,11 +364,48 @@ impl Usage {
         );
     }
 
+    /// Checks a feedback post before its body is read, so that refused posts
+    /// are never buffered. It takes the rate slot here, and the slot is spent
+    /// whatever the body turns out to be: refunding it would let bad bodies be
+    /// read for free.
+    pub fn feedback_admit(&self, cookies: &CookieJar<'_>) -> Result<(), &'static str> {
+        let visitor = visitor(cookies).ok_or("no visitor cookie")?;
+        let limits = &crate::config::tuning().feedback;
+        let log_path = self.dir.join(FEEDBACK_LOG);
+        if fs::metadata(&log_path).is_ok_and(|meta| meta.len() > limits.log_max_bytes) {
+            return Err("feedback is full");
+        }
+        {
+            let mut last = self.feedback_at.lock().unwrap();
+            let now = Instant::now();
+            if last
+                .get(&visitor)
+                .is_some_and(|at| at.elapsed().as_secs() < limits.gap_secs)
+            {
+                return Err("wait a little before sending more");
+            }
+            let mut all = self.feedback_global.lock().unwrap();
+            while all
+                .front()
+                .is_some_and(|at| at.elapsed().as_secs() >= limits.global_window_secs)
+            {
+                all.pop_front();
+            }
+            if all.len() >= limits.global_max {
+                return Err("too much feedback just now, try again later");
+            }
+            all.push_back(now);
+            last.retain(|_, at| at.elapsed().as_secs() < limits.gap_secs);
+            last.insert(visitor.clone(), now);
+        }
+        Ok(())
+    }
+
     /// A feedback form's body: a u32 LE length, that many bytes of JSON
     /// (`text`, `contact`, `page`, `match`), then an optional JPEG. A plain
     /// body rather than a multipart form, which would need a parser.
+    /// Callers run `feedback_admit` first.
     pub fn feedback(&self, cookies: &CookieJar<'_>, body: &[u8]) -> Result<(), &'static str> {
-        let visitor = visitor(cookies).ok_or("no visitor cookie")?;
         let length = body
             .get(..4)
             .and_then(|bytes| <[u8; 4]>::try_from(bytes).ok())
@@ -393,33 +430,7 @@ impl Usage {
         }
         let image = &body[4 + length..];
         let limits = &crate::config::tuning().feedback;
-        {
-            let mut last = self.feedback_at.lock().unwrap();
-            let now = Instant::now();
-            if last
-                .get(&visitor)
-                .is_some_and(|at| at.elapsed().as_secs() < limits.gap_secs)
-            {
-                return Err("wait a little before sending more");
-            }
-            let mut all = self.feedback_global.lock().unwrap();
-            while all
-                .front()
-                .is_some_and(|at| at.elapsed().as_secs() >= limits.global_window_secs)
-            {
-                all.pop_front();
-            }
-            if all.len() >= limits.global_max {
-                return Err("too much feedback just now, try again later");
-            }
-            all.push_back(now);
-            last.retain(|_, at| at.elapsed().as_secs() < limits.gap_secs);
-            last.insert(visitor.clone(), now);
-        }
         let log_path = self.dir.join(FEEDBACK_LOG);
-        if fs::metadata(&log_path).is_ok_and(|meta| meta.len() > limits.log_max_bytes) {
-            return Err("feedback is full");
-        }
         let at = unix_now();
         let mut shot = "-".to_string();
         let jpeg = image.len() <= limits.shot_max_bytes && image.starts_with(&[0xff, 0xd8, 0xff]);
