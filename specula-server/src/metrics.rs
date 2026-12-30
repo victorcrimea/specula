@@ -171,6 +171,14 @@ pub static QUEUE_LENGTH: LazyLock<IntGauge> = LazyLock::new(|| {
     .unwrap()
 });
 
+pub static MATCH_MEMBERS: LazyLock<IntGauge> = LazyLock::new(|| {
+    register_int_gauge!(
+        "specula_match_members",
+        "Members held by every hosted match, whether or not they are online"
+    )
+    .unwrap()
+});
+
 static QUEUE_WAIT: LazyLock<Histogram> = LazyLock::new(|| {
     register_histogram!(
         "specula_queue_wait_seconds",
@@ -686,6 +694,7 @@ pub fn init() {
     LazyLock::force(&SETUPS_REFUSED);
     LazyLock::force(&SETUPS_CLOSED);
     LazyLock::force(&QUEUE_LENGTH);
+    LazyLock::force(&MATCH_MEMBERS);
     LazyLock::force(&QUEUE_WAIT);
     for reason in QUEUE_LEAVES {
         QUEUE_LEFT.with_label_values(&[reason]);

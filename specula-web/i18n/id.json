@@ -443,5 +443,9 @@
   "Show a system notification when someone joins while this tab is hidden.": "Tampilkan notifikasi sistem saat seseorang bergabung selagi tab ini tersembunyi.",
   "Notifications need HTTPS and a browser that supports them.": "Notifikasi memerlukan HTTPS dan browser yang mendukungnya.",
   "Notifications were not enabled. Check this site's notification permission in your browser.": "Notifikasi tidak diaktifkan. Periksa izin notifikasi situs ini di browser Anda.",
-  "%(name)s joined the setup.": "%(name)s bergabung ke penyiapan pertandingan."
+  "%(name)s joined the setup.": "%(name)s bergabung ke penyiapan pertandingan.",
+  "too many games are being set up, try again later": "terlalu banyak permainan sedang disiapkan, coba lagi nanti",
+  "too many games are being set up from your address": "terlalu banyak permainan sedang disiapkan dari alamat Anda",
+  "the chat is full": "obrolan penuh",
+  "the setup is full": "persiapan permainan penuh"
 }

@@ -443,5 +443,9 @@
   "Show a system notification when someone joins while this tab is hidden.": "이 탭이 숨겨져 있을 때 누군가 참가하면 시스템 알림을 표시합니다.",
   "Notifications need HTTPS and a browser that supports them.": "알림에는 HTTPS와 이를 지원하는 브라우저가 필요합니다.",
   "Notifications were not enabled. Check this site's notification permission in your browser.": "알림이 활성화되지 않았습니다. 브라우저에서 이 사이트의 알림 권한을 확인하세요.",
-  "%(name)s joined the setup.": "%(name)s 님이 게임 설정에 참가했습니다."
+  "%(name)s joined the setup.": "%(name)s 님이 게임 설정에 참가했습니다.",
+  "too many games are being set up, try again later": "준비 중인 게임이 너무 많습니다. 나중에 다시 시도하세요",
+  "too many games are being set up from your address": "당신의 주소에서 준비 중인 게임이 너무 많습니다",
+  "the chat is full": "채팅이 가득 찼습니다",
+  "the setup is full": "게임 준비가 가득 찼습니다"
 }

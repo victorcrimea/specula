@@ -443,5 +443,9 @@
   "Show a system notification when someone joins while this tab is hidden.": "Hiển thị thông báo hệ thống khi có người tham gia trong lúc thẻ này bị ẩn.",
   "Notifications need HTTPS and a browser that supports them.": "Thông báo cần HTTPS và trình duyệt hỗ trợ.",
   "Notifications were not enabled. Check this site's notification permission in your browser.": "Thông báo chưa được bật. Hãy kiểm tra quyền thông báo của trang web này trong trình duyệt.",
-  "%(name)s joined the setup.": "%(name)s đã tham gia thiết lập trận đấu."
+  "%(name)s joined the setup.": "%(name)s đã tham gia thiết lập trận đấu.",
+  "too many games are being set up, try again later": "có quá nhiều trò chơi đang được chuẩn bị, hãy thử lại sau",
+  "too many games are being set up from your address": "có quá nhiều trò chơi đang được chuẩn bị từ địa chỉ của bạn",
+  "the chat is full": "phòng chat đã đầy",
+  "the setup is full": "phòng chuẩn bị trò chơi đã đầy"
 }

@@ -443,5 +443,9 @@
   "Show a system notification when someone joins while this tab is hidden.": "Pokaż powiadomienie systemowe, gdy ktoś dołączy, podczas gdy ta karta jest ukryta.",
   "Notifications need HTTPS and a browser that supports them.": "Powiadomienia wymagają HTTPS i przeglądarki, która je obsługuje.",
   "Notifications were not enabled. Check this site's notification permission in your browser.": "Powiadomienia nie zostały włączone. Sprawdź uprawnienia tej witryny do powiadomień w przeglądarce.",
-  "%(name)s joined the setup.": "%(name)s dołączył(a) do ustawień gry."
+  "%(name)s joined the setup.": "%(name)s dołączył(a) do ustawień gry.",
+  "too many games are being set up, try again later": "przygotowuje się zbyt wiele gier, spróbuj później",
+  "too many games are being set up from your address": "z twojego adresu przygotowuje się zbyt wiele gier",
+  "the chat is full": "czat jest pełny",
+  "the setup is full": "przygotowanie gry jest pełne"
 }

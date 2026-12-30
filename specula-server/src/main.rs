@@ -987,7 +987,7 @@ fn play_new(
             registry::Host {
                 registered: player.account.is_some(),
                 admin: player.admin,
-                ip: None,
+                ip: challenge::attempt_ip(&player),
             },
             None,
         )
@@ -1038,7 +1038,7 @@ fn match_copy(
             registry::Host {
                 registered: player.account.is_some(),
                 admin: player.admin,
-                ip: None,
+                ip: challenge::attempt_ip(&player),
             },
         )
         .map(|id| {
@@ -1547,7 +1547,7 @@ fn chat_socket(
                 .await?;
             let mut cursor = 0u64;
             let mut pending: Vec<(Instant, String)> = Vec::new();
-            let mut last_members = String::new();
+            let mut last_members = (0u64, None::<usize>);
             let mut live_sent = false;
             // A seat taken in the setup, a kick or a defeat changes the
             // members without a chat event, so they are polled.
@@ -1577,12 +1577,17 @@ fn chat_socket(
                     }
                 }
                 pending = held;
-                let members = chat::members_json(&found, cookie.as_deref());
-                if members != last_members {
+                let shared = chat::shared_members(&found);
+                let you = cookie
+                    .as_deref()
+                    .and_then(|cookie| found.seats.index_of(cookie));
+                if (shared.version, you) != last_members {
                     stream
-                        .send(rocket_ws::Message::text(members.clone()))
+                        .send(rocket_ws::Message::text(chat::members_message(
+                            &shared, you,
+                        )))
                         .await?;
-                    last_members = members;
+                    last_members = (shared.version, you);
                 }
                 // The page skips the backlog for its overlay and sound.
                 if !live_sent {
@@ -2664,6 +2669,13 @@ fn parse_args() -> Result<Launch, String> {
             game_limit: Duration::from_secs(u64::from(hosting.game_limit_minutes) * 60),
             ai_only: hosting.allow_ai_only,
             challenge_attempts_per_hour: hosting.challenge_attempts_per_hour,
+            max_open_setups: hosting.max_open_setups,
+            registered_open_setups: if accounts.is_some() {
+                hosting.registered_open_setups
+            } else {
+                0
+            },
+            open_setups_per_ip: hosting.open_setups_per_ip,
             demo: file.demo.enabled,
         },
         delay: Duration::from_secs(u64::from(hosting.delay_secs)),

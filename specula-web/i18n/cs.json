@@ -443,5 +443,9 @@
   "Show a system notification when someone joins while this tab is hidden.": "Zobrazit systémové oznámení, když se někdo připojí, zatímco je tato karta skrytá.",
   "Notifications need HTTPS and a browser that supports them.": "Oznámení vyžadují HTTPS a prohlížeč, který je podporuje.",
   "Notifications were not enabled. Check this site's notification permission in your browser.": "Oznámení nebyla zapnuta. Zkontrolujte oprávnění tohoto webu k oznámením v prohlížeči.",
-  "%(name)s joined the setup.": "%(name)s se připojil(a) k přípravě hry."
+  "%(name)s joined the setup.": "%(name)s se připojil(a) k přípravě hry.",
+  "too many games are being set up, try again later": "připravuje se příliš mnoho her, zkuste to později",
+  "too many games are being set up from your address": "z vaší adresy se připravuje příliš mnoho her",
+  "the chat is full": "chat je plný",
+  "the setup is full": "příprava hry je plná"
 }

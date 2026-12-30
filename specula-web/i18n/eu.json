@@ -443,5 +443,9 @@
   "Show a system notification when someone joins while this tab is hidden.": "Erakutsi sistemako jakinarazpena norbaitek bat egiten duenean fitxa ezkutatuta dagoela.",
   "Notifications need HTTPS and a browser that supports them.": "Jakinarazpenek HTTPS eta onartzen duen nabigatzailea behar dituzte.",
   "Notifications were not enabled. Check this site's notification permission in your browser.": "Ez ziren jakinarazpenak gaitu. Egiaztatu gune honen jakinarazpen-baimena nabigatzailean.",
-  "%(name)s joined the setup.": "%(name)s erabiltzailea partidaren konfigurazioan sartu da."
+  "%(name)s joined the setup.": "%(name)s erabiltzailea partidaren konfigurazioan sartu da.",
+  "too many games are being set up, try again later": "joko gehiegi prestatzen ari dira, saiatu berriro geroago",
+  "too many games are being set up from your address": "joko gehiegi prestatzen ari dira zure helbidetik",
+  "the chat is full": "txata beteta dago",
+  "the setup is full": "jokoaren prestaketa beteta dago"
 }

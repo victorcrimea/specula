@@ -135,6 +135,9 @@ struct RoomInner {
     /// Every open setup socket, member or not (D16 counts visitors).
     sockets: u32,
     empty_since: Option<Instant>,
+    /// Whether any page ever opened its socket; a setup nobody opens
+    /// closes sooner (`[match] unopened_limit_secs`).
+    opened: bool,
     /// The old players' slots a rematch holds (M35).
     reserved: Vec<Reservation>,
 }
@@ -195,6 +198,7 @@ impl SetupRoom {
                 queue_error: None,
                 sockets: 0,
                 empty_since: Some(Instant::now()),
+                opened: false,
                 reserved: reserved
                     .into_iter()
                     .map(|(cookie, name, player)| Reservation {
@@ -246,6 +250,7 @@ impl SetupRoom {
     pub fn open_socket(&self) {
         let mut inner = self.inner.lock().unwrap();
         inner.sockets += 1;
+        inner.opened = true;
         inner.empty_since = None;
     }
 
@@ -268,11 +273,16 @@ impl SetupRoom {
         if inner.phase != Phase::Open {
             return None;
         }
+        let game = &crate::config::tuning().game;
+        let limit = if inner.opened {
+            game.empty_limit_secs
+        } else {
+            game.unopened_limit_secs
+        };
         if inner.sockets == 0
-            && inner.empty_since.is_some_and(|since| {
-                since.elapsed()
-                    >= crate::config::secs(crate::config::tuning().game.empty_limit_secs)
-            })
+            && inner
+                .empty_since
+                .is_some_and(|since| since.elapsed() >= crate::config::secs(limit))
         {
             return Some(CloseReason::Empty);
         }
@@ -368,6 +378,9 @@ impl SetupRoom {
         let mut reset = true;
         match request {
             Request::Join(nickname) => {
+                if !seats.has_room(cookie, crate::config::tuning().game.max_members as usize) {
+                    return Err("the setup is full");
+                }
                 seats.join(cookie, nickname);
                 let now = Instant::now();
                 let reserved_slot = reserved.iter().position(|hold| {
@@ -641,10 +654,9 @@ impl SetupRoom {
         let (members, host) = seats.snapshot();
         let members: Vec<Value> = members
             .iter()
-            .enumerate()
-            .map(|(index, member)| {
+            .map(|member| {
                 json!({
-                    "index": index,
+                    "index": member.id,
                     "name": member.name.as_str(),
                     "player": member.player,
                     "present": member.present,

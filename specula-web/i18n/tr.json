@@ -443,5 +443,9 @@
   "Show a system notification when someone joins while this tab is hidden.": "Bu sekme gizliyken birisi katıldığında sistem bildirimi göster.",
   "Notifications need HTTPS and a browser that supports them.": "Bildirimler HTTPS ve bunu destekleyen bir tarayıcı gerektirir.",
   "Notifications were not enabled. Check this site's notification permission in your browser.": "Bildirimler etkinleştirilmedi. Bu sitenin bildirim iznini tarayıcınızda kontrol edin.",
-  "%(name)s joined the setup.": "%(name)s oyun ayarlarına katıldı."
+  "%(name)s joined the setup.": "%(name)s oyun ayarlarına katıldı.",
+  "too many games are being set up, try again later": "çok fazla oyun hazırlanıyor, daha sonra tekrar deneyin",
+  "too many games are being set up from your address": "adresinizden çok fazla oyun hazırlanıyor",
+  "the chat is full": "sohbet dolu",
+  "the setup is full": "oyun hazırlığı dolu"
 }

@@ -443,5 +443,9 @@
   "Show a system notification when someone joins while this tab is hidden.": "このタブが非表示のときに誰かが参加したら、システム通知を表示します。",
   "Notifications need HTTPS and a browser that supports them.": "通知には HTTPS と対応ブラウザが必要です。",
   "Notifications were not enabled. Check this site's notification permission in your browser.": "通知は有効になりませんでした。ブラウザでこのサイトの通知許可を確認してください。",
-  "%(name)s joined the setup.": "%(name)s がゲーム設定に参加しました。"
+  "%(name)s joined the setup.": "%(name)s がゲーム設定に参加しました。",
+  "too many games are being set up, try again later": "準備中のゲームが多すぎます。後でもう一度お試しください",
+  "too many games are being set up from your address": "お使いのアドレスから準備中のゲームが多すぎます",
+  "the chat is full": "チャットは満員です",
+  "the setup is full": "ゲームの準備は満員です"
 }

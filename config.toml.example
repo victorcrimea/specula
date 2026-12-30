@@ -76,6 +76,16 @@ allow_ai_only = false
 # 0 for no hourly limit. One running attempt per player id and per
 # address holds either way. Kept in memory: a restart resets it.
 challenge_attempts_per_hour = 3
+# Setups open at once server-wide (the demo and the admin's not
+# counted); more are refused until one closes. 0 for no limit.
+max_open_setups = 200
+# Of `max_open_setups`, those kept for signed-in hosts: an anonymous
+# host is refused once `max_open_setups` minus this are open. Only
+# while accounts are on.
+registered_open_setups = 50
+# Setups an anonymous host's address (IPv6 by /64) may have open at
+# once, generous for shared addresses; 0 for no limit.
+open_setups_per_ip = 20
 
 # Stored matches.
 [history]
@@ -166,6 +176,17 @@ password_fail_window_mins = 15
 # A setup with no visitor left closes after this (D16), and leaves
 # the launch queue; a setup otherwise stays open however long.
 empty_limit_secs = 30
+# A setup whose page never opened (nobody connected to it yet) closes
+# after this, so a script's setups do not linger; long enough for the
+# page to load on a slow link.
+unopened_limit_secs = 20
+# A member with no setup, game or chat socket for this many minutes
+# is dropped, unless the host, seated or banned, so the table does
+# not grow with every visitor who joined once.
+member_prune_mins = 10
+# Members one match holds at most; a visitor past it cannot join the
+# setup or its chat (watching needs no membership). 0 for no limit.
+max_members = 1000
 # A member whose last setup page closed counts as gone after this, so
 # a refresh keeps the seat and the host powers (U2).
 leave_grace_secs = 5

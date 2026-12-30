@@ -264,6 +264,16 @@ pub struct HostingSection {
     /// 0 for no hourly limit. One running attempt per player id and per
     /// address holds either way. Kept in memory: a restart resets it.
     pub challenge_attempts_per_hour: u32,
+    /// Setups open at once server-wide (the demo and the admin's not
+    /// counted); more are refused until one closes. 0 for no limit.
+    pub max_open_setups: u32,
+    /// Of `max_open_setups`, those kept for signed-in hosts: an anonymous
+    /// host is refused once `max_open_setups` minus this are open. Only
+    /// while accounts are on.
+    pub registered_open_setups: u32,
+    /// Setups an anonymous host's address (IPv6 by /64) may have open at
+    /// once, generous for shared addresses; 0 for no limit.
+    pub open_setups_per_ip: u32,
 }
 
 impl Default for HostingSection {
@@ -272,6 +282,9 @@ impl Default for HostingSection {
             slots: 1,
             registered_slots: -1,
             challenge_attempts_per_hour: 3,
+            max_open_setups: 200,
+            registered_open_setups: 50,
+            open_setups_per_ip: 20,
             port_base: 20777,
             max_observers: 100,
             admin_key: String::new(),
@@ -423,6 +436,17 @@ pub struct MatchSection {
     /// A setup with no visitor left closes after this (D16), and leaves
     /// the launch queue; a setup otherwise stays open however long.
     pub empty_limit_secs: u64,
+    /// A setup whose page never opened (nobody connected to it yet) closes
+    /// after this, so a script's setups do not linger; long enough for the
+    /// page to load on a slow link.
+    pub unopened_limit_secs: u64,
+    /// A member with no setup, game or chat socket for this many minutes
+    /// is dropped, unless the host, seated or banned, so the table does
+    /// not grow with every visitor who joined once.
+    pub member_prune_mins: u64,
+    /// Members one match holds at most; a visitor past it cannot join the
+    /// setup or its chat (watching needs no membership). 0 for no limit.
+    pub max_members: u32,
     /// A member whose last setup page closed counts as gone after this, so
     /// a refresh keeps the seat and the host powers (U2).
     pub leave_grace_secs: u64,
@@ -456,6 +480,9 @@ impl Default for MatchSection {
     fn default() -> Self {
         Self {
             empty_limit_secs: 30,
+            unopened_limit_secs: 20,
+            member_prune_mins: 10,
+            max_members: 1000,
             leave_grace_secs: 5,
             reserve_for_secs: 60,
             rematch_hold_secs: 5 * 60,
@@ -1038,6 +1065,12 @@ pub struct Config {
     /// Challenge games launched per player id or address in an hour; 0
     /// for no limit.
     pub challenge_attempts_per_hour: u32,
+    /// Setups open at once server-wide; 0 for no limit.
+    pub max_open_setups: u32,
+    /// Of those, the ones kept for signed-in hosts.
+    pub registered_open_setups: u32,
+    /// Setups one anonymous address may have open; 0 for no limit.
+    pub open_setups_per_ip: u32,
     /// Keeps one slot running AI-only matches with random settings, so the
     /// lobby always has something to watch.
     pub demo: bool,

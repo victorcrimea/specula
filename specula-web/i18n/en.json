@@ -443,5 +443,9 @@
   "Show a system notification when someone joins while this tab is hidden.": "tooltip of the setup page Join notifications checkbox",
   "Notifications need HTTPS and a browser that supports them.": "setup page status when this browser or connection cannot show notifications",
   "Notifications were not enabled. Check this site's notification permission in your browser.": "setup page status when notification permission was refused or a notification could not be created",
-  "%(name)s joined the setup.": "system notification body when another participant joins or returns to the setup; %(name)s is their nickname"
+  "%(name)s joined the setup.": "system notification body when another participant joins or returns to the setup; %(name)s is their nickname",
+  "too many games are being set up, try again later": "reason a game cannot start, shown after 'Cannot start the game:'; the server already has as many setups open as it allows, so the visitor should try again later",
+  "too many games are being set up from your address": "reason a game cannot start, shown after 'Cannot start the game:'; the visitor's network address already has as many setups open as the server allows",
+  "the chat is full": "refusal shown in a running match's chat when the match already holds as many members as it allows; watching still works",
+  "the setup is full": "refusal shown on the setup page when the setup already holds as many members as it allows"
 }

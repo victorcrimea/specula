@@ -876,6 +876,9 @@ struct Tables<'a> {
 
 pub struct Hub {
     state: Mutex<State>,
+    /// Whether the publisher thread runs; a hosted match starts it at its
+    /// launch, so a setup costs no thread.
+    publisher_started: std::sync::atomic::AtomicBool,
     /// Wakes the publisher when something is queued.
     queued: Condvar,
     /// None when storage is off. Locked after `state` when both are, never
@@ -2402,6 +2405,7 @@ impl Hub {
         uuid: Option<MatchId>,
     ) -> Self {
         Hub {
+            publisher_started: std::sync::atomic::AtomicBool::new(false),
             queued: Condvar::new(),
             history,
             observers: AtomicU32::new(0),
@@ -3659,6 +3663,18 @@ impl Hub {
         if let Some(growth) = growth {
             shadow.grow(growth, terrain, water);
         }
+    }
+
+    /// Starts the publisher thread, once.
+    pub fn start_publisher(self: &Arc<Self>) {
+        if self
+            .publisher_started
+            .swap(true, std::sync::atomic::Ordering::SeqCst)
+        {
+            return;
+        }
+        let publisher = Arc::clone(self);
+        std::thread::spawn(move || publisher.run_publisher());
     }
 
     /// Shows viewers what the encoder made once it is due, until `retire`.

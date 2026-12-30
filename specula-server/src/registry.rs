@@ -106,6 +106,8 @@ const FEED_SOCKET_ERROR: &str = "cannot open the feed socket";
 const STOPPING_ERROR: &str = "the server is stopping";
 const PAUSED_ERROR: &str = "new games are paused";
 const ANONYMOUS_ERROR: &str = "sign in to host a game";
+const SETUPS_FULL_ERROR: &str = "too many games are being set up, try again later";
+const SETUPS_IP_ERROR: &str = "too many games are being set up from your address";
 pub const ANONYMOUS_SEAT_ERROR: &str = "sign in to take a seat";
 const RUNNING_ID_ERROR: &str = "you already have a challenge attempt running";
 const RUNNING_IP_ERROR: &str = "a challenge attempt from your network is already running";
@@ -803,8 +805,7 @@ pub fn spawn_hub(
     uuid: Option<MatchId>,
 ) -> Arc<Hub> {
     let hub = Arc::new(Hub::new(delay, history, uuid));
-    let publisher = Arc::clone(&hub);
-    std::thread::spawn(move || publisher.run_publisher());
+    hub.start_publisher();
     hub
 }
 
@@ -1250,6 +1251,35 @@ impl Registry {
         {
             return Err("your game is still running");
         }
+        if !demo && !host.admin {
+            let open = |found: &Match| found.state() == MatchState::Setup && !found.demo;
+            let replaced = old.as_ref().map(|(old_id, _)| *old_id);
+            let others = || {
+                inner
+                    .matches
+                    .iter()
+                    .filter(|(id, found)| Some(**id) != replaced && open(found))
+            };
+            let max = self.config.max_open_setups as usize;
+            let kept = self.config.registered_open_setups as usize;
+            if max > 0 {
+                let count = others().count();
+                if count >= max || (!host.registered && count >= max.saturating_sub(kept)) {
+                    return Err(SETUPS_FULL_ERROR);
+                }
+            }
+            let per_ip = self.config.open_setups_per_ip as usize;
+            if per_ip > 0
+                && !host.registered
+                && let Some(ip) = host.ip
+                && others()
+                    .filter(|(_, found)| found.host_ip == Some(ip) && !found.registered())
+                    .count()
+                    >= per_ip
+            {
+                return Err(SETUPS_IP_ERROR);
+            }
+        }
         let seats = Arc::new(Seats::new());
         let nickname = seats.join(owner, nickname);
         let seat = from
@@ -1318,7 +1348,8 @@ impl Registry {
                 MatchState::Ended => {}
             }
         }
-        let hub = spawn_hub(self.delay, self.history.clone(), Some(id));
+        // The publisher thread starts at the launch: a setup costs none.
+        let hub = Arc::new(Hub::new(self.delay, self.history.clone(), Some(id)));
         // The cache named here is never used: `start_engine` gives the
         // engine its slot's.
         let dirs = observer::EngineDirs::new(&self.config.engine_dir, id, "setup")
@@ -1649,6 +1680,7 @@ impl Registry {
         {
             let (hub, play) = (Arc::clone(&found.hub), Arc::clone(&found.play));
             let (engine_done, socket) = (Arc::clone(&engine_done), socket.clone());
+            hub.start_publisher();
             std::thread::spawn(move || feed_match(listener, &hub, &play, &engine_done, &socket));
         }
         let on_exit = {
@@ -2112,6 +2144,24 @@ impl Registry {
         println!("match {id} setup closed: {}", reason.name());
     }
 
+    /// Drops the members of every hosted match who have been gone a while,
+    /// and counts those that remain.
+    fn prune_members(&self) {
+        let hosted: Vec<Arc<Match>> = {
+            let inner = self.inner.lock().unwrap();
+            inner.matches.values().map(Arc::clone).collect()
+        };
+        let grace = Duration::from_secs(60 * crate::config::tuning().game.member_prune_mins);
+        let mut total = 0;
+        for found in hosted {
+            if found.state() == MatchState::Ended {
+                continue;
+            }
+            total += found.seats.prune(grace, &found.chat.online_cookies());
+        }
+        crate::metrics::MATCH_MEMBERS.set(total as i64);
+    }
+
     /// Members whose last setup socket is gone leave (U2), the setups
     /// nobody is in close (D16), and the slots of expired holds go to the
     /// queue.
@@ -2544,6 +2594,7 @@ impl Registry {
                 }
             }
             self.tick_setups();
+            self.prune_members();
             self.drop_settled();
             std::thread::sleep(WATCH_POLL);
         }
@@ -2724,7 +2775,8 @@ impl Registry {
             if found.state() == MatchState::Ended {
                 continue;
             }
-            for (index, member) in found.seats.admin_members().into_iter().enumerate() {
+            for member in found.seats.admin_members() {
+                let index = member.id;
                 // The admin's own seat stays, whatever a ban names.
                 if member.banned || member.admin || !banned(&member.cookie, member.ip) {
                     continue;
@@ -2781,6 +2833,7 @@ impl Registry {
                         "server_banned": banned(&member.cookie, member.ip),
                         "account": member.account,
                         "id": member.cookie,
+                        "index": member.id,
                         "ip": member.ip.map(|ip| ip.to_string()),
                     })
                 })

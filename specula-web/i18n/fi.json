@@ -443,5 +443,9 @@
   "Show a system notification when someone joins while this tab is hidden.": "Näytä järjestelmäilmoitus, kun joku liittyy tämän välilehden ollessa piilotettuna.",
   "Notifications need HTTPS and a browser that supports them.": "Ilmoitukset vaativat HTTPS:n ja selaimen, joka tukee niitä.",
   "Notifications were not enabled. Check this site's notification permission in your browser.": "Ilmoituksia ei otettu käyttöön. Tarkista tämän sivuston ilmoituslupa selaimesta.",
-  "%(name)s joined the setup.": "%(name)s liittyi pelin asetuksiin."
+  "%(name)s joined the setup.": "%(name)s liittyi pelin asetuksiin.",
+  "too many games are being set up, try again later": "liian monta peliä valmistellaan, yritä myöhemmin uudelleen",
+  "too many games are being set up from your address": "osoitteestasi valmistellaan liian monta peliä",
+  "the chat is full": "keskustelu on täynnä",
+  "the setup is full": "pelin valmistelu on täynnä"
 }

@@ -443,5 +443,9 @@
   "Show a system notification when someone joins while this tab is hidden.": "Rendszerértesítés megjelenítése, amikor valaki csatlakozik, miközben ez a lap rejtett.",
   "Notifications need HTTPS and a browser that supports them.": "Az értesítésekhez HTTPS és azt támogató böngésző szükséges.",
   "Notifications were not enabled. Check this site's notification permission in your browser.": "Az értesítések nem lettek engedélyezve. Ellenőrizd a webhely értesítési engedélyét a böngésződben.",
-  "%(name)s joined the setup.": "%(name)s csatlakozott a játék beállításaihoz."
+  "%(name)s joined the setup.": "%(name)s csatlakozott a játék beállításaihoz.",
+  "too many games are being set up, try again later": "túl sok játék készül elő, próbáld újra később",
+  "too many games are being set up from your address": "a címedről túl sok játék készül elő",
+  "the chat is full": "a csevegés megtelt",
+  "the setup is full": "a játék előkészítése megtelt"
 }

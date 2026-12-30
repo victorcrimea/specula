@@ -138,10 +138,30 @@ struct Log {
     closed: bool,
     /// Open chat sockets per cookie, for the members list's `online`.
     online: HashMap<String, u32>,
+    /// Bumped whenever `online` gains or loses a cookie.
+    online_gen: u64,
+}
+
+/// The part of the `members` message every socket shares, built once per
+/// change of what it shows.
+pub struct SharedMembers {
+    /// Grows with each rebuild; a socket resends when it moves.
+    pub version: u64,
+    host: Option<usize>,
+    /// The members as a JSON array.
+    members: String,
+}
+
+struct MembersCache {
+    /// Seats generation, online generation, in game, and per player
+    /// whether still active: what the shared part is built from.
+    key: (u64, u64, bool, Vec<bool>),
+    shared: Arc<SharedMembers>,
 }
 
 pub struct Chat {
     inner: Mutex<Log>,
+    members_cache: Mutex<Option<MembersCache>>,
     /// Bumped on every entry and on close; sockets then read what is new.
     revision: watch::Sender<u64>,
     /// Set once at launch from the host's choice (M38); setup chat is never
@@ -163,7 +183,9 @@ impl Chat {
                 )),
                 closed: false,
                 online: HashMap::new(),
+                online_gen: 0,
             }),
+            members_cache: Mutex::new(None),
             revision: watch::channel(0).0,
             delay: Mutex::new(delay),
             locked: AtomicBool::new(false),
@@ -205,13 +227,11 @@ impl Chat {
     /// can list who is online (vanilla lists connected clients only).
     pub fn present(self: &Arc<Self>, cookie: Option<&str>) -> Presence {
         if let Some(cookie) = cookie {
-            *self
-                .inner
-                .lock()
-                .unwrap()
-                .online
-                .entry(cookie.to_string())
-                .or_insert(0) += 1;
+            {
+                let log = &mut *self.inner.lock().unwrap();
+                *log.online.entry(cookie.to_string()).or_insert(0) += 1;
+                log.online_gen += 1;
+            }
             self.bump();
         }
         Presence {
@@ -222,6 +242,11 @@ impl Chat {
 
     pub fn is_online(&self, cookie: &str) -> bool {
         self.inner.lock().unwrap().online.contains_key(cookie)
+    }
+
+    /// Every cookie with a chat socket open.
+    pub fn online_cookies(&self) -> std::collections::HashSet<String> {
+        self.inner.lock().unwrap().online.keys().cloned().collect()
     }
 
     /// Appends `entry` with `body` (its message, without `seq`) if the match
@@ -300,6 +325,7 @@ impl Drop for Presence {
                     log.online.remove(&cookie);
                 }
             }
+            log.online_gen += 1;
         }
         self.chat.bump();
     }
@@ -338,43 +364,72 @@ pub fn you_json(found: &registry::Match, cookie: Option<&str>) -> String {
     .to_string()
 }
 
-/// The `members` message for `cookie`'s socket: who they are and whom they
-/// could address, with vanilla's observer test and presence.
-pub fn members_json(found: &registry::Match, cookie: Option<&str>) -> String {
+/// The members every socket sees alike, rebuilt only when the seats, who
+/// is online or who is still in the game changed.
+pub fn shared_members(found: &registry::Match) -> Arc<SharedMembers> {
     let in_game = found.state() != MatchState::Setup;
-    // Once per message: the hub's lock is not worth taking per member.
+    // Once per call: the hub's lock is not worth taking per member.
     let diplomacy = if in_game {
         found.hub.diplomacy()
     } else {
         Vec::new()
     };
+    let key = (
+        found.seats.generation(),
+        found.chat.inner.lock().unwrap().online_gen,
+        in_game,
+        diplomacy
+            .iter()
+            .map(|(state, _)| *state == PLAYER_ACTIVE)
+            .collect::<Vec<bool>>(),
+    );
+    let mut cache = found.chat.members_cache.lock().unwrap();
+    if let Some(cached) = cache.as_ref().filter(|cached| cached.key == key) {
+        return Arc::clone(&cached.shared);
+    }
+    let online = found.chat.online_cookies();
     let members: Vec<Value> = found
         .seats
         .chat_members()
         .into_iter()
-        .enumerate()
-        .map(|(member, entry)| {
+        .map(|entry| {
             let observer = match entry.player {
                 None => true,
                 Some(player) => in_game && !is_active(&diplomacy, player),
             };
             json!({
-                "member": member,
+                "member": entry.id,
                 "name": entry.nickname.as_str(),
                 "player": entry.player,
                 "observer": observer,
-                "online": found.chat.is_online(&entry.cookie),
+                "online": online.contains(&entry.cookie),
                 "banned": entry.banned,
             })
         })
         .collect();
-    json!({
-        "type": "members",
-        "you": cookie.and_then(|cookie| found.seats.index_of(cookie)),
-        "host": found.seats.host_index(),
-        "members": members,
-    })
-    .to_string()
+    let version = cache.as_ref().map_or(1, |cached| cached.shared.version + 1);
+    let shared = Arc::new(SharedMembers {
+        version,
+        host: found.seats.host_index(),
+        members: Value::Array(members).to_string(),
+    });
+    *cache = Some(MembersCache {
+        key,
+        shared: Arc::clone(&shared),
+    });
+    shared
+}
+
+/// The `members` message for a socket whose reader is member `you`: who
+/// they are and whom they could address, with vanilla's observer test and
+/// presence.
+pub fn members_message(shared: &SharedMembers, you: Option<usize>) -> String {
+    format!(
+        r#"{{"type":"members","you":{},"host":{},"members":{}}}"#,
+        json!(you),
+        json!(shared.host),
+        shared.members
+    )
 }
 
 /// A socket's text, if it is a request.
@@ -461,6 +516,12 @@ pub fn join(
 ) -> Result<(usize, Nickname), &'static str> {
     if found.state() == MatchState::Setup {
         return Err("join through the setup");
+    }
+    if !found
+        .seats
+        .has_room(cookie, crate::config::tuning().game.max_members as usize)
+    {
+        return Err("the chat is full");
     }
     Ok(found.seats.join_observer(cookie, nickname))
 }

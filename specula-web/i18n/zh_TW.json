@@ -443,5 +443,9 @@
   "Show a system notification when someone joins while this tab is hidden.": "當此分頁隱藏且有人加入時顯示系統通知。",
   "Notifications need HTTPS and a browser that supports them.": "通知需要 HTTPS 和支援通知的瀏覽器。",
   "Notifications were not enabled. Check this site's notification permission in your browser.": "通知未啟用。請在瀏覽器中檢查此網站的通知權限。",
-  "%(name)s joined the setup.": "%(name)s 加入了比賽設定。"
+  "%(name)s joined the setup.": "%(name)s 加入了比賽設定。",
+  "too many games are being set up, try again later": "正在準備的遊戲過多，請稍後再試",
+  "too many games are being set up from your address": "您的位址正在準備的遊戲過多",
+  "the chat is full": "聊天已滿",
+  "the setup is full": "遊戲準備已滿"
 }

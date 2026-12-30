@@ -8,15 +8,23 @@
 //!
 //! A member who leaves keeps their entry, so the same cookie coming back is
 //! the same member, keeps their place in the join order and their name, and
-//! no other visitor can take the name meanwhile.
+//! no other visitor can take the name meanwhile. Only `prune` drops one, after
+//! `[match] member_prune_mins` with no socket of any kind, and never the host,
+//! a seat holder or a banned visitor. A member's id is stable and never
+//! reused, so the pages' references survive a prune.
 
+use std::collections::BTreeMap;
+use std::collections::HashMap;
+use std::collections::HashSet;
 use std::net::IpAddr;
+use std::ops::Index;
+use std::ops::IndexMut;
 use std::sync::Mutex;
 use std::time::Duration;
 use std::time::Instant;
 
 use crate::nickname::Nickname;
-use crate::nickname::suffix_duplicates;
+use crate::nickname::suffix_against;
 
 /// A seat with no game connection for this long counts as disconnected
 /// (D43); the setup gives a refresh longer (`[match] leave_grace_secs`).
@@ -30,16 +38,40 @@ pub struct Seats {
 
 #[derive(Default)]
 struct Table {
-    /// Join order, earliest first; never shrinks.
-    members: Vec<Member>,
-    /// Index into `members`. None once nobody is left to take the powers.
+    /// By id, which is the join order; ids are never reused.
+    members: BTreeMap<usize, Member>,
+    next_id: usize,
+    /// Id into `members`. None once nobody is left to take the powers.
     host: Option<usize>,
+    /// Cookie to id, so a lookup is not a scan of every member.
+    by_cookie: HashMap<String, usize>,
+    /// Lower-cased current nicknames, for the duplicate suffix (D10).
+    names: HashSet<String>,
+    /// Bumped on every change the members list shows, so the chat builds
+    /// its message once per change and not once per socket.
+    generation: u64,
+}
+
+impl Index<usize> for Table {
+    type Output = Member;
+
+    fn index(&self, id: usize) -> &Member {
+        &self.members[&id]
+    }
+}
+
+impl IndexMut<usize> for Table {
+    fn index_mut(&mut self, id: usize) -> &mut Member {
+        self.members.get_mut(&id).expect("member id")
+    }
 }
 
 struct Member {
     cookie: String,
     /// Suffixed against every earlier member when they joined (D10).
     nickname: Nickname,
+    /// Since when `prune` found no socket of theirs open.
+    absent_since: Option<Instant>,
     player: Option<u8>,
     present: bool,
     ready: Ready,
@@ -102,6 +134,7 @@ impl Ready {
 
 /// One member as the chat's list shows them.
 pub struct ChatMember {
+    pub id: usize,
     pub cookie: String,
     pub nickname: Nickname,
     pub player: Option<u8>,
@@ -110,6 +143,7 @@ pub struct ChatMember {
 
 /// One member as the admin page shows them.
 pub struct AdminMember {
+    pub id: usize,
     pub cookie: String,
     pub nickname: Nickname,
     pub player: Option<u8>,
@@ -123,6 +157,7 @@ pub struct AdminMember {
 
 /// One member as the setup page shows them.
 pub struct MemberView {
+    pub id: usize,
     pub name: Nickname,
     pub player: Option<u8>,
     pub present: bool,
@@ -156,7 +191,7 @@ impl Seats {
         let table = &mut *self.inner.lock().unwrap();
         let index = match table.index_of(cookie) {
             Some(index) => {
-                table.members[index].present = true;
+                table[index].present = true;
                 index
             }
             None => table.push(cookie, nickname, true),
@@ -164,7 +199,8 @@ impl Seats {
         if table.host.is_none() {
             table.host = Some(index);
         }
-        table.members[index].nickname.clone()
+        table.generation += 1;
+        table[index].nickname.clone()
     }
 
     /// Moves `old`'s membership (seat, host powers, ready, bans) to `new`,
@@ -178,26 +214,33 @@ impl Seats {
         let table = &mut *self.inner.lock().unwrap();
         let index = table.index_of(old).ok_or("not joined")?;
         if let Some(other) = table.index_of(new) {
-            if table.members[other].player.is_some() {
+            if table[other].player.is_some() {
                 return Err("you are already in this game");
             }
-            let entry = &mut table.members[other];
+            let entry = &mut table[other];
             entry.cookie = old.to_string();
             entry.present = false;
         }
-        let mut names: Vec<Nickname> = table
-            .members
-            .iter()
-            .enumerate()
-            .filter(|(at, _)| *at != index)
-            .map(|(_, member)| member.nickname.clone())
-            .collect();
-        names.push(nickname);
-        suffix_duplicates(&mut names);
-        let member = &mut table.members[index];
+        let before = table[index].nickname.as_str().to_ascii_lowercase();
+        table.names.remove(&before);
+        let nickname = suffix_against(&table.names, nickname);
+        table.names.insert(nickname.as_str().to_ascii_lowercase());
+        let member = &mut table[index];
         member.cookie = new.to_string();
-        member.nickname = names.pop().expect("just pushed");
+        member.nickname = nickname;
         member.account = true;
+        table.by_cookie.insert(new.to_string(), index);
+        if let Some(other) = table
+            .members
+            .keys()
+            .copied()
+            .find(|&id| id != index && table[id].cookie == old)
+        {
+            table.by_cookie.insert(old.to_string(), other);
+        } else {
+            table.by_cookie.remove(old);
+        }
+        table.generation += 1;
         Ok(())
     }
 
@@ -212,7 +255,7 @@ impl Seats {
             Some(index) => index,
             None => table.push(cookie, nickname, false),
         };
-        (index, table.members[index].nickname.clone())
+        (index, table[index].nickname.clone())
     }
 
     /// Gives `cookie` the seat of `player`, or makes them a spectator with
@@ -224,16 +267,16 @@ impl Seats {
             && table
                 .members
                 .iter()
-                .enumerate()
-                .any(|(other, member)| other != index && member.player == Some(player))
+                .any(|(other, member)| *other != index && member.player == Some(player))
         {
             return Err("that slot is taken");
         }
-        let member = &mut table.members[index];
+        let member = &mut table[index];
         if member.player != player {
             member.ready = Ready::No;
         }
         member.player = player;
+        table.generation += 1;
         Ok(())
     }
 
@@ -244,28 +287,29 @@ impl Seats {
         let Some(index) = table.index_of(cookie) else {
             return;
         };
-        table.members[index].present = false;
+        table[index].present = false;
+        table.generation += 1;
         if table.host == Some(index) {
             // `present` is a setup page flag that a return to a running match
             // never sets again, so only the setup phase may read it.
             table.host = table
                 .members
                 .iter()
-                .enumerate()
-                .position(|(other, member)| {
-                    other != index
+                .find(|(other, member)| {
+                    **other != index
                         && match phase {
                             Phase::Setup => member.present,
                             Phase::Running => member.player.is_some_and(&active),
                         }
-                });
+                })
+                .map(|(other, _)| *other);
         }
     }
 
     /// The player number `cookie` holds.
     pub fn player_of(&self, cookie: &str) -> Option<u8> {
         let table = self.inner.lock().unwrap();
-        table.members[table.index_of(cookie)?].player
+        table[table.index_of(cookie)?].player
     }
 
     pub fn is_host(&self, cookie: &str) -> bool {
@@ -275,7 +319,7 @@ impl Seats {
 
     pub fn host(&self) -> Option<String> {
         let table = self.inner.lock().unwrap();
-        Some(table.members[table.host?].cookie.clone())
+        Some(table[table.host?].cookie.clone())
     }
 
     /// Every held player number, in join order.
@@ -283,7 +327,7 @@ impl Seats {
         let table = self.inner.lock().unwrap();
         table
             .members
-            .iter()
+            .values()
             .filter_map(|member| member.player)
             .collect()
     }
@@ -299,7 +343,8 @@ impl Seats {
         table
             .members
             .iter()
-            .map(|member| ChatMember {
+            .map(|(id, member)| ChatMember {
+                id: *id,
                 cookie: member.cookie.clone(),
                 nickname: member.nickname.clone(),
                 player: member.player,
@@ -308,7 +353,56 @@ impl Seats {
             .collect()
     }
 
-    /// The host's member index, which the pages compare to their own.
+    /// Bumped on every change the chat's members list shows.
+    pub fn generation(&self) -> u64 {
+        self.inner.lock().unwrap().generation
+    }
+
+    /// Whether `cookie` could join without passing `max` members (0: no
+    /// limit): a member already in always can.
+    pub fn has_room(&self, cookie: &str, max: usize) -> bool {
+        let table = self.inner.lock().unwrap();
+        max == 0 || table.members.len() < max || table.index_of(cookie).is_some()
+    }
+
+    /// Drops members who had no socket of any kind (setup, game or chat
+    /// `online`) for `grace`, other than the host, a seat holder and a
+    /// banned visitor, so a script that joins in a loop does not grow the
+    /// table without bound. Answers how many members remain.
+    pub fn prune(&self, grace: Duration, online: &HashSet<String>) -> usize {
+        let table = &mut *self.inner.lock().unwrap();
+        let now = Instant::now();
+        let host = table.host;
+        let mut gone = Vec::new();
+        for (id, member) in &mut table.members {
+            if member.sockets > 0 || member.play_sockets > 0 || online.contains(&member.cookie) {
+                member.absent_since = None;
+                continue;
+            }
+            let since = *member.absent_since.get_or_insert(now);
+            if now.duration_since(since) >= grace
+                && host != Some(*id)
+                && member.player.is_none()
+                && !member.banned
+            {
+                gone.push(*id);
+            }
+        }
+        for id in gone {
+            if let Some(member) = table.members.remove(&id) {
+                table
+                    .names
+                    .remove(&member.nickname.as_str().to_ascii_lowercase());
+                if table.by_cookie.get(&member.cookie) == Some(&id) {
+                    table.by_cookie.remove(&member.cookie);
+                }
+            }
+            table.generation += 1;
+        }
+        table.members.len()
+    }
+
+    /// The host's member id, which the pages compare to their own.
     pub fn host_index(&self) -> Option<usize> {
         self.inner.lock().unwrap().host
     }
@@ -318,7 +412,7 @@ impl Seats {
         let table = self.inner.lock().unwrap();
         table
             .members
-            .iter()
+            .values()
             .filter_map(|member| {
                 Some((
                     member.cookie.clone(),
@@ -338,13 +432,14 @@ impl Seats {
         if table.host == Some(index) {
             return Err("the host cannot be kicked");
         }
-        let member = &mut table.members[index];
+        let member = &mut table[index];
         member.player = None;
         member.last_player = None;
         member.ready = Ready::No;
         member.present = false;
         member.kicks += 1;
         member.banned |= ban;
+        table.generation += 1;
         Ok(())
     }
 
@@ -353,7 +448,7 @@ impl Seats {
     pub fn note(&self, cookie: &str, ip: Option<IpAddr>, account: bool, admin: bool) {
         let table = &mut *self.inner.lock().unwrap();
         if let Some(index) = table.index_of(cookie) {
-            let member = &mut table.members[index];
+            let member = &mut table[index];
             member.ip = ip.or(member.ip);
             member.account = account;
             member.admin = admin;
@@ -365,7 +460,7 @@ impl Seats {
     pub fn may_sit(&self, cookie: &str) -> bool {
         let table = self.inner.lock().unwrap();
         table.index_of(cookie).is_some_and(|index| {
-            let member = &table.members[index];
+            let member = &table[index];
             member.account || member.admin
         })
     }
@@ -376,12 +471,12 @@ impl Seats {
         table
             .members
             .iter()
-            .enumerate()
             .map(|(index, member)| AdminMember {
+                id: *index,
                 cookie: member.cookie.clone(),
                 nickname: member.nickname.clone(),
                 player: member.player,
-                host: table.host == Some(index),
+                host: table.host == Some(*index),
                 present: member.present,
                 banned: member.banned,
                 ip: member.ip,
@@ -398,23 +493,22 @@ impl Seats {
         let Some(index) = table.index_of(cookie) else {
             return;
         };
-        table.members[index].banned = true;
-        table.members[index].kicks += 1;
+        table[index].banned = true;
+        table[index].kicks += 1;
+        table.generation += 1;
     }
 
     pub fn is_banned(&self, cookie: &str) -> bool {
         let table = self.inner.lock().unwrap();
         table
             .index_of(cookie)
-            .is_some_and(|index| table.members[index].banned)
+            .is_some_and(|index| table[index].banned)
     }
 
     /// How often `cookie` was kicked or banned, 0 for a non-member.
     pub fn kicks_of(&self, cookie: &str) -> u32 {
         let table = self.inner.lock().unwrap();
-        table
-            .index_of(cookie)
-            .map_or(0, |index| table.members[index].kicks)
+        table.index_of(cookie).map_or(0, |index| table[index].kicks)
     }
 
     /// Whether `cookie` is a member who has not left the setup.
@@ -422,19 +516,19 @@ impl Seats {
         let table = self.inner.lock().unwrap();
         table
             .index_of(cookie)
-            .is_some_and(|index| table.members[index].present)
+            .is_some_and(|index| table[index].present)
     }
 
     /// Host operations name members by index; cookies never leave the
     /// server.
     pub fn cookie_at(&self, index: usize) -> Option<String> {
         let table = self.inner.lock().unwrap();
-        Some(table.members.get(index)?.cookie.clone())
+        Some(table.members.get(&index)?.cookie.clone())
     }
 
     pub fn nickname_of(&self, cookie: &str) -> Option<Nickname> {
         let table = self.inner.lock().unwrap();
-        Some(table.members[table.index_of(cookie)?].nickname.clone())
+        Some(table[table.index_of(cookie)?].nickname.clone())
     }
 
     /// The member holding player `player`.
@@ -442,7 +536,7 @@ impl Seats {
         let table = self.inner.lock().unwrap();
         table
             .members
-            .iter()
+            .values()
             .find(|member| member.player == Some(player))
             .map(|member| member.cookie.clone())
     }
@@ -452,7 +546,7 @@ impl Seats {
     pub fn unseat_beyond(&self, count: usize) -> bool {
         let table = &mut *self.inner.lock().unwrap();
         let mut any = false;
-        for member in &mut table.members {
+        for member in table.members.values_mut() {
             if member
                 .player
                 .is_some_and(|player| usize::from(player) > count)
@@ -461,6 +555,9 @@ impl Seats {
                 member.ready = Ready::No;
                 any = true;
             }
+        }
+        if any {
+            table.generation += 1;
         }
         any
     }
@@ -472,7 +569,7 @@ impl Seats {
     pub fn connect(&self, cookie: &str) -> Option<usize> {
         let table = &mut *self.inner.lock().unwrap();
         let index = table.index_of(cookie)?;
-        let member = &mut table.members[index];
+        let member = &mut table[index];
         member.sockets += 1;
         member.away_since = None;
         Some(index)
@@ -480,7 +577,7 @@ impl Seats {
 
     pub fn disconnect(&self, index: usize) {
         let table = &mut *self.inner.lock().unwrap();
-        if let Some(member) = table.members.get_mut(index) {
+        if let Some(member) = table.members.get_mut(&index) {
             member.sockets = member.sockets.saturating_sub(1);
             if member.sockets == 0 {
                 member.away_since = Some(Instant::now());
@@ -493,7 +590,7 @@ impl Seats {
     pub fn start_presence(&self) {
         let now = Instant::now();
         let table = &mut *self.inner.lock().unwrap();
-        for member in &mut table.members {
+        for member in table.members.values_mut() {
             if member.play_sockets == 0 {
                 member.play_away_since = Some(now);
             }
@@ -507,7 +604,7 @@ impl Seats {
         let Some(index) = table.index_of(cookie) else {
             return false;
         };
-        let member = &mut table.members[index];
+        let member = &mut table[index];
         let back = member.played && member.play_sockets == 0;
         member.played = true;
         member.play_sockets += 1;
@@ -521,7 +618,7 @@ impl Seats {
         let Some(index) = table.index_of(cookie) else {
             return false;
         };
-        let member = &mut table.members[index];
+        let member = &mut table[index];
         member.play_sockets = member.play_sockets.saturating_sub(1);
         if member.play_sockets == 0 {
             member.play_away_since = Some(Instant::now());
@@ -536,7 +633,7 @@ impl Seats {
         let table = self.inner.lock().unwrap();
         table
             .members
-            .iter()
+            .values()
             .filter_map(|member| {
                 let player = member.player?;
                 let away = if member.play_sockets > 0 {
@@ -556,7 +653,7 @@ impl Seats {
     /// The player number the host holds, if the host is seated.
     pub fn host_player(&self) -> Option<u8> {
         let table = self.inner.lock().unwrap();
-        table.members[table.host?].player
+        table[table.host?].player
     }
 
     /// Every seated member, and whether they are connected (D43): a socket
@@ -565,7 +662,7 @@ impl Seats {
         let table = self.inner.lock().unwrap();
         table
             .members
-            .iter()
+            .values()
             .filter_map(|member| {
                 let player = member.player?;
                 let connected = member.play_sockets > 0
@@ -582,7 +679,7 @@ impl Seats {
         let table = self.inner.lock().unwrap();
         table
             .members
-            .iter()
+            .values()
             .filter(|member| {
                 member.present
                     && member.sockets == 0
@@ -602,11 +699,12 @@ impl Seats {
             let Some(index) = table.index_of(cookie) else {
                 return false;
             };
-            let member = &mut table.members[index];
+            let member = &mut table[index];
             let seated = member.player.is_some();
             member.last_player = member.player;
             member.player = None;
             member.ready = Ready::No;
+            table.generation += 1;
             seated
         };
         self.leave(cookie, Phase::Setup, |_| true);
@@ -618,18 +716,19 @@ impl Seats {
     pub fn take_back(&self, cookie: &str, free: impl Fn(u8) -> bool) -> Option<u8> {
         let table = &mut *self.inner.lock().unwrap();
         let index = table.index_of(cookie)?;
-        let held = table.members[index].last_player?;
-        table.members[index].last_player = None;
+        let held = table[index].last_player?;
+        table[index].last_player = None;
         let taken = table
             .members
-            .iter()
+            .values()
             .any(|member| member.player == Some(held));
         if taken || !free(held) {
             return None;
         }
-        let member = &mut table.members[index];
+        let member = &mut table[index];
         member.player = Some(held);
         member.ready = Ready::No;
+        table.generation += 1;
         Some(held)
     }
 
@@ -638,12 +737,13 @@ impl Seats {
         let table = &mut *self.inner.lock().unwrap();
         let a = table.index_of(a).ok_or("not in this match")?;
         let b = table.index_of(b).ok_or("not in this match")?;
-        let (first, second) = (table.members[a].player, table.members[b].player);
+        let (first, second) = (table[a].player, table[b].player);
         if first.is_none() || second.is_none() {
             return Err("not seated");
         }
-        table.members[a].player = second;
-        table.members[b].player = first;
+        table[a].player = second;
+        table[b].player = first;
+        table.generation += 1;
         Ok(())
     }
 
@@ -655,7 +755,7 @@ impl Seats {
         if table.host == Some(index) {
             return Err("the host never readies");
         }
-        let member = &mut table.members[index];
+        let member = &mut table[index];
         if member.player.is_none() {
             return Err("not seated");
         }
@@ -669,13 +769,13 @@ impl Seats {
     pub fn set_warm(&self, cookie: &str, percent: u8) -> Result<(), &'static str> {
         let table = &mut *self.inner.lock().unwrap();
         let index = table.index_of(cookie).ok_or("not in this match")?;
-        table.members[index].warm = Some(percent.min(100));
+        table[index].warm = Some(percent.min(100));
         Ok(())
     }
 
     pub fn reset_ready(&self) {
         let table = &mut *self.inner.lock().unwrap();
-        for member in &mut table.members {
+        for member in table.members.values_mut() {
             if member.ready == Ready::Yes {
                 member.ready = Ready::No;
             }
@@ -685,7 +785,7 @@ impl Seats {
     pub fn force_host_stay(&self) {
         let table = &mut *self.inner.lock().unwrap();
         if let Some(host) = table.host {
-            table.members[host].ready = Ready::Stay;
+            table[host].ready = Ready::Stay;
         }
     }
 
@@ -695,7 +795,8 @@ impl Seats {
         let views = table
             .members
             .iter()
-            .map(|member| MemberView {
+            .map(|(id, member)| MemberView {
+                id: *id,
                 name: member.nickname.clone(),
                 player: member.player,
                 present: member.present,
@@ -712,7 +813,7 @@ impl Seats {
         let table = self.inner.lock().unwrap();
         table
             .members
-            .iter()
+            .values()
             .filter_map(|member| Some((member.player?, member.nickname.clone())))
             .collect()
     }
@@ -723,48 +824,48 @@ impl Seats {
         let table = self.inner.lock().unwrap();
         table
             .members
-            .iter()
+            .values()
             .all(|member| member.player.is_none() || member.ready != Ready::No)
     }
 }
 
 impl Table {
     fn index_of(&self, cookie: &str) -> Option<usize> {
-        self.members
-            .iter()
-            .position(|member| member.cookie == cookie)
+        self.by_cookie.get(cookie).copied()
     }
 
     /// Adds a member with `nickname` suffixed against every earlier one
-    /// (D10); answers its index.
+    /// (D10); answers its id.
     fn push(&mut self, cookie: &str, nickname: Nickname, present: bool) -> usize {
-        let mut names: Vec<Nickname> = self
-            .members
-            .iter()
-            .map(|member| member.nickname.clone())
-            .collect();
-        names.push(nickname);
-        suffix_duplicates(&mut names);
-        let nickname = names.pop().expect("just pushed");
-        self.members.push(Member {
-            cookie: cookie.to_string(),
-            nickname,
-            player: None,
-            present,
-            ready: Ready::No,
-            warm: None,
-            sockets: 0,
-            away_since: None,
-            last_player: None,
-            play_sockets: 0,
-            play_away_since: None,
-            played: false,
-            banned: false,
-            kicks: 0,
-            ip: None,
-            account: false,
-            admin: false,
-        });
-        self.members.len() - 1
+        let nickname = suffix_against(&self.names, nickname);
+        self.names.insert(nickname.as_str().to_ascii_lowercase());
+        let id = self.next_id;
+        self.next_id += 1;
+        self.by_cookie.insert(cookie.to_string(), id);
+        self.generation += 1;
+        self.members.insert(
+            id,
+            Member {
+                cookie: cookie.to_string(),
+                nickname,
+                absent_since: None,
+                player: None,
+                present,
+                ready: Ready::No,
+                warm: None,
+                sockets: 0,
+                away_since: None,
+                last_player: None,
+                play_sockets: 0,
+                play_away_since: None,
+                played: false,
+                banned: false,
+                kicks: 0,
+                ip: None,
+                account: false,
+                admin: false,
+            },
+        );
+        id
     }
 }

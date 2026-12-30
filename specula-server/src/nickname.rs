@@ -23,35 +23,21 @@ impl Nickname {
     }
 }
 
-/// Gives every name that repeats an earlier one a `_N` suffix, N from 2,
-/// skipping any that would itself repeat a name (D10). Compared ignoring
-/// case, as the lobby's XMPP names are. A suffixed name may pass
-/// `MAX_LENGTH`: the limit is on what a visitor types, and cutting the
-/// name instead could make it another visitor's.
-pub fn suffix_duplicates(names: &mut [Nickname]) {
-    let taken = |names: &[Nickname], candidate: &str| {
-        names
-            .iter()
-            .any(|name| name.0.eq_ignore_ascii_case(candidate))
-    };
-    for index in 1..names.len() {
-        let (earlier, rest) = names.split_at_mut(index);
-        let name = &mut rest[0];
-        if !taken(earlier, &name.0) {
-            continue;
+use std::collections::HashSet;
+
+/// `nickname` with a `_N` suffix, N from 2, if its lower-cased form is in
+/// `taken` (D10); a suffixed name may pass `MAX_LENGTH`, as the limit is on
+/// what a visitor types, and cutting the name could make it another's.
+pub fn suffix_against(taken: &HashSet<String>, nickname: Nickname) -> Nickname {
+    if !taken.contains(&nickname.0.to_ascii_lowercase()) {
+        return nickname;
+    }
+    let mut count = 2;
+    loop {
+        let candidate = format!("{}_{count}", nickname.0);
+        if !taken.contains(&candidate.to_ascii_lowercase()) {
+            return Nickname(candidate);
         }
-        let base = std::mem::take(&mut name.0);
-        let mut count = 2;
-        loop {
-            let candidate = format!("{base}_{count}");
-            // Later names too: "bob", "bob", "bob_2" gives the second
-            // "bob" "bob_3", so the third keeps its own name.
-            let later = &rest[1..];
-            if !taken(earlier, &candidate) && !taken(later, &candidate) {
-                rest[0].0 = candidate;
-                break;
-            }
-            count += 1;
-        }
+        count += 1;
     }
 }

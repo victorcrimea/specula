@@ -167,7 +167,7 @@ const drawMatch = (match) => {
     ip.textContent = member.ip ?? "";
     const actions = cell();
     actions.className = "actions";
-    const kick = (banned) => () => post(`/admin/g/${match.id}/kick/${index}?ban=${banned}`);
+    const kick = (banned) => () => post(`/admin/g/${match.id}/kick/${member.index}?ban=${banned}`);
     if (!member.host && (match.state !== "running" || member.player != null)) {
       actions.append(button("Kick", kick(false)));
     }

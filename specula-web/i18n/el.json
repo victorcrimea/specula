@@ -443,5 +443,9 @@
   "Show a system notification when someone joins while this tab is hidden.": "Εμφάνιση ειδοποίησης συστήματος όταν κάποιος συμμετέχει ενώ αυτή η καρτέλα είναι κρυφή.",
   "Notifications need HTTPS and a browser that supports them.": "Οι ειδοποιήσεις απαιτούν HTTPS και πρόγραμμα περιήγησης που τις υποστηρίζει.",
   "Notifications were not enabled. Check this site's notification permission in your browser.": "Οι ειδοποιήσεις δεν ενεργοποιήθηκαν. Ελέγξτε την άδεια ειδοποιήσεων αυτού του ιστότοπου στο πρόγραμμα περιήγησής σας.",
-  "%(name)s joined the setup.": "Ο χρήστης %(name)s συμμετείχε στη ρύθμιση αγώνα."
+  "%(name)s joined the setup.": "Ο χρήστης %(name)s συμμετείχε στη ρύθμιση αγώνα.",
+  "too many games are being set up, try again later": "προετοιμάζονται πάρα πολλά παιχνίδια, δοκιμάστε ξανά αργότερα",
+  "too many games are being set up from your address": "προετοιμάζονται πάρα πολλά παιχνίδια από τη διεύθυνσή σας",
+  "the chat is full": "η συνομιλία είναι γεμάτη",
+  "the setup is full": "η προετοιμασία του παιχνιδιού είναι γεμάτη"
 }

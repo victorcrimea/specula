@@ -443,5 +443,9 @@
   "Show a system notification when someone joins while this tab is hidden.": "Toon een systeemmelding wanneer iemand lid wordt terwijl dit tabblad verborgen is.",
   "Notifications need HTTPS and a browser that supports them.": "Meldingen vereisen HTTPS en een browser die ze ondersteunt.",
   "Notifications were not enabled. Check this site's notification permission in your browser.": "Meldingen zijn niet ingeschakeld. Controleer de meldingsrechten van deze site in je browser.",
-  "%(name)s joined the setup.": "%(name)s is lid geworden van de spelinstellingen."
+  "%(name)s joined the setup.": "%(name)s is lid geworden van de spelinstellingen.",
+  "too many games are being set up, try again later": "er worden te veel spellen voorbereid, probeer het later opnieuw",
+  "too many games are being set up from your address": "er worden te veel spellen voorbereid vanaf jouw adres",
+  "the chat is full": "de chat zit vol",
+  "the setup is full": "de spelvoorbereiding zit vol"
 }

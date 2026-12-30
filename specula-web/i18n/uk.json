@@ -443,5 +443,9 @@
   "Show a system notification when someone joins while this tab is hidden.": "Показувати системне сповіщення, коли хтось приєднується, поки ця вкладка прихована.",
   "Notifications need HTTPS and a browser that supports them.": "Для сповіщень потрібні HTTPS і браузер, який їх підтримує.",
   "Notifications were not enabled. Check this site's notification permission in your browser.": "Сповіщення не ввімкнено. Перевірте дозвіл на сповіщення для цього сайту в браузері.",
-  "%(name)s joined the setup.": "%(name)s приєднався до налаштування гри."
+  "%(name)s joined the setup.": "%(name)s приєднався до налаштування гри.",
+  "too many games are being set up, try again later": "готується забагато ігор, спробуйте пізніше",
+  "too many games are being set up from your address": "з вашої адреси готується забагато ігор",
+  "the chat is full": "чат переповнений",
+  "the setup is full": "підготовка гри переповнена"
 }
