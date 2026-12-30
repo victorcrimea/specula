@@ -1,6 +1,8 @@
 //! Every difference between the attributes the server sent the engine and
 //! the ones the engine reports it launched with (M21).
 
+use std::fmt::Write as _;
+
 use serde_json::Value;
 
 const MAX_LINES: usize = 40;
@@ -9,16 +11,27 @@ const MAX_BYTES: usize = 200;
 /// One line per differing value, nested objects and arrays included.
 pub fn differences(sent: &Value, launched: &Value) -> Vec<String> {
     let mut lines = Vec::new();
-    walk("", sent, launched, &mut lines);
-    if lines.len() > MAX_LINES {
-        let more = lines.len() - (MAX_LINES - 1);
+    let mut total = 0;
+    walk("", sent, launched, &mut |path, sent, launched| {
+        total += 1;
+        if total <= MAX_LINES {
+            lines.push(line(path, sent, launched));
+        }
+    });
+    if total > MAX_LINES {
+        let more = total - (MAX_LINES - 1);
         lines.truncate(MAX_LINES - 1);
         lines.push(format!("and {more} more"));
     }
     lines
 }
 
-fn walk(path: &str, sent: &Value, launched: &Value, lines: &mut Vec<String>) {
+fn walk(
+    path: &str,
+    sent: &Value,
+    launched: &Value,
+    push: &mut impl FnMut(&str, Option<&Value>, Option<&Value>),
+) {
     match (sent, launched) {
         (Value::Object(left), Value::Object(right)) => {
             let mut keys: Vec<&String> = left.keys().chain(right.keys()).collect();
@@ -31,8 +44,8 @@ fn walk(path: &str, sent: &Value, launched: &Value, lines: &mut Vec<String>) {
                     format!("{path}.{key}")
                 };
                 match (left.get(key), right.get(key)) {
-                    (Some(left), Some(right)) => walk(&child, left, right, lines),
-                    (left, right) => lines.push(line(&child, left, right)),
+                    (Some(left), Some(right)) => walk(&child, left, right, push),
+                    (left, right) => push(&child, left, right),
                 }
             }
         }
@@ -40,8 +53,8 @@ fn walk(path: &str, sent: &Value, launched: &Value, lines: &mut Vec<String>) {
             for index in 0..left.len().max(right.len()) {
                 let child = format!("{path}[{index}]");
                 match (left.get(index), right.get(index)) {
-                    (Some(left), Some(right)) => walk(&child, left, right, lines),
-                    (left, right) => lines.push(line(&child, left, right)),
+                    (Some(left), Some(right)) => walk(&child, left, right, push),
+                    (left, right) => push(&child, left, right),
                 }
             }
         }
@@ -49,12 +62,12 @@ fn walk(path: &str, sent: &Value, launched: &Value, lines: &mut Vec<String>) {
         // server's `serde_json` keeps `1` and `1.0` distinct.
         (Value::Number(left), Value::Number(right)) => {
             if left.as_f64() != right.as_f64() {
-                lines.push(line(path, Some(sent), Some(launched)));
+                push(path, Some(sent), Some(launched));
             }
         }
         _ => {
             if sent != launched {
-                lines.push(line(path, Some(sent), Some(launched)));
+                push(path, Some(sent), Some(launched));
             }
         }
     }
@@ -72,13 +85,24 @@ fn display(value: Option<&Value>) -> String {
     let Some(value) = value else {
         return "absent".to_string();
     };
-    let text = value.to_string();
-    if text.len() <= MAX_BYTES {
-        return text;
+    let mut out = Bounded(String::new(), false);
+    let _ = write!(out, "{value}");
+    out.0
+}
+struct Bounded(String, bool);
+impl std::fmt::Write for Bounded {
+    fn write_str(&mut self, s: &str) -> std::fmt::Result {
+        if !self.1 {
+            let room = MAX_BYTES.saturating_sub(self.0.len());
+            if s.len() <= room {
+                self.0.push_str(s);
+            } else {
+                let end = s.floor_char_boundary(room);
+                self.0.push_str(&s[..end]);
+                self.0.push_str("...");
+                self.1 = true;
+            }
+        }
+        Ok(())
     }
-    let mut end = MAX_BYTES;
-    while !text.is_char_boundary(end) {
-        end -= 1;
-    }
-    format!("{}...", &text[..end])
 }
