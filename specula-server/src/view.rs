@@ -2422,16 +2422,23 @@ pub(crate) fn stored_summary(
     match_id: u64,
     turn: Option<u32>,
 ) -> Option<SummaryBody> {
-    // Bound first: the lock must not be held while a pack is decoded.
-    let source = history.lock().unwrap().summary_at(match_id, turn)?;
-    let bytes: Arc<[u8]> = match source {
-        SummarySource::File(path) => std::fs::read(path).ok()?.into(),
-        SummarySource::Pack(path, turn) => compress::summary_entry(&path, turn)?,
-    };
-    Some(SummaryBody {
-        bytes,
-        brotli: true,
-    })
+    // A second look: the match may have been packed between the lookup and
+    // the read, which removes `summary/`.
+    for _ in 0..2 {
+        // Bound first: the lock must not be held while a pack is decoded.
+        let source = history.lock().unwrap().summary_at(match_id, turn)?;
+        let found: Option<Arc<[u8]>> = match source {
+            SummarySource::File(path) => std::fs::read(path).ok().map(Into::into),
+            SummarySource::Pack(path, turn) => compress::summary_entry(&path, turn),
+        };
+        if let Some(bytes) = found {
+            return Some(SummaryBody {
+                bytes,
+                brotli: true,
+            });
+        }
+    }
+    None
 }
 
 impl Hub {
