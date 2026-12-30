@@ -1125,8 +1125,11 @@ impl AnimationData {
         if frames == 0 {
             return Err("animation has no frames");
         }
-        let count = keys as usize * frames as usize;
-        if count * 20 != input.0.len() {
+        let count = (keys as usize)
+            .checked_mul(frames as usize)
+            .ok_or("asset count out of range")?;
+        let bytes = count.checked_mul(20).ok_or("asset count out of range")?;
+        if bytes != input.0.len() {
             return Err("animation size does not match its keys");
         }
         let states = (0..count)
@@ -1173,10 +1176,13 @@ impl TextureFormat {
     }
 
     /// Bytes of one level of this size.
-    pub fn level_size(self, width: u32, height: u32) -> usize {
+    pub fn level_size(self, width: u32, height: u32) -> Result<usize, &'static str> {
         match self.bc() {
-            Some(bc) => bc.size(width, height),
-            None => width as usize * height as usize * 4,
+            Some(bc) => Ok(bc.size(width, height)),
+            None => (width as usize)
+                .checked_mul(height as usize)
+                .and_then(|size| size.checked_mul(4))
+                .ok_or("asset count out of range"),
         }
     }
 }
@@ -1570,7 +1576,10 @@ impl<'a> Reader<'a> {
 
     fn vertices(&mut self) -> Result<(u32, Vec<u8>, Vec<u16>), &'static str> {
         let vertex_count = self.u32()?;
-        let vertices = self.take(vertex_count as usize * VERTEX_SIZE)?.to_vec();
+        let vertex_bytes = (vertex_count as usize)
+            .checked_mul(VERTEX_SIZE)
+            .ok_or("asset count out of range")?;
+        let vertices = self.take(vertex_bytes)?.to_vec();
         let index_count = self.count()?;
         let indices = self
             .take(index_count * 2)?
@@ -1604,7 +1613,7 @@ impl<'a> Reader<'a> {
         for level in 0..self.u8()? {
             let length = self.count()?;
             let (w, h) = level_extent(width, height, u32::from(level));
-            if length != format.level_size(w, h) {
+            if length != format.level_size(w, h)? {
                 return Err("texture level size does not match");
             }
             levels.push(self.take(length)?.to_vec());
