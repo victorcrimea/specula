@@ -1412,8 +1412,6 @@ impl Scene {
         Ok(())
     }
 
-    /// A keyframe of the current state, as the server would send it, so a
-    /// scene rebuilt from a segment can be handed on as one message.
     /// Who has the game paused, as a pause message, for a page that caught
     /// up with live through deltas, which carry none.
     pub fn encode_pause(&self) -> Vec<u8> {
@@ -1424,7 +1422,9 @@ impl Scene {
         for player in &self.paused_by {
             out.varint(u64::from(*player));
         }
-        self.write_ledger(&mut out);
+        if self.wire_version >= LEDGER_WIRE {
+            self.write_ledger(&mut out);
+        }
         out.0
     }
 
@@ -1438,11 +1438,15 @@ impl Scene {
         }
     }
 
+    /// A keyframe of the current state in the wire version the scene was
+    /// read in, not the newest, so a scene rebuilt from a stored segment
+    /// can be handed on as one message ahead of that segment's own deltas.
     pub fn encode_keyframe(&self) -> Vec<u8> {
+        let version = self.wire_version;
         let mut out = Writer::default();
         out.u8(MESSAGE_KEYFRAME);
         out.varint(u64::from(self.turn));
-        out.u8(WIRE_VERSION);
+        out.u8(version);
         out.u64(self.match_id);
         out.u32(self.game_speed.to_bits());
         out.varint(u64::from(self.delay_ms));
@@ -1450,7 +1454,9 @@ impl Scene {
         out.varint(u64::from(self.segment_turns));
         out.varint(u64::from(self.map_size));
         out.u64(self.terrain_id);
-        out.varint(u64::from(self.terrain_revision));
+        if version >= LOS_WIRE {
+            out.varint(u64::from(self.terrain_revision));
+        }
         out.varint(self.icons.len() as u64);
         for icon in &self.icons {
             out.varint(icon.name.len() as u64);
@@ -1481,26 +1487,32 @@ impl Scene {
             out.u8(u8::from(player.battle));
         }
         out.varint(u64::from(self.ceasefire_end));
-        out.varint(self.time_notes.len() as u64);
-        for note in &self.time_notes {
-            out.varint(u64::from(note.end_ms));
-            out.varint(note.players.len() as u64);
-            for player in &note.players {
-                out.zigzag(*player);
+        if version >= TIME_NOTES_WIRE {
+            out.varint(self.time_notes.len() as u64);
+            for note in &self.time_notes {
+                out.varint(u64::from(note.end_ms));
+                out.varint(note.players.len() as u64);
+                for player in &note.players {
+                    out.zigzag(*player);
+                }
+                out.varint(note.json.len() as u64);
+                out.0.extend_from_slice(note.json.as_bytes());
             }
-            out.varint(note.json.len() as u64);
-            out.0.extend_from_slice(note.json.as_bytes());
         }
-        out.u8(u8::from(self.lock_teams));
-        for player in &self.players {
-            out.u8(u8::from(player.shared_los));
+        if version >= LOCK_WIRE {
+            out.u8(u8::from(self.lock_teams));
+            for player in &self.players {
+                out.u8(u8::from(player.shared_los));
+            }
         }
-        out.varint(self.waves.len() as u64);
-        for waves in &self.waves {
-            out.varint(u64::from(waves.player));
-            out.varint(u64::from(waves.first_ms));
-            out.varint(u64::from(waves.interval_ms));
-            out.varint(u64::from(waves.end_ms));
+        if version >= WAVES_WIRE {
+            out.varint(self.waves.len() as u64);
+            for waves in &self.waves {
+                out.varint(u64::from(waves.player));
+                out.varint(u64::from(waves.first_ms));
+                out.varint(u64::from(waves.interval_ms));
+                out.varint(u64::from(waves.end_ms));
+            }
         }
         out.varint(u64::from(self.territory.width));
         out.varint(u64::from(self.territory.height));
@@ -1508,13 +1520,15 @@ impl Scene {
             out.varint(run.len() as u64);
             out.u8(run[0]);
         }
-        out.varint(u64::from(self.los.side));
-        out.varint(self.los.players.len() as u64);
-        for (player, grid) in &self.los.players {
-            out.varint(u64::from(*player));
-            for run in grid.chunk_by(|a, b| a == b) {
-                out.varint(run.len() as u64);
-                out.u8(run[0]);
+        if version >= LOS_WIRE {
+            out.varint(u64::from(self.los.side));
+            out.varint(self.los.players.len() as u64);
+            for (player, grid) in &self.los.players {
+                out.varint(u64::from(*player));
+                for run in grid.chunk_by(|a, b| a == b) {
+                    out.varint(run.len() as u64);
+                    out.u8(run[0]);
+                }
             }
         }
         out.varint(self.templates.len() as u64);
@@ -1569,28 +1583,36 @@ impl Scene {
             ] {
                 out.varint(u64::from(string));
             }
-            out.varint(u64::from(details.order_sounds));
-            out.varint(u64::from(details.garrison_classes));
-            out.varint(u64::from(details.turret_classes));
-            out.varint(u64::from(details.heal_classes));
-            out.varint(u64::from(details.unhealable_classes));
-            out.varint(u64::from(details.garrison_size));
-            out.u8(details.placement_flags);
-            match &details.obstruction {
-                None => out.u8(0),
-                Some(obstruction) => {
-                    out.u8(match obstruction.kind {
-                        ObstructionKind::Static => 1,
-                        ObstructionKind::Unit => 2,
-                        ObstructionKind::Cluster => 3,
-                    });
-                    out.zigzag_i64(metres_to_raw(obstruction.width));
-                    out.zigzag_i64(metres_to_raw(obstruction.depth));
-                    out.u8(obstruction.flags);
-                    out.varint(u64::from(obstruction.shapes));
-                    for shape in &obstruction.clusters[..usize::from(obstruction.shapes)] {
-                        for value in shape {
-                            out.zigzag_i64(metres_to_raw(*value));
+            if version >= 20 {
+                out.varint(u64::from(details.order_sounds));
+            }
+            if version >= 21 {
+                out.varint(u64::from(details.garrison_classes));
+                out.varint(u64::from(details.turret_classes));
+            }
+            if version >= HEAL_WIRE {
+                out.varint(u64::from(details.heal_classes));
+                out.varint(u64::from(details.unhealable_classes));
+                out.varint(u64::from(details.garrison_size));
+            }
+            if version >= PLACEMENT_WIRE {
+                out.u8(details.placement_flags);
+                match &details.obstruction {
+                    None => out.u8(0),
+                    Some(obstruction) => {
+                        out.u8(match obstruction.kind {
+                            ObstructionKind::Static => 1,
+                            ObstructionKind::Unit => 2,
+                            ObstructionKind::Cluster => 3,
+                        });
+                        out.zigzag_i64(metres_to_raw(obstruction.width));
+                        out.zigzag_i64(metres_to_raw(obstruction.depth));
+                        out.u8(obstruction.flags);
+                        out.varint(u64::from(obstruction.shapes));
+                        for shape in &obstruction.clusters[..usize::from(obstruction.shapes)] {
+                            for value in shape {
+                                out.zigzag_i64(metres_to_raw(*value));
+                            }
                         }
                     }
                 }
@@ -1627,12 +1649,14 @@ impl Scene {
                 out.u32(circle.thickness.to_bits());
             }
         }
-        out.varint(self.choices.len() as u64);
-        for sets in &self.choices {
-            for set in sets {
-                out.varint(set.len() as u64);
-                for string in set {
-                    out.varint(u64::from(*string));
+        if version >= LOS_WIRE {
+            out.varint(self.choices.len() as u64);
+            for sets in &self.choices {
+                for set in sets {
+                    out.varint(set.len() as u64);
+                    for string in set {
+                        out.varint(u64::from(*string));
+                    }
                 }
             }
         }
@@ -1654,7 +1678,9 @@ impl Scene {
                 out.zigzag_i64(i64::from(*id) - i64::from(last_id));
                 last_id = *id;
             }
-            out.u8(u8::from(economy.training_blocked));
+            if version >= BLOCKED_WIRE {
+                out.u8(u8::from(economy.training_blocked));
+            }
         }
         out.varint(self.dots.len() as u64);
         let mut last_id = 0;
@@ -1672,7 +1698,9 @@ impl Scene {
             out.varint(u64::from(dot.template));
             out.varint(u64::from(dot.actor));
             out.zigzag_i64(i64::from(dot.seed) - i64::from(*id));
-            out.varint(u64::from(dot.choices));
+            if version >= LOS_WIRE {
+                out.varint(u64::from(dot.choices));
+            }
             out.varint(u64::from(dot.variants));
             out.varint(u64::from(dot.variables));
             out.varint(u64::from(dot.ranges));
@@ -1685,10 +1713,14 @@ impl Scene {
             out.zigzag(dot.sync_offset);
             out.varint(u64::from(self.turn - dot.sync_turn));
             out.u8(dot.construction);
-            out.varint(u64::from(dot.visibility));
-            out.varint(u64::from(dot.mirage));
-            if dot.mirage != 0 {
-                out.varint(u64::from(dot.parent));
+            if version >= LOS_WIRE {
+                out.varint(u64::from(dot.visibility));
+                out.varint(u64::from(dot.mirage));
+                if dot.mirage != 0 {
+                    out.varint(u64::from(dot.parent));
+                }
+            } else {
+                out.varint(u64::from(narrow_visibility(dot.visibility)));
             }
             out.zigzag(dot.step[0]);
             out.zigzag(dot.step[1]);
@@ -1735,7 +1767,9 @@ impl Scene {
             out.varint(u64::from(shot.actor));
             out.zigzag_i64(i64::from(shot.seed) - i64::from(shot.shooter));
             out.varint(u64::from(shot.variants));
-            out.varint(u64::from(shot.choices));
+            if version >= LOS_WIRE {
+                out.varint(u64::from(shot.choices));
+            }
             for point in [shot.launch, shot.target] {
                 out.zigzag(point[0]);
                 out.zigzag(point[2]);
@@ -1748,11 +1782,15 @@ impl Scene {
             out.varint(u64::from(shot.impact_lifetime));
             out.varint(u64::from(self.turn - shot.launch_turn));
         }
-        out.varint(self.paused_by.len() as u64);
-        for player in &self.paused_by {
-            out.varint(u64::from(*player));
+        if version >= PAUSE_WIRE {
+            out.varint(self.paused_by.len() as u64);
+            for player in &self.paused_by {
+                out.varint(u64::from(*player));
+            }
         }
-        self.write_ledger(&mut out);
+        if version >= LEDGER_WIRE {
+            self.write_ledger(&mut out);
+        }
         out.0
     }
 }
