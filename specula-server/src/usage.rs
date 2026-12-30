@@ -176,6 +176,8 @@ pub struct Usage {
     /// Off: `/stats` is not served.
     stats: Gate,
     live: AtomicUsize,
+    /// Screenshots in `shots/`, counted once at startup and on each write.
+    shots: AtomicUsize,
     /// A stored match is counted once per visitor: the client polls the
     /// open match's info while it plays.
     replays: Mutex<HashSet<(String, String)>>,
@@ -211,12 +213,16 @@ impl Usage {
         let month = month_now();
         let file = open_month(&dir, month)?;
         prune(&dir, month);
+        let shots = fs::read_dir(dir.join(SHOTS_DIR))
+            .map(|entries| entries.flatten().count())
+            .unwrap_or(0);
         Ok(Usage {
             dir,
             file: Mutex::new(MonthLog { month, file }),
             beacons: Mutex::new(Limiter::new(BEACON_WINDOW)),
             stats: Gate::new(key, "specula_stats", "/stats"),
             live: AtomicUsize::new(0),
+            shots: AtomicUsize::new(shots),
             replays: Mutex::new(HashSet::new()),
             joins: Mutex::new(HashSet::new()),
             dropped: Mutex::new(HashMap::new()),
@@ -405,7 +411,7 @@ impl Usage {
     /// (`text`, `contact`, `page`, `match`), then an optional JPEG. A plain
     /// body rather than a multipart form, which would need a parser.
     /// Callers run `feedback_admit` first.
-    pub fn feedback(&self, cookies: &CookieJar<'_>, body: &[u8]) -> Result<(), &'static str> {
+    pub fn feedback(&self, visitor: &str, body: &[u8]) -> Result<(), &'static str> {
         let length = body
             .get(..4)
             .and_then(|bytes| <[u8; 4]>::try_from(bytes).ok())
@@ -437,18 +443,19 @@ impl Usage {
         let dir = self.dir.join(SHOTS_DIR);
         if jpeg
             && fs::create_dir_all(&dir).is_ok()
-            && fs::read_dir(&dir).is_ok_and(|entries| entries.count() < limits.shots_max)
+            && self.shots.load(Ordering::Relaxed) < limits.shots_max
         {
             let name = format!("{at}-{}.jpg", new_id());
             if fs::write(dir.join(&name), image).is_ok() {
                 shot = name;
+                self.shots.fetch_add(1, Ordering::Relaxed);
             }
         }
         // A newline would split the line; the report turns this back.
         let text = text.replace('\n', "\\n");
         let line = format!(
             "{at}\t{}\t{}\t{}\t{}\t{shot}\t{}\n",
-            logged_visitor(cookies),
+            visitor,
             clean(&field("page", FEEDBACK_SHARE_CHARS)),
             clean(&field("match", FEEDBACK_SHARE_CHARS)),
             clean(&field("contact", FEEDBACK_SHARE_CHARS)),
@@ -725,7 +732,7 @@ pub fn consented(cookies: &CookieJar<'_>) -> bool {
 }
 
 /// The visitor id for the log: `-` unless they allowed it.
-fn logged_visitor(cookies: &CookieJar<'_>) -> String {
+pub(crate) fn logged_visitor(cookies: &CookieJar<'_>) -> String {
     visitor(cookies)
         .filter(|_| consented(cookies))
         .unwrap_or_else(|| "-".to_string())

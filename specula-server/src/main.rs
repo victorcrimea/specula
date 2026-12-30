@@ -2415,7 +2415,11 @@ async fn feedback(
         metrics::feedback("feedback too large");
         return Err(rocket::response::status::BadRequest("feedback too large"));
     }
-    let sent = usage.feedback(cookies, &bytes);
+    let visitor = usage::logged_visitor(cookies);
+    let usage = Arc::clone(usage.inner());
+    let sent = rocket::tokio::task::spawn_blocking(move || usage.feedback(&visitor, &bytes))
+        .await
+        .unwrap_or(Err("cannot save feedback"));
     metrics::feedback(sent.err().unwrap_or("ok"));
     sent.map_err(rocket::response::status::BadRequest)
 }
