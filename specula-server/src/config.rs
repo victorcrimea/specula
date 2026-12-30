@@ -295,7 +295,7 @@ impl Default for HostingSection {
             max_observers: 100,
             admin_key: String::new(),
             ip_header: "CF-Connecting-IP".to_string(),
-            trusted_proxies: vec!["127.0.0.1".to_string()],
+            trusted_proxies: vec!["127.0.0.1".to_string(), "::1".to_string()],
             operator_name: String::new(),
             operator_email: String::new(),
             delay_secs: 120,
