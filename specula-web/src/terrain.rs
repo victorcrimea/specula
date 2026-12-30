@@ -174,10 +174,10 @@ impl TerrainImage {
     /// `CTerrain::CalcExactNormal`: the normal of the ground triangle under
     /// `x`, `z`.
     pub fn normal(&self, x: f32, z: f32) -> [f32; 3] {
-        if self.size < 2 {
+        if self.size == 0 {
             return [0.0, 1.0, 0.0];
         }
-        let last = self.size as isize - 2;
+        let last = self.size as isize - 1;
         let xi = ((x / TILE_SIZE).floor() as isize).clamp(0, last) as usize;
         let zi = ((z / TILE_SIZE).floor() as isize).clamp(0, last) as usize;
         let xf = (x / TILE_SIZE - xi as f32).clamp(0.0, 1.0);
