@@ -2511,11 +2511,6 @@ impl Field {
     /// The model the entity's actor resolves to, through the cache;
     /// `None` while its manifest loads or when it resolves to nothing.
     fn entity_model(&mut self, dot: &Dot) -> Option<Rc<Model>> {
-        let actor = string(&self.entities.strings, dot.actor)?;
-        let manifest = match self.store.borrow_mut().actor(actor) {
-            Get::Ready(manifest) => manifest,
-            Get::Pending | Get::Missing => return None,
-        };
         let key = (
             dot.actor,
             dot.variants,
@@ -2526,6 +2521,11 @@ impl Field {
         if let Some(model) = self.models.get(&key) {
             return model.clone();
         }
+        let actor = string(&self.entities.strings, dot.actor)?;
+        let manifest = match self.store.borrow_mut().actor(actor) {
+            Get::Ready(manifest) => manifest,
+            Get::Pending | Get::Missing => return None,
+        };
         let selections = self.selections(dot);
         let model = match self.chosen(dot.choices) {
             Some(chosen) => variation::resolve_chosen(&manifest, 0, &selections, &chosen),
