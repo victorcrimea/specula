@@ -150,12 +150,14 @@ pub struct SharedMembers {
     host: Option<usize>,
     /// The members as a JSON array.
     members: String,
+    /// By player index, from the latest players record.
+    active: Vec<bool>,
 }
 
 struct MembersCache {
-    /// Seats generation, online generation, in game, and per player
-    /// whether still active: what the shared part is built from.
-    key: (u64, u64, bool, Vec<bool>),
+    /// Seats generation, online generation, in game, and players
+    /// generation: what the shared part is built from.
+    key: (u64, u64, bool, u64),
     shared: Arc<SharedMembers>,
 }
 
@@ -368,25 +370,23 @@ pub fn you_json(found: &registry::Match, cookie: Option<&str>) -> String {
 /// is online or who is still in the game changed.
 pub fn shared_members(found: &registry::Match) -> Arc<SharedMembers> {
     let in_game = found.state() != MatchState::Setup;
-    // Once per call: the hub's lock is not worth taking per member.
-    let diplomacy = if in_game {
-        found.hub.diplomacy()
-    } else {
-        Vec::new()
-    };
     let key = (
         found.seats.generation(),
         found.chat.inner.lock().unwrap().online_gen,
         in_game,
-        diplomacy
-            .iter()
-            .map(|(state, _)| *state == PLAYER_ACTIVE)
-            .collect::<Vec<bool>>(),
+        found.hub.players_generation(),
     );
     let mut cache = found.chat.members_cache.lock().unwrap();
     if let Some(cached) = cache.as_ref().filter(|cached| cached.key == key) {
         return Arc::clone(&cached.shared);
     }
+    // Once per rebuild: the hub's lock is not worth taking per member.
+    let active: Vec<bool> = found
+        .hub
+        .diplomacy()
+        .iter()
+        .map(|(state, _)| *state == PLAYER_ACTIVE)
+        .collect();
     let online = found.chat.online_cookies();
     let members: Vec<Value> = found
         .seats
@@ -395,7 +395,9 @@ pub fn shared_members(found: &registry::Match) -> Arc<SharedMembers> {
         .map(|entry| {
             let observer = match entry.player {
                 None => true,
-                Some(player) => in_game && !is_active(&diplomacy, player),
+                Some(player) => {
+                    in_game && !active.get(usize::from(player)).copied().unwrap_or(true)
+                }
             };
             json!({
                 "member": entry.id,
@@ -412,6 +414,7 @@ pub fn shared_members(found: &registry::Match) -> Arc<SharedMembers> {
         version,
         host: found.seats.host_index(),
         members: Value::Array(members).to_string(),
+        active,
     });
     *cache = Some(MembersCache {
         key,
@@ -500,10 +503,17 @@ fn players_of(diplomacy: &[(u8, Vec<u8>)]) -> impl Iterator<Item = u8> + '_ {
 /// Who reads a socket of `found`: its member and seat, if any.
 pub fn viewer(found: &registry::Match, cookie: Option<&str>) -> Viewer {
     let player = found.play.seat(cookie);
+    let shared = shared_members(found);
     Viewer {
         member: cookie.and_then(|cookie| found.seats.index_of(cookie)),
         player,
-        active: player.is_some_and(|player| is_active(&found.hub.diplomacy(), player)),
+        active: player.is_some_and(|player| {
+            shared
+                .active
+                .get(usize::from(player))
+                .copied()
+                .unwrap_or(true)
+        }),
     }
 }
 

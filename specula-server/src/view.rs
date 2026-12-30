@@ -893,6 +893,8 @@ pub struct Hub {
     engine_pid: AtomicU32,
     /// The engine's latest mean update time, `u32::MAX` until it reports.
     sim_micros: AtomicU32,
+    /// Bumped whenever a player's state changes, for chat's cache.
+    players_gen: AtomicU64,
 }
 
 /// Counts one observer socket while it lives.
@@ -2454,6 +2456,7 @@ impl Hub {
             observers: AtomicU32::new(0),
             engine_pid: AtomicU32::new(0),
             sim_micros: AtomicU32::new(u32::MAX),
+            players_gen: AtomicU64::new(0),
             state: Mutex::new(State {
                 turn: 0,
                 map_size: 0,
@@ -2586,6 +2589,7 @@ impl Hub {
         observer.removals.clear();
         observer.los = Los::default();
         observer.los_shown = Los::default();
+        self.players_gen.fetch_add(1, Ordering::SeqCst);
     }
 
     pub fn add_template(&self, index: u32, name: String) -> io::Result<()> {
@@ -2672,7 +2676,23 @@ impl Hub {
                 *settled = Some((player.state, turn));
             }
         }
+        let states_changed = state.observer.players.players.len() != players.players.len()
+            || state
+                .observer
+                .players
+                .players
+                .iter()
+                .zip(&players.players)
+                .any(|(old, new)| old.state != new.state);
         state.observer.set_players(players);
+        if states_changed {
+            self.players_gen.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+
+    /// Changes whenever a player's active state may have changed.
+    pub fn players_generation(&self) -> u64 {
+        self.players_gen.load(Ordering::SeqCst)
     }
 
     /// The state `player` first left active for (1 defeated, 2 won) and
