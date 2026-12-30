@@ -65,7 +65,7 @@ pub enum PhaseSetting {
 }
 
 /// `gui.session.notifications.*` other than the attack's.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Settings {
     pub tribute: bool,
     pub barter: bool,

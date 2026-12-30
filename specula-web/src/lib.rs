@@ -1252,6 +1252,9 @@ struct TimeNotifications {
     wave_countdown: Option<HtmlElement>,
     /// What it last showed, so each second gets one new pulse.
     wave_shown: String,
+    /// The inputs the current lines were built for, so frames that changed
+    /// none of them skip the work.
+    key: Option<(i32, Option<u8>, notices::Settings)>,
 }
 
 /// Seconds before a wave that the big countdown shows, and how long its
@@ -1282,10 +1285,13 @@ fn wave_note(wave: u32, player: u32, several: bool) -> JsValue {
 impl TimeNotifications {
     /// The big countdown: digits for the last seconds before any wave AI's
     /// next wave, then "Wave N!" as it starts.
-    fn frame_wave_countdown(&mut self, scene: &Scene) {
+    fn frame_wave_countdown(&mut self, scene: &Scene, dirty: bool) {
         let Some(element) = &self.wave_countdown else {
             return;
         };
+        if !dirty {
+            return;
+        }
         let now = diplomacy_window::scene_ms(scene);
         let mut shown = String::new();
         let mut started = false;
@@ -1330,10 +1336,24 @@ impl TimeNotifications {
         }
     }
 
-    fn frame(&mut self, scene: &Scene, viewed: i32, ctx: &notices::Context) {
+    fn frame(
+        &mut self,
+        scene: &Scene,
+        viewed: i32,
+        palette: &[u32],
+        settings: notices::Settings,
+        seat: Option<u8>,
+        dirty: bool,
+    ) {
         let Some(element) = &self.element else {
             return;
         };
+        let key = (viewed, seat, settings);
+        if !dirty && self.key == Some(key) {
+            return;
+        }
+        self.key = Some(key);
+        let ctx = notice_context(scene, palette, settings, seat);
         let same = self.parsed.len() == scene.time_notes.len()
             && self
                 .parsed
@@ -1360,14 +1380,14 @@ impl TimeNotifications {
         shown.sort_by_key(|(note, _)| std::cmp::Reverse(note.end_ms));
         let mut lines: Vec<Vec<notices::Piece>> = shown
             .iter()
-            .map(|(note, json)| notices::time_line(json, f64::from(note.end_ms) - now, ctx))
+            .map(|(note, json)| notices::time_line(json, f64::from(note.end_ms) - now, &ctx))
             .collect();
         // Everyone sees the waves coming, players and observers alike.
         let several = scene.waves.len() > 1;
         for waves in &scene.waves {
             if let Some((wave, start)) = waves.next(now) {
                 let note = wave_note(wave, waves.player, several);
-                lines.push(notices::time_line(&note, start - now, ctx));
+                lines.push(notices::time_line(&note, start - now, &ctx));
             }
         }
         let key = lines
@@ -1554,6 +1574,7 @@ impl App {
             }
             self.dirty = true;
         }
+        let scene_changed = self.scene_changed;
         self.update_control_groups(self.scene_changed);
         if self.scene_changed {
             self.scene_changed = false;
@@ -1617,14 +1638,16 @@ impl App {
                 (None, Perspective::Player(player)) => player as i32,
                 (None, Perspective::Observer) => -1,
             };
-            let ctx = notice_context(
+            self.time_notifications.frame(
                 &self.scene,
+                viewed,
                 &self.palette,
                 self.notice_settings,
                 seat.and_then(|seat| u8::try_from(seat).ok()),
+                scene_changed,
             );
-            self.time_notifications.frame(&self.scene, viewed, &ctx);
-            self.time_notifications.frame_wave_countdown(&self.scene);
+            self.time_notifications
+                .frame_wave_countdown(&self.scene, scene_changed);
         }
         if let Some(warmup) = &mut self.warmup {
             let index_loaded = self
@@ -3477,6 +3500,7 @@ async fn run(
             shown: String::new(),
             wave_countdown: element(&document, "wave-countdown").ok(),
             wave_shown: String::new(),
+            key: None,
         },
         last_attack: None,
         sound,
