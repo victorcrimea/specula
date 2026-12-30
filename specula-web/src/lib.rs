@@ -1285,6 +1285,7 @@ impl TimeNotifications {
         let now = diplomacy_window::scene_ms(scene);
         let mut shown = String::new();
         let mut started = false;
+        let mut soonest = f64::INFINITY;
         for waves in &scene.waves {
             let (first, interval) = (f64::from(waves.first_ms), f64::from(waves.interval_ms));
             if now >= first && interval > 0.0 {
@@ -1299,11 +1300,12 @@ impl TimeNotifications {
                     break;
                 }
             }
-            if let Some((_, start)) = waves.next(now)
-                && start - now <= WAVE_COUNTDOWN_MS
-            {
-                shown = ((start - now) / 1000.0).ceil().to_string();
+            if let Some((_, start)) = waves.next(now) {
+                soonest = soonest.min(start - now);
             }
+        }
+        if !started && soonest <= WAVE_COUNTDOWN_MS {
+            shown = (soonest / 1000.0).ceil().to_string();
         }
         if shown == self.wave_shown {
             return;
