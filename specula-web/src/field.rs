@@ -929,7 +929,7 @@ pub struct Field {
     /// given.
     flare_markers: Vec<([f32; 2], u8, f64)>,
     /// By actor and seed.
-    ghost_models: HashMap<(String, u32), Option<Rc<Model>>>,
+    ghost_models: HashMap<String, HashMap<u32, Option<Rc<Model>>>>,
     /// The instance's shading, as `ICmpVisual::SetShadingColor`: 1 for the
     /// red of a placement the engine refuses; or `SHADING_IGNORE_LOS`.
     shading: f32,
@@ -1792,23 +1792,19 @@ impl Field {
             ),
             None => (self.entities.map_size as f32, 0.0, 0.0),
         };
-        let mut uniform: Vec<f32> = Vec::with_capacity((VIEW_SIZE / 4) as usize);
+        let mut bytes = [0u8; VIEW_SIZE as usize];
         // WGSL matrices are column-major.
-        for column in 0..4 {
-            for row in view_proj {
-                uniform.push(row[column]);
-            }
+        let matrix = (0..4).flat_map(|column| view_proj.iter().map(move |row| row[column]));
+        let camera = camera
+            .into_iter()
+            .flat_map(|row| [row[0], row[1], row[2], 0.0]);
+        let values = matrix
+            .chain([x, y, z, 0.0, time, wind, size, circular])
+            .chain([water, 0.0, 0.0, 0.0])
+            .chain(camera);
+        for (slot, value) in bytes.chunks_exact_mut(4).zip(values) {
+            slot.copy_from_slice(&value.to_le_bytes());
         }
-        uniform.extend_from_slice(&[x, y, z, 0.0]);
-        uniform.extend_from_slice(&[time, wind, size, circular]);
-        uniform.extend_from_slice(&[water, 0.0, 0.0, 0.0]);
-        for [x, y, z] in camera {
-            uniform.extend_from_slice(&[x, y, z, 0.0]);
-        }
-        let bytes: Vec<u8> = uniform
-            .iter()
-            .flat_map(|value| value.to_le_bytes())
-            .collect();
         self.queue.write_buffer(buffer, 0, &bytes);
     }
 
@@ -4040,8 +4036,7 @@ impl Field {
     }
 
     fn ghost_model(&mut self, actor: &str, seed: u32) -> Option<Rc<Model>> {
-        let key = (actor.to_string(), seed);
-        if let Some(model) = self.ghost_models.get(&key) {
+        if let Some(model) = self.ghost_models.get(actor).and_then(|m| m.get(&seed)) {
             return model.clone();
         }
         let manifest = match self.store.borrow_mut().actor(actor) {
@@ -4049,7 +4044,10 @@ impl Field {
             Get::Pending | Get::Missing => return None,
         };
         let model = variation::resolve(&manifest, &BTreeSet::new(), seed).map(Rc::new);
-        self.ghost_models.insert(key, model.clone());
+        self.ghost_models
+            .entry(actor.to_string())
+            .or_default()
+            .insert(seed, model.clone());
         model
     }
 
@@ -4137,19 +4135,14 @@ impl Field {
         let variables = (dot.variables as usize)
             .checked_sub(1)
             .and_then(|index| self.entities.variable_sets.get(index))
-            .map_or_else(Vec::new, |set| {
-                set.iter()
-                    .filter_map(|(name, value)| {
-                        Some((strings.get(*name as usize)?.clone(), *value))
-                    })
-                    .collect()
-            });
+            .map(|set| (dot.variables, set.as_slice()));
         self.particles.place(
             owner,
             std::ptr::from_ref(model) as usize,
             emitter,
             transform,
             variables,
+            strings,
         );
     }
 

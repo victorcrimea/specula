@@ -78,6 +78,8 @@ struct Instance {
     transform: Mat4,
     /// The entity's variables, for `Expr`.
     variables: Vec<(String, f32)>,
+    /// The variable set `variables` was built from.
+    variables_index: u32,
     /// A ring of at most `max_particles`, as `AddParticle` keeps it.
     particles: Vec<Particle>,
     next: usize,
@@ -111,6 +113,7 @@ impl Instance {
             position: Vec3::new(0.0, 0.0, 0.0),
             transform: Mat4::identity(),
             variables: Vec::new(),
+            variables_index: 0,
             particles: Vec::with_capacity(max_particles),
             next: 0,
             last_update,
@@ -329,7 +332,8 @@ impl Particles {
         model: usize,
         kind: &Rc<Emitter>,
         transform: &Mat4,
-        variables: Vec<(String, f32)>,
+        variables: Option<(u32, &[(u32, f32)])>,
+        strings: &[String],
     ) {
         let time = self.time;
         let emitter = self
@@ -340,7 +344,14 @@ impl Particles {
         emitter.active = true;
         emitter.position = transform.transform(Vec3::new(0.0, 0.0, 0.0));
         emitter.transform = *transform;
-        emitter.variables = variables;
+        let (variables_index, variables) = variables.unwrap_or((0, &[]));
+        if emitter.variables_index != variables_index {
+            emitter.variables_index = variables_index;
+            emitter.variables = variables
+                .iter()
+                .filter_map(|(name, value)| Some((strings.get(*name as usize)?.clone(), *value)))
+                .collect();
+        }
     }
 
     /// Runs the emitters this frame draws: the placed ones, and those not
