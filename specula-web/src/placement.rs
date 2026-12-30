@@ -48,6 +48,8 @@ pub use self::data::PlaceData;
 /// `PlacementSupport.DEFAULT_ANGLE`.
 const DEFAULT_ANGLE: f32 = std::f32::consts::PI * 3.0 / 4.0;
 const TOOLTIP_STYLE: &str = "sessionToolTipInstantly";
+/// `ListItem::costs` records costs in hundredths of a resource.
+const COST_SCALE: f64 = 100.0;
 
 /// The mouse over the ground while placing: the point under it, x and z in
 /// metres (none off the map), in client pixels, and the modifiers held.
@@ -230,7 +232,7 @@ impl Placement {
                     .place
                     .costs
                     .iter()
-                    .map(|&(resource, cost)| (resource, f64::from(cost / 100))),
+                    .map(|&(resource, cost)| (resource, f64::from(cost) / COST_SCALE)),
             )
         {
             self.stop();
