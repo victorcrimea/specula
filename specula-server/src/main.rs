@@ -2867,7 +2867,7 @@ pub(crate) fn serve(
 ) -> io::Result<()> {
     let mut reader = BufReader::new(stream);
     let version = feed::read_header(&mut reader)?;
-    let mut templates = HashMap::new();
+    let mut template_count = 0usize;
     let mut details = feed::Details::default();
     // The meter compresses every turn twice over, so the statistics are
     // not even gathered unless asked for.
@@ -2880,8 +2880,10 @@ pub(crate) fn serve(
                 icon,
                 player_color,
             } => {
-                hub.add_template(index, name.clone())?;
-                templates.insert(index, name);
+                hub.add_template(index, name)?;
+                if stats.is_some() {
+                    template_count += 1;
+                }
                 if let Some(icon) = icon {
                     hub.set_template_icon(index, icon);
                 }
@@ -2960,7 +2962,7 @@ pub(crate) fn serve(
                 details.end_turn();
                 if let Some((classifier, meter)) = &mut stats {
                     if let Some(summary) = classifier.observe(turn, &entities) {
-                        println!("{summary}, {} templates", templates.len());
+                        println!("{summary}, {template_count} templates");
                     }
                     if let Some(summary) = meter.observe(turn, &entities)? {
                         println!("{summary}");
