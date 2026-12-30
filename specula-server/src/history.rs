@@ -548,8 +548,8 @@ impl History {
         if let Some(stored) = self.matches.get_mut(&match_id) {
             stored.data_packed = true;
             for hash in hashes {
-                if !stored.data.contains(&hash) {
-                    stored.data.push(hash);
+                if let Err(index) = stored.data.binary_search(&hash) {
+                    stored.data.insert(index, hash);
                     self.data.entry(hash).or_default().push(match_id);
                 }
             }
@@ -887,7 +887,7 @@ impl History {
         if self
             .matches
             .get(&match_id)
-            .is_some_and(|stored| stored.data.contains(&hash))
+            .is_some_and(|stored| stored.data.binary_search(&hash).is_ok())
         {
             return Ok(());
         }
@@ -897,8 +897,10 @@ impl History {
             .join(DATA_DIR)
             .join(format!("{hash:016x}"));
         self.write(match_id, &path, bytes, protect)?;
-        if let Some(stored) = self.matches.get_mut(&match_id) {
-            stored.data.push(hash);
+        if let Some(stored) = self.matches.get_mut(&match_id)
+            && let Err(index) = stored.data.binary_search(&hash)
+        {
+            stored.data.insert(index, hash);
             self.data.entry(hash).or_default().push(match_id);
         }
         Ok(())
@@ -1038,11 +1040,10 @@ impl History {
     pub fn summary_at(&self, match_id: u64, turn: Option<u32>) -> Option<SummarySource> {
         let stored = self.matches.get(&match_id)?;
         let turn = match turn {
-            Some(turn) => *stored
-                .summaries
-                .iter()
-                .rev()
-                .find(|known| **known <= turn)?,
+            Some(turn) => {
+                let index = stored.summaries.partition_point(|known| *known <= turn);
+                *stored.summaries.get(index.checked_sub(1)?)?
+            }
             None => *stored.summaries.last()?,
         };
         let dir = self.match_dir(match_id)?;
@@ -1330,11 +1331,7 @@ fn scan_match(dir: &Path, uuid: MatchId) -> io::Result<Stored> {
             match crate::compress::pack_keys(&path) {
                 Ok(hashes) => {
                     stored.data_packed = true;
-                    for hash in hashes {
-                        if !stored.data.contains(&hash) {
-                            stored.data.push(hash);
-                        }
-                    }
+                    stored.data.extend(hashes);
                 }
                 Err(error) => eprintln!("history: cannot read {}: {error}", path.display()),
             }
@@ -1343,12 +1340,9 @@ fn scan_match(dir: &Path, uuid: MatchId) -> io::Result<Stored> {
             match crate::compress::pack_keys(&path) {
                 Ok(turns) => {
                     stored.summaries_packed = true;
-                    for turn in turns {
-                        let turn = turn as u32;
-                        if !stored.summaries.contains(&turn) {
-                            stored.summaries.push(turn);
-                        }
-                    }
+                    stored
+                        .summaries
+                        .extend(turns.into_iter().map(|turn| turn as u32));
                 }
                 Err(error) => eprintln!("history: cannot read {}: {error}", path.display()),
             }
@@ -1358,7 +1352,10 @@ fn scan_match(dir: &Path, uuid: MatchId) -> io::Result<Stored> {
             stored.replay_zip = true;
         }
     }
+    stored.data.sort_unstable();
+    stored.data.dedup();
     stored.summaries.sort_unstable();
+    stored.summaries.dedup();
     Ok(stored)
 }
 

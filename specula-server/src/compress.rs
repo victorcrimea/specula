@@ -254,6 +254,7 @@ fn pack_data(history: &Mutex<History>, match_id: u64, dir: &Path) -> io::Result<
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
         Err(error) => return Err(error),
     };
+    let mut known: HashSet<u64> = entries.iter().map(|(hash, _)| *hash).collect();
     for file in files {
         let name = file.file_name();
         let Some(hash) = name
@@ -263,7 +264,7 @@ fn pack_data(history: &Mutex<History>, match_id: u64, dir: &Path) -> io::Result<
         else {
             continue;
         };
-        if entries.iter().all(|(known, _)| *known != hash) {
+        if known.insert(hash) {
             entries.push((hash, fs::read(file.path())?));
         }
     }
@@ -288,6 +289,7 @@ fn pack_summaries(history: &Mutex<History>, match_id: u64, dir: &Path) -> io::Re
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
         Err(error) => return Err(error),
     };
+    let mut known: HashSet<u64> = entries.iter().map(|(turn, _)| *turn).collect();
     for file in files {
         let name = file.file_name();
         let Some(turn) = name
@@ -298,7 +300,7 @@ fn pack_summaries(history: &Mutex<History>, match_id: u64, dir: &Path) -> io::Re
         else {
             continue;
         };
-        if entries.iter().all(|(known, _)| *known != u64::from(turn)) {
+        if known.insert(u64::from(turn)) {
             entries.push((u64::from(turn), decompress(&fs::read(file.path())?)?));
         }
     }
