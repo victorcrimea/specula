@@ -447,5 +447,7 @@
   "too many games are being set up, try again later": "připravuje se příliš mnoho her, zkuste to později",
   "too many games are being set up from your address": "z vaší adresy se připravuje příliš mnoho her",
   "the chat is full": "chat je plný",
-  "the setup is full": "příprava hry je plná"
+  "the setup is full": "příprava hry je plná",
+  "Access key": "Přístupový klíč",
+  "Unlock": "Odemknout"
 }

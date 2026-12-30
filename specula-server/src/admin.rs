@@ -3,13 +3,16 @@
 //! flips them. Switches and bans are kept in the accounts database, so a
 //! restart keeps them and its nightly backup covers them.
 //!
-//! The page is unlocked by `--admin-key`: `/admin?key=KEY` sets a cookie,
-//! which every admin request then carries. The cookie is SameSite=Strict,
-//! so another site cannot make an admin's browser post to these routes.
+//! The page is unlocked by `--admin-key`: the key form of `/admin` posts
+//! it, and the server answers with a cookie holding a random session
+//! token (kept in memory, so a restart signs everyone out), which every
+//! admin request then carries. The key itself never is in an address or a
+//! cookie. The cookie is SameSite=Strict, so another site cannot make an
+//! admin's browser post to these routes. `/stats` has its own `Gate`.
 //!
-//! A wrong admin or stats key, or an admin cookie that is not the key,
-//! locks its address out of both for `LOCKOUT`: no key, not even the right
-//! one, is checked from there meanwhile, so a key cannot be guessed.
+//! A wrong admin or stats key locks its address out of both for
+//! `LOCKOUT`: no key, not even the right one, is checked from there
+//! meanwhile, so a key cannot be guessed.
 
 use std::collections::HashMap;
 use std::net::IpAddr;
@@ -48,6 +51,8 @@ use crate::usage::Usage;
 use crate::web;
 
 const COOKIE: &str = "specula_admin";
+/// Sessions a gate keeps; the oldest is dropped past it.
+const MAX_SESSIONS: usize = 64;
 const COOKIE_DAYS: i64 = 30;
 const LOCKOUT: Duration = Duration::from_secs(60 * 60);
 const ANONYMOUS_OFF: &str = "anonymous_off";
@@ -126,10 +131,110 @@ impl Net {
     }
 }
 
-pub struct Admin {
-    /// None: the page is off, and nothing can be banned or switched.
+/// A key-protected area: the key is posted once and traded for a random
+/// session token in a cookie, so the key stays out of addresses, logs and
+/// cookies.
+pub struct Gate {
+    /// None: the area is off.
     key: Option<String>,
+    cookie: &'static str,
+    path: &'static str,
     secure: bool,
+    /// Token -> when it was issued. In memory: a restart signs out.
+    sessions: Mutex<HashMap<String, Instant>>,
+}
+
+impl Gate {
+    pub fn new(key: Option<String>, cookie: &'static str, path: &'static str) -> Gate {
+        Gate {
+            key,
+            cookie,
+            path,
+            secure: crate::config::tuning()
+                .accounts
+                .public_url
+                .starts_with("https://"),
+            sessions: Mutex::new(HashMap::new()),
+        }
+    }
+
+    pub fn on(&self) -> bool {
+        self.key.is_some()
+    }
+
+    fn ttl() -> Duration {
+        Duration::from_secs(COOKIE_DAYS as u64 * 24 * 3600)
+    }
+
+    /// Checks `given` (a wrong one locks the address out) and, if right,
+    /// sets the session cookie.
+    pub fn login(
+        &self,
+        admin: &Admin,
+        ip: Option<IpAddr>,
+        given: &str,
+        cookies: &CookieJar<'_>,
+    ) -> bool {
+        if !admin.key_matches(ip, given, self.key.as_deref(), self.cookie) {
+            return false;
+        }
+        let token = crate::accounts::token();
+        {
+            let mut sessions = self.sessions.lock().unwrap();
+            sessions.retain(|_, issued| issued.elapsed() < Self::ttl());
+            if sessions.len() >= MAX_SESSIONS
+                && let Some(oldest) = sessions
+                    .iter()
+                    .min_by_key(|(_, issued)| **issued)
+                    .map(|(token, _)| token.clone())
+            {
+                sessions.remove(&oldest);
+            }
+            sessions.insert(token.clone(), Instant::now());
+        }
+        cookies.add(
+            Cookie::build((self.cookie, token))
+                .path(self.path)
+                .max_age(rocket::time::Duration::days(COOKIE_DAYS))
+                .same_site(SameSite::Strict)
+                .http_only(true)
+                .secure(self.secure)
+                .build(),
+        );
+        true
+    }
+
+    /// Whether the cookie holds a live session token. An unknown one (a
+    /// restart forgot it) is not a guess: it is dropped, and costs nothing.
+    pub fn authorized(&self, cookies: &CookieJar<'_>) -> bool {
+        let Some(cookie) = cookies.get(self.cookie) else {
+            return false;
+        };
+        let live = self
+            .sessions
+            .lock()
+            .unwrap()
+            .get(cookie.value())
+            .is_some_and(|issued| issued.elapsed() < Self::ttl());
+        if !live {
+            cookies.remove(Cookie::build(self.cookie).path(self.path).build());
+        }
+        live
+    }
+}
+
+/// Equal strings, without stopping at the first difference.
+fn same(a: &str, b: &str) -> bool {
+    a.len() == b.len()
+        && a.bytes()
+            .zip(b.bytes())
+            .fold(0u8, |diff, (x, y)| diff | (x ^ y))
+            == 0
+}
+
+pub struct Admin {
+    /// Off when it holds no key: nothing can be banned or switched.
+    admin: Gate,
     db: Option<Mutex<Connection>>,
     bans: RwLock<Vec<Ban>>,
     /// Addresses (`lockout_prefix`) that gave a wrong key, and since when.
@@ -140,8 +245,7 @@ pub struct Admin {
 impl Admin {
     pub fn off() -> Admin {
         Admin {
-            key: None,
-            secure: false,
+            admin: Gate::new(None, COOKIE, "/"),
             db: None,
             bans: RwLock::new(Vec::new()),
             lockouts: Mutex::new(HashMap::new()),
@@ -181,11 +285,7 @@ impl Admin {
         crate::metrics::admin_switch("anonymous_play", on(ANONYMOUS_OFF));
         crate::metrics::admin_switch("new_games", on(NEW_GAMES_OFF));
         let admin = Admin {
-            key: Some(key),
-            secure: crate::config::tuning()
-                .accounts
-                .public_url
-                .starts_with("https://"),
+            admin: Gate::new(Some(key), COOKIE, "/"),
             db: Some(Mutex::new(connection)),
             bans: RwLock::new(bans),
             lockouts: Mutex::new(HashMap::new()),
@@ -196,7 +296,7 @@ impl Admin {
 
     /// One line for the startup log.
     pub fn summary(&self, registry: &Registry) -> String {
-        if self.key.is_none() {
+        if !self.admin.on() {
             return "admin page off (no --admin-key)".to_string();
         }
         let mut switches = Vec::new();
@@ -237,13 +337,18 @@ impl Admin {
             .any(|ban| ban.kind == Kind::Discord && ban.value == subject)
     }
 
-    /// Whether the admin cookie holds the key; a cookie that does not is a
-    /// guess, as a wrong `?key=` is.
-    pub fn authorized(&self, cookies: &CookieJar<'_>, ip: Option<IpAddr>) -> bool {
-        let Some(cookie) = cookies.get(COOKIE) else {
-            return false;
-        };
-        self.key_matches(ip, cookie.value(), self.key.as_deref(), "admin cookie")
+    /// Whether the admin cookie holds a live session token.
+    pub fn authorized(&self, cookies: &CookieJar<'_>) -> bool {
+        self.admin.authorized(cookies)
+    }
+
+    pub fn on(&self) -> bool {
+        self.admin.on()
+    }
+
+    /// Posts the admin key; true if the session cookie was set.
+    pub fn login(&self, ip: Option<IpAddr>, given: &str, cookies: &CookieJar<'_>) -> bool {
+        self.admin.login(self, ip, given, cookies)
     }
 
     /// Whether `given` is `expected`, from an address not locked out; a
@@ -262,7 +367,7 @@ impl Admin {
         if prefix.is_some_and(|prefix| lockouts.contains_key(&prefix)) {
             return false;
         }
-        if expected == Some(given) {
+        if expected.is_some_and(|expected| same(expected, given)) {
             return true;
         }
         // With no address there is nothing to lock out; behind the tunnel
@@ -549,7 +654,7 @@ impl<'r> FromRequest<'r> for AdminKey {
         let authorized = request
             .rocket()
             .state::<Arc<Admin>>()
-            .is_some_and(|admin| admin.authorized(request.cookies(), client_ip(request)));
+            .is_some_and(|admin| admin.authorized(request.cookies()));
         if authorized {
             Outcome::Success(AdminKey)
         } else {
@@ -562,28 +667,56 @@ impl<'r> FromRequest<'r> for AdminKey {
 #[response(content_type = "json")]
 pub struct StateJson(String, Header<'static>);
 
-/// `/admin?key=KEY` stores the key in the admin cookie and drops it from
-/// the address bar; `/admin` with the cookie is the page.
-#[rocket::get("/admin?<key>", rank = 1)]
+#[derive(rocket::FromForm)]
+pub struct KeyForm<'r> {
+    pub key: &'r str,
+}
+
+/// The key form, shared by `/admin` and `/stats`: it posts to the page it
+/// is on. Not cached, nor indexed.
+pub async fn key_page(
+    pkg: &web::Pkg,
+    assets: &web::AssetsSize,
+    atlases: &web::AtlasVersions,
+    usage: &Usage,
+    cookies: &CookieJar<'_>,
+    referrer: Referrer,
+) -> Option<AdminPage> {
+    let html = web::render("key.html", pkg, assets, atlases, usage, cookies, referrer).await?;
+    Some(AdminPage(html, Header::new("Cache-Control", "no-store")))
+}
+
+/// Without a session, `/admin` asks for the key; with the admin off it is
+/// a 404.
+#[rocket::get("/admin", rank = 3)]
+pub async fn form(
+    admin: &State<Arc<Admin>>,
+    pkg: &State<web::Pkg>,
+    assets: &State<web::AssetsSize>,
+    atlases: &State<web::AtlasVersions>,
+    usage: &State<Arc<Usage>>,
+    cookies: &CookieJar<'_>,
+    referrer: Referrer,
+) -> Option<AdminPage> {
+    if !admin.on() {
+        return None;
+    }
+    key_page(pkg, assets, atlases, usage, cookies, referrer).await
+}
+
+/// A right key sets the session cookie; either way the page is asked for
+/// again.
+#[rocket::post("/admin", data = "<form>")]
 pub fn login(
-    key: &str,
+    form: Form<KeyForm<'_>>,
     admin: &State<Arc<Admin>>,
     cookies: &CookieJar<'_>,
     ip: ClientIp,
 ) -> Option<Redirect> {
-    if !admin.key_matches(ip.0, key, admin.key.as_deref(), "admin key") {
+    if !admin.on() {
         return None;
     }
-    let expected = admin.key.as_deref()?;
-    cookies.add(
-        Cookie::build((COOKIE, expected.to_string()))
-            .path("/")
-            .max_age(rocket::time::Duration::days(COOKIE_DAYS))
-            .same_site(SameSite::Strict)
-            .http_only(true)
-            .secure(admin.secure)
-            .build(),
-    );
+    admin.login(ip.0, form.key, cookies);
     Some(Redirect::to("/admin"))
 }
 

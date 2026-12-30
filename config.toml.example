@@ -44,8 +44,8 @@ port_base = 20777
 # Observer connections summed over every match; 0 refuses them all
 # (--max-observers).
 max_observers = 100
-# The key of the admin page, /admin?key=KEY (--admin-key). Empty
-# turns it off.
+# The key of the admin page (--admin-key), asked for by the form at
+# /admin. Empty turns the page off.
 admin_key = ""
 # The request header that holds the visitor's IP address, which the
 # admin page shows and bans by. Only a proxy that sets it on every
@@ -118,7 +118,8 @@ summary_cache = 8
 [usage]
 # Where visits and feedback are logged (--usage).
 dir = "usage"
-# The key /stats?key=KEY wants (--stats-key). Empty turns /stats off.
+# The key the form at /stats asks for (--stats-key). Empty turns
+# /stats off.
 stats_key = ""
 # Monthly event logs kept (events-YYYY-MM.log); older ones are
 # deleted. 0 keeps every month.

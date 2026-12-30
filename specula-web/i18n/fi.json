@@ -447,5 +447,7 @@
   "too many games are being set up, try again later": "liian monta peliä valmistellaan, yritä myöhemmin uudelleen",
   "too many games are being set up from your address": "osoitteestasi valmistellaan liian monta peliä",
   "the chat is full": "keskustelu on täynnä",
-  "the setup is full": "pelin valmistelu on täynnä"
+  "the setup is full": "pelin valmistelu on täynnä",
+  "Access key": "Käyttöavain",
+  "Unlock": "Avaa"
 }

@@ -447,5 +447,7 @@
   "too many games are being set up, try again later": "reason a game cannot start, shown after 'Cannot start the game:'; the server already has as many setups open as it allows, so the visitor should try again later",
   "too many games are being set up from your address": "reason a game cannot start, shown after 'Cannot start the game:'; the visitor's network address already has as many setups open as the server allows",
   "the chat is full": "refusal shown in a running match's chat when the match already holds as many members as it allows; watching still works",
-  "the setup is full": "refusal shown on the setup page when the setup already holds as many members as it allows"
+  "the setup is full": "refusal shown on the setup page when the setup already holds as many members as it allows",
+  "Access key": "accessible name and page title of the password box on the operator's key form (/admin, /stats)",
+  "Unlock": "button of the operator's key form that sends the key and opens the admin or stats page"
 }

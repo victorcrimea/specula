@@ -447,5 +447,7 @@
   "too many games are being set up, try again later": "προετοιμάζονται πάρα πολλά παιχνίδια, δοκιμάστε ξανά αργότερα",
   "too many games are being set up from your address": "προετοιμάζονται πάρα πολλά παιχνίδια από τη διεύθυνσή σας",
   "the chat is full": "η συνομιλία είναι γεμάτη",
-  "the setup is full": "η προετοιμασία του παιχνιδιού είναι γεμάτη"
+  "the setup is full": "η προετοιμασία του παιχνιδιού είναι γεμάτη",
+  "Access key": "Κλειδί πρόσβασης",
+  "Unlock": "Ξεκλείδωμα"
 }

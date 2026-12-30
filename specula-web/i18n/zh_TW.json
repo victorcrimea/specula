@@ -447,5 +447,7 @@
   "too many games are being set up, try again later": "正在準備的遊戲過多，請稍後再試",
   "too many games are being set up from your address": "您的位址正在準備的遊戲過多",
   "the chat is full": "聊天已滿",
-  "the setup is full": "遊戲準備已滿"
+  "the setup is full": "遊戲準備已滿",
+  "Access key": "存取金鑰",
+  "Unlock": "解鎖"
 }

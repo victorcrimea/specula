@@ -45,7 +45,6 @@ use serde_json::Value;
 use serde_json::json;
 
 use crate::admin::Admin;
-use crate::admin::ClientIp;
 use crate::challenge::Challenges;
 use crate::nickname::Nickname;
 use crate::usage;
@@ -579,7 +578,7 @@ impl<'r> FromRequest<'r> for Player {
         let admin = request
             .rocket()
             .state::<Arc<Admin>>()
-            .is_some_and(|admin| admin.authorized(cookies, ip));
+            .is_some_and(|admin| admin.authorized(cookies));
         Outcome::Success(Player {
             id,
             account,
@@ -610,7 +609,6 @@ pub async fn discord_callback(
     accounts: &State<Arc<Accounts>>,
     admin: &State<Arc<Admin>>,
     cookies: &CookieJar<'_>,
-    ip: ClientIp,
 ) -> Option<Redirect> {
     let failed = || {
         crate::metrics::signin("failed");
@@ -647,7 +645,7 @@ pub async fn discord_callback(
     };
     // Checked before the account, so deleting a banned account and signing
     // up again does not get round it.
-    if !admin.authorized(cookies, ip.0) && admin.discord_banned(&subject) {
+    if !admin.authorized(cookies) && admin.discord_banned(&subject) {
         crate::metrics::banned_refusal("signin");
         return Some(Redirect::to("/?signin=banned"));
     }
@@ -1062,7 +1060,7 @@ fn hex(bytes: &[u8]) -> String {
     text
 }
 
-fn token() -> String {
+pub(crate) fn token() -> String {
     hex(&rand::thread_rng().r#gen::<[u8; 32]>())
 }
 

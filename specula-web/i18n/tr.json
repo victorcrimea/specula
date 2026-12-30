@@ -447,5 +447,7 @@
   "too many games are being set up, try again later": "çok fazla oyun hazırlanıyor, daha sonra tekrar deneyin",
   "too many games are being set up from your address": "adresinizden çok fazla oyun hazırlanıyor",
   "the chat is full": "sohbet dolu",
-  "the setup is full": "oyun hazırlığı dolu"
+  "the setup is full": "oyun hazırlığı dolu",
+  "Access key": "Erişim anahtarı",
+  "Unlock": "Kilidi aç"
 }

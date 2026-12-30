@@ -391,6 +391,7 @@ async fn main() {
                 catalog_json,
                 beat,
                 stats,
+                stats_login,
                 web::index,
                 web::page,
                 web::pkg_file,
@@ -409,6 +410,7 @@ async fn main() {
                 accounts::signin_password,
                 accounts::signout,
                 accounts::delete,
+                admin::form,
                 admin::login,
                 admin::page,
                 admin::state,
@@ -2312,15 +2314,13 @@ async fn feedback(
 }
 
 /// For the operator only, as `/stats`.
-#[rocket::get("/stats/shot/<name>?<key>")]
+#[rocket::get("/stats/shot/<name>")]
 async fn stats_shot(
     name: &str,
-    key: Option<&str>,
     usage: &State<Arc<Usage>>,
-    admin: &State<Arc<Admin>>,
-    ip: ClientIp,
+    cookies: &CookieJar<'_>,
 ) -> Option<(rocket::http::ContentType, rocket::fs::NamedFile)> {
-    if !usage.authorized(admin, ip.0, key) {
+    if !usage.authorized(cookies) {
         return None;
     }
     let file = rocket::fs::NamedFile::open(usage.shot_path(name)?)
@@ -2329,27 +2329,64 @@ async fn stats_shot(
     Some((rocket::http::ContentType::JPEG, file))
 }
 
-/// For the operator only: 404 unless `key` is `--stats-key`; with
-/// `feedback`, the feedback people sent instead of the usage.
-#[rocket::get("/stats?<key>&<feedback>")]
-fn stats(
-    key: Option<&str>,
+#[derive(rocket::Responder)]
+enum StatsReply {
+    Report(MatchInfo),
+    Form(admin::AdminPage),
+}
+
+/// For the operator only: without the stats session, the key form (404
+/// when `--stats-key` is off); with `feedback`, the feedback people sent
+/// instead of the usage.
+#[allow(clippy::too_many_arguments)]
+#[rocket::get("/stats?<feedback>")]
+async fn stats(
     feedback: Option<&str>,
     usage: &State<Arc<Usage>>,
+    pkg: &State<web::Pkg>,
+    assets: &State<web::AssetsSize>,
+    atlases: &State<web::AtlasVersions>,
+    cookies: &CookieJar<'_>,
+    referrer: usage::Referrer,
+) -> Option<StatsReply> {
+    if !usage.stats_on() {
+        return None;
+    }
+    if !usage.authorized(cookies) {
+        let page = admin::key_page(pkg, assets, atlases, usage, cookies, referrer).await?;
+        return Some(StatsReply::Form(page));
+    }
+    Some(StatsReply::Report(MatchInfo(
+        if feedback.is_some() {
+            usage.feedback_report()
+        } else {
+            usage.report()
+        },
+        // Nor kept by Cloudflare, which would show it without a session.
+        Header::new("Cache-Control", "no-store"),
+    )))
+}
+
+/// A right key sets the stats session cookie; either way the report is
+/// asked for again.
+#[rocket::post("/stats?<feedback>", data = "<form>")]
+fn stats_login(
+    feedback: Option<&str>,
+    form: rocket::form::Form<admin::KeyForm<'_>>,
+    usage: &State<Arc<Usage>>,
     admin: &State<Arc<Admin>>,
+    cookies: &CookieJar<'_>,
     ip: ClientIp,
-) -> Option<MatchInfo> {
-    usage.authorized(admin, ip.0, key).then(|| {
-        MatchInfo(
-            if feedback.is_some() {
-                usage.feedback_report(key.unwrap_or(""))
-            } else {
-                usage.report()
-            },
-            // Nor kept by Cloudflare, which would show it without the key.
-            Header::new("Cache-Control", "no-store"),
-        )
-    })
+) -> Option<rocket::response::Redirect> {
+    if !usage.stats_on() {
+        return None;
+    }
+    usage.login(admin, ip.0, form.key, cookies);
+    Some(rocket::response::Redirect::to(if feedback.is_some() {
+        "/stats?feedback=1"
+    } else {
+        "/stats"
+    }))
 }
 
 /// `private`: a seat's segment depends on the cookie, which a shared cache

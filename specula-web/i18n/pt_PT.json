@@ -447,5 +447,7 @@
   "too many games are being set up, try again later": "estão a ser preparados demasiados jogos, tente novamente mais tarde",
   "too many games are being set up from your address": "estão a ser preparados demasiados jogos a partir do seu endereço",
   "the chat is full": "o chat está cheio",
-  "the setup is full": "a preparação do jogo está cheia"
+  "the setup is full": "a preparação do jogo está cheia",
+  "Access key": "Chave de acesso",
+  "Unlock": "Desbloquear"
 }

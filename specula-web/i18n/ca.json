@@ -447,5 +447,7 @@
   "too many games are being set up, try again later": "massa partides s'estan preparant, torna-ho a provar més tard",
   "too many games are being set up from your address": "massa partides s'estan preparant des de la teva adreça",
   "the chat is full": "el xat és ple",
-  "the setup is full": "la partida en preparació és plena"
+  "the setup is full": "la partida en preparació és plena",
+  "Access key": "Clau d'accés",
+  "Unlock": "Desbloqueja"
 }

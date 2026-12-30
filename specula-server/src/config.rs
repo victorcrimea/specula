@@ -232,8 +232,8 @@ pub struct HostingSection {
     /// Observer connections summed over every match; 0 refuses them all
     /// (--max-observers).
     pub max_observers: u32,
-    /// The key of the admin page, /admin?key=KEY (--admin-key). Empty
-    /// turns it off.
+    /// The key of the admin page (--admin-key), asked for by the form at
+    /// /admin. Empty turns the page off.
     pub admin_key: String,
     /// The request header that holds the visitor's IP address, which the
     /// admin page shows and bans by. Only a proxy that sets it on every
@@ -350,7 +350,8 @@ impl Default for HistorySection {
 pub struct UsageSection {
     /// Where visits and feedback are logged (--usage).
     pub dir: PathBuf,
-    /// The key /stats?key=KEY wants (--stats-key). Empty turns /stats off.
+    /// The key the form at /stats asks for (--stats-key). Empty turns
+    /// /stats off.
     pub stats_key: String,
     /// Monthly event logs kept (events-YYYY-MM.log); older ones are
     /// deleted. 0 keeps every month.

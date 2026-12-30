@@ -447,5 +447,7 @@
   "too many games are being set up, try again later": "för många spel förbereds, försök igen senare",
   "too many games are being set up from your address": "för många spel förbereds från din adress",
   "the chat is full": "chatten är full",
-  "the setup is full": "spelförberedelsen är full"
+  "the setup is full": "spelförberedelsen är full",
+  "Access key": "Åtkomstnyckel",
+  "Unlock": "Lås upp"
 }

@@ -65,6 +65,7 @@ use rocket::request::FromRequest;
 use rocket::request::Outcome;
 
 use crate::admin::Admin;
+use crate::admin::Gate;
 use crate::limit::Limiter;
 use crate::play::Play;
 
@@ -172,8 +173,8 @@ pub struct Usage {
     dir: PathBuf,
     file: Mutex<MonthLog>,
     beacons: Mutex<Limiter<BeaconKey>>,
-    /// None: `/stats` is not served.
-    key: Option<String>,
+    /// Off: `/stats` is not served.
+    stats: Gate,
     live: AtomicUsize,
     /// A stored match is counted once per visitor: the client polls the
     /// open match's info while it plays.
@@ -214,7 +215,7 @@ impl Usage {
             dir,
             file: Mutex::new(MonthLog { month, file }),
             beacons: Mutex::new(Limiter::new(BEACON_WINDOW)),
-            key,
+            stats: Gate::new(key, "specula_stats", "/stats"),
             live: AtomicUsize::new(0),
             replays: Mutex::new(HashSet::new()),
             joins: Mutex::new(HashSet::new()),
@@ -229,7 +230,7 @@ impl Usage {
             "usage logged to {}/{LOG_PREFIX}YYYY-MM{LOG_SUFFIX} ({} months kept), /stats {}",
             self.dir.display(),
             crate::config::tuning().usage.keep_months,
-            if self.key.is_some() {
+            if self.stats.on() {
                 "served with --stats-key"
             } else {
                 "off (no --stats-key)"
@@ -453,9 +454,8 @@ impl Usage {
             })
     }
 
-    /// The newest feedback first, for the operator; `key` goes into the
-    /// screenshots' links.
-    pub fn feedback_report(&self, key: &str) -> String {
+    /// The newest feedback first, for the operator.
+    pub fn feedback_report(&self) -> String {
         let text = fs::read_to_string(self.dir.join(FEEDBACK_LOG)).unwrap_or_default();
         let mut out = String::new();
         let lines: Vec<&str> = text.lines().collect();
@@ -475,7 +475,7 @@ impl Usage {
                 "{at} UTC visitor {visitor} page {page} match {match_id} contact {contact}"
             );
             if *shot != "-" {
-                let _ = writeln!(out, "  screenshot: /stats/shot/{shot}?key={key}");
+                let _ = writeln!(out, "  screenshot: /stats/shot/{shot}");
             }
             let _ = writeln!(out, "  {}\n", text.replace("\\n", "\n  "));
         }
@@ -581,10 +581,24 @@ impl Usage {
         }
     }
 
-    /// A wrong key locks the address out (`Admin::key_matches`); none is
-    /// a plain visit, not a guess.
-    pub fn authorized(&self, admin: &Admin, ip: Option<IpAddr>, key: Option<&str>) -> bool {
-        key.is_some_and(|key| admin.key_matches(ip, key, self.key.as_deref(), "stats key"))
+    /// Whether the cookie holds a live stats session.
+    pub fn authorized(&self, cookies: &CookieJar<'_>) -> bool {
+        self.stats.authorized(cookies)
+    }
+
+    pub fn stats_on(&self) -> bool {
+        self.stats.on()
+    }
+
+    /// Posts the stats key; true if the session cookie was set.
+    pub fn login(
+        &self,
+        admin: &Admin,
+        ip: Option<IpAddr>,
+        given: &str,
+        cookies: &CookieJar<'_>,
+    ) -> bool {
+        self.stats.login(admin, ip, given, cookies)
     }
 
     pub fn report(&self) -> String {

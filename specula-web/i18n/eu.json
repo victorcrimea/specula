@@ -447,5 +447,7 @@
   "too many games are being set up, try again later": "joko gehiegi prestatzen ari dira, saiatu berriro geroago",
   "too many games are being set up from your address": "joko gehiegi prestatzen ari dira zure helbidetik",
   "the chat is full": "txata beteta dago",
-  "the setup is full": "jokoaren prestaketa beteta dago"
+  "the setup is full": "jokoaren prestaketa beteta dago",
+  "Access key": "Sarbide-gakoa",
+  "Unlock": "Desblokeatu"
 }

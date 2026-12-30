@@ -1,0 +1,29 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<script src="/i18n.js"></script>
+<title data-i18n>Access key</title>
+<style>
+html, body { margin: 0; min-height: 100%; background: #0f1214; color: #e6e9eb;
+  font: 14px system-ui, sans-serif; }
+main { max-width: 360px; margin: 0 auto; padding: 48px 16px; }
+form { display: flex; gap: 8px; }
+input, button { font: inherit; color: #e6e9eb; background: rgba(15, 18, 20, 0.85);
+  border: 1px solid #3a4248; border-radius: 4px; padding: 4px 8px; }
+input { flex: 1; min-width: 0; }
+button { cursor: pointer; }
+</style>
+</head>
+<body>
+<main>
+<form method="post">
+<input name="key" type="password" required autofocus autocomplete="current-password"
+  data-i18n-attrs="aria-label" aria-label="Access key">
+<button type="submit" data-i18n>Unlock</button>
+</form>
+</main>
+</body>
+</html>

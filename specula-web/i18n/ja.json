@@ -447,5 +447,7 @@
   "too many games are being set up, try again later": "準備中のゲームが多すぎます。後でもう一度お試しください",
   "too many games are being set up from your address": "お使いのアドレスから準備中のゲームが多すぎます",
   "the chat is full": "チャットは満員です",
-  "the setup is full": "ゲームの準備は満員です"
+  "the setup is full": "ゲームの準備は満員です",
+  "Access key": "アクセスキー",
+  "Unlock": "ロック解除"
 }
