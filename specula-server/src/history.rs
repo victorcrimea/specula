@@ -258,17 +258,23 @@ pub struct StoredInfo {
     pub replay: bool,
 }
 
+/// A match shorter than this with no recorded outcome did not finish, since
+/// a match nobody played out is cut short within moments.
+const RESOLVED_MIN_SECS: u32 = 120;
+
+fn is_resolved(meta: Option<&Meta>, duration_secs: u32) -> bool {
+    meta.is_some_and(|meta| {
+        meta.decided
+            .unwrap_or(duration_secs >= RESOLVED_MIN_SECS && !meta.players.is_empty())
+    })
+}
+
 impl StoredInfo {
     /// Whether the match reached a result. A record from before the outcome
     /// was stored is judged by its length and players, since a match
     /// nobody played out is cut short within moments.
     pub fn resolved(&self) -> bool {
-        const MIN_SECS: u32 = 120;
-        let Some(meta) = &self.meta else {
-            return false;
-        };
-        meta.decided
-            .unwrap_or(self.duration_secs >= MIN_SECS && !meta.players.is_empty())
+        is_resolved(self.meta.as_ref(), self.duration_secs)
     }
 }
 
@@ -690,6 +696,14 @@ impl History {
             .iter()
             .rev()
             .filter(|(id, _)| !self.live.contains(id))
+            .filter(|(_, stored)| {
+                let duration_secs = stored.meta.as_ref().map_or_else(
+                    || stored.segments as u32 * SEGMENT_SECS,
+                    |meta| meta.duration_secs,
+                );
+                unfinished || is_resolved(stored.meta.as_ref(), duration_secs)
+            })
+            .filter(|(_, stored)| demo || !stored.meta.as_ref().is_some_and(|meta| meta.demo))
             .map(|(match_id, stored)| {
                 let meta = stored.meta.clone();
                 StoredInfo {
@@ -703,9 +717,7 @@ impl History {
                     meta,
                     replay: stored.replay,
                 }
-            })
-            .filter(|info| unfinished || info.resolved())
-            .filter(|info| demo || !info.meta.as_ref().is_some_and(|meta| meta.demo));
+            });
         let listed = finished.by_ref().take(limit).collect();
         (listed, finished.next().is_some())
     }
