@@ -221,10 +221,7 @@ impl Control {
 struct Run {
     /// The comment over the runs of its set, on the set's first run.
     set: Option<&'static str>,
-    /// English, in the JSONC report.
     name: String,
-    /// Translated, in the status line.
-    status: String,
     base: &'static str,
     /// The controls it changes from `base`.
     changed: Vec<usize>,
@@ -250,8 +247,6 @@ struct Running {
     runs: Vec<Run>,
     index: usize,
     phase: Phase,
-    /// The run index and measuring state last written to the status line.
-    shown: Option<(usize, bool)>,
     original: Vec<String>,
     was_paused: bool,
     was_live: bool,
@@ -353,7 +348,6 @@ impl Bench {
             runs,
             index: 0,
             phase: Phase::Apply,
-            shown: None,
             original,
             was_paused,
             was_live,
@@ -393,7 +387,6 @@ impl Bench {
         let push = |runs: &mut Vec<Run>,
                     set: &mut Option<&'static str>,
                     name: String,
-                    status: String,
                     base: &'static str,
                     changed: Vec<usize>,
                     values: Vec<String>| {
@@ -403,24 +396,18 @@ impl Bench {
             runs.push(Run {
                 set: set.take(),
                 name,
-                status,
                 base,
                 changed,
                 values,
                 repeat: None,
             });
         };
-        let describe = |values: &[String], changed: &[usize], translated: bool| -> String {
+        let describe = |values: &[String], changed: &[usize]| -> String {
             changed
                 .iter()
                 .map(|&i| {
                     let control = &self.controls[i];
-                    let name = if translated {
-                        lang::translate(control.name)
-                    } else {
-                        control.name.to_string()
-                    };
-                    format!("{name}: {}", control.show(&values[i]))
+                    format!("{}: {}", control.name, control.show(&values[i]))
                 })
                 .collect::<Vec<_>>()
                 .join(", ")
@@ -433,7 +420,6 @@ impl Bench {
             &mut runs,
             &mut set,
             "Min".into(),
-            lang::translate("Min"),
             "min",
             Vec::new(),
             min.clone(),
@@ -442,7 +428,6 @@ impl Bench {
             &mut runs,
             &mut set,
             "Balanced".into(),
-            lang::translate("Balanced"),
             "balanced",
             Vec::new(),
             balanced,
@@ -451,7 +436,6 @@ impl Bench {
             &mut runs,
             &mut set,
             "Max".into(),
-            lang::translate("Max"),
             "max",
             Vec::new(),
             max.clone(),
@@ -460,7 +444,6 @@ impl Bench {
             &mut runs,
             &mut set,
             "Current".into(),
-            lang::translate("Current"),
             "current",
             Vec::new(),
             original.to_vec(),
@@ -492,13 +475,8 @@ impl Bench {
             values[i] = toggled(&min, i);
             changed.push(i);
             changed.sort_unstable();
-            let name = format!("Min, {}", describe(&values, &changed, false));
-            let status = format!(
-                "{}, {}",
-                lang::translate("Min"),
-                describe(&values, &changed, true)
-            );
-            push(&mut runs, &mut set, name, status, "min", changed, values);
+            let name = format!("Min, {}", describe(&values, &changed));
+            push(&mut runs, &mut set, name, "min", changed, values);
         }
 
         let mut set = Some("From Max, one setting changed at a time");
@@ -508,13 +486,8 @@ impl Bench {
             }
             let mut values = max.clone();
             values[i] = toggled(&max, i);
-            let name = format!("Max, {}", describe(&values, &[i], false));
-            let status = format!(
-                "{}, {}",
-                lang::translate("Max"),
-                describe(&values, &[i], true)
-            );
-            push(&mut runs, &mut set, name, status, "max", vec![i], values);
+            let name = format!("Max, {}", describe(&values, &[i]));
+            push(&mut runs, &mut set, name, "max", vec![i], values);
         }
 
         let mut set = Some("From Max, the levels of shadows, their cutoff and textures");
@@ -525,26 +498,16 @@ impl Bench {
             for (value, _) in self.controls[i].options() {
                 let mut values = max.clone();
                 values[i] = value;
-                let name = format!("Max, {}", describe(&values, &[i], false));
-                let status = format!(
-                    "{}, {}",
-                    lang::translate("Max"),
-                    describe(&values, &[i], true)
-                );
-                push(&mut runs, &mut set, name, status, "max", vec![i], values);
+                let name = format!("Max, {}", describe(&values, &[i]));
+                push(&mut runs, &mut set, name, "max", vec![i], values);
             }
         }
         if let Some(i) = index("shadowscutoff") {
             for cutoff in CUTOFFS {
                 let mut values = max.clone();
                 values[i] = cutoff.into();
-                let name = format!("Max, {} m", describe(&values, &[i], false));
-                let status = format!(
-                    "{}, {} m",
-                    lang::translate("Max"),
-                    describe(&values, &[i], true)
-                );
-                push(&mut runs, &mut set, name, status, "max", vec![i], values);
+                let name = format!("Max, {} m", describe(&values, &[i]));
+                push(&mut runs, &mut set, name, "max", vec![i], values);
             }
         }
 
@@ -559,20 +522,14 @@ impl Bench {
                 values[scale] = value.into();
                 values[upscale] = technique.into();
                 let changed = vec![scale, upscale];
-                let name = format!("Max, {}", describe(&values, &changed, false));
-                let status = format!(
-                    "{}, {}",
-                    lang::translate("Max"),
-                    describe(&values, &changed, true)
-                );
-                push(&mut runs, &mut set, name, status, "max", changed, values);
+                let name = format!("Max, {}", describe(&values, &changed));
+                push(&mut runs, &mut set, name, "max", changed, values);
             }
         }
 
         let repeat = |n: u32| Run {
             set: None,
             name: format!("Max (repeat {n})"),
-            status: lang::translate("Max"),
             base: "max",
             changed: Vec::new(),
             values: max.clone(),
@@ -661,29 +618,23 @@ impl Bench {
             self.finish(app);
             return;
         }
-        let Some(running) = &mut self.running else {
+        let Some(running) = &self.running else {
             return;
         };
-        let measuring = matches!(running.phase, Phase::Measure { .. });
-        if running.shown != Some((running.index, measuring)) {
-            running.shown = Some((running.index, measuring));
-            let phase = if measuring {
-                lang::translate("measuring")
-            } else {
-                lang::translate("warming up")
-            };
-            let run = &running.runs[running.index];
-            let text = lang::format(
-                &lang::translate("Run %(index)s/%(total)s, %(phase)s: %(name)s"),
-                &[
-                    ("index", &(running.index + 1).to_string()),
-                    ("total", &running.runs.len().to_string()),
-                    ("phase", &phase),
-                    ("name", &run.status),
-                ],
-            );
-            self.status.set_text_content(Some(&text));
-        }
+        let run = &running.runs[running.index];
+        let phase = match running.phase {
+            Phase::Apply | Phase::Settle { .. } => lang::translate("warming up"),
+            Phase::Measure { .. } => lang::translate("measuring"),
+        };
+        self.status.set_text_content(Some(&lang::format(
+            &lang::translate("Run %(index)s/%(total)s, %(phase)s: %(name)s"),
+            &[
+                ("index", &(running.index + 1).to_string()),
+                ("total", &running.runs.len().to_string()),
+                ("phase", &phase),
+                ("name", &run.name),
+            ],
+        )));
         let app = &mut *app.borrow_mut();
         // Drawn every frame, as a paused scene otherwise is not.
         app.dirty = true;
