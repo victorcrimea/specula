@@ -658,6 +658,8 @@ struct Entities {
     /// By template, as `templates`.
     template_details: Vec<Option<TemplateDetails>>,
     strings: Vec<String>,
+    /// `strings` lower-cased, for the animation names.
+    strings_lower: Vec<Rc<str>>,
     variant_sets: Vec<VariantSet>,
     variable_sets: Vec<VariableSet>,
     range_sets: Vec<RangeSet>,
@@ -2391,8 +2393,8 @@ impl Field {
 
     /// How `place_model` draws the entity at `level`.
     fn entity_state(&self, id: u32, dot: &Dot, progress: f32, level: usize) -> EntityState {
-        let state = string(&self.entities.strings, dot.animation)
-            .map_or_else(|| "idle".to_string(), str::to_lowercase);
+        let state = lower_string(&self.entities.strings_lower, dot.animation)
+            .unwrap_or_else(|| Rc::from(IDLE));
         let mut pick = DefaultHasher::new();
         (id, dot.animation_turn).hash(&mut pick);
         EntityState {
@@ -2613,8 +2615,8 @@ impl Field {
             Get::Ready(mesh) => mesh,
             Get::Pending | Get::Missing => return None,
         };
-        let state = string(&self.entities.strings, dot.animation)
-            .map_or_else(|| "idle".to_string(), str::to_lowercase);
+        let state = lower_string(&self.entities.strings_lower, dot.animation)
+            .unwrap_or_else(|| Rc::from(IDLE));
         let mut pick = DefaultHasher::new();
         (id, dot.animation_turn).hash(&mut pick);
         let (chosen, data) = self.root_animation(&model, &root_mesh, &state, pick.finish())??;
@@ -3383,8 +3385,8 @@ impl Field {
             (f32::from(dot.construction) / 255.0 - 1.0) * height
         };
         transform.translate(Vec3::new(x, y + sink, z));
-        let state = string(&self.entities.strings, dot.animation)
-            .map_or_else(|| "idle".to_string(), str::to_lowercase);
+        let state = lower_string(&self.entities.strings_lower, dot.animation)
+            .unwrap_or_else(|| Rc::from(IDLE));
         let mut pick = DefaultHasher::new();
         (id, dot.animation_turn).hash(&mut pick);
         let entity = EntityState {
@@ -4102,7 +4104,7 @@ impl Field {
             dot,
             turn: self.entities.turn,
             progress: place.progress,
-            state: "idle".to_string(),
+            state: Rc::from(IDLE),
             pick: 0,
             color: owner_color(&dot, &self.palette),
             // Impostors are for entities; a projectile is too small to
@@ -4793,6 +4795,7 @@ impl View for Field {
             entities.templates.clear();
             entities.template_details.clear();
             entities.strings.clear();
+            entities.strings_lower.clear();
             entities.variant_sets.clear();
             entities.variable_sets.clear();
             entities.range_sets.clear();
@@ -4815,11 +4818,17 @@ impl View for Field {
             .extend(scene.template_details[known..].iter().copied());
         if scene.strings.len() < entities.strings.len() {
             entities.strings.clear();
+            entities.strings_lower.clear();
         }
         let known = entities.strings.len();
         entities
             .strings
             .extend(scene.strings[known..].iter().cloned());
+        entities.strings_lower.extend(
+            scene.strings[known..]
+                .iter()
+                .map(|text| Rc::from(text.to_lowercase())),
+        );
         if scene.variant_sets.len() < entities.variant_sets.len() {
             entities.variant_sets.clear();
         }
@@ -6204,7 +6213,7 @@ struct EntityState {
     turn: u32,
     progress: f32,
     /// The animation name, lower case.
-    state: String,
+    state: Rc<str>,
     /// Stands in for the engine's `rand`, so a unit keeps its choice from
     /// frame to frame.
     pick: u64,
@@ -6323,6 +6332,16 @@ fn string(strings: &[String], index: u32) -> Option<&str> {
         .checked_sub(1)
         .and_then(|index| strings.get(index))
         .map(String::as_str)
+}
+
+/// The animation the engine always has.
+const IDLE: &str = "idle";
+
+fn lower_string(strings: &[Rc<str>], index: u32) -> Option<Rc<str>> {
+    (index as usize)
+        .checked_sub(1)
+        .and_then(|index| strings.get(index))
+        .cloned()
 }
 
 fn pose_bind_group(

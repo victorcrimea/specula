@@ -85,7 +85,7 @@ pub struct Request {
     pub model: Rc<Model>,
     pub dot: Dot,
     /// The animation name, lower case.
-    pub state: String,
+    pub state: Rc<str>,
     pub pick: u64,
     /// The bounding sphere in the model's own space.
     pub radius: f32,
