@@ -24,8 +24,11 @@ pub fn decode(bytes: &[u8]) -> Result<IconAtlas, &'static str> {
     }
     let width = cursor.u32()?;
     let height = cursor.u32()?;
+    if width == 0 || height == 0 {
+        return Err("empty icon atlas");
+    }
     let count = cursor.u32()?;
-    let mut rects = HashMap::with_capacity(count as usize);
+    let mut rects = HashMap::new();
     for _ in 0..count {
         let length = usize::from(cursor.u16()?);
         let name = std::str::from_utf8(cursor.take(length)?)
@@ -43,7 +46,11 @@ pub fn decode(bytes: &[u8]) -> Result<IconAtlas, &'static str> {
             ],
         );
     }
-    let pixels = cursor.take(width as usize * height as usize * 4)?.to_vec();
+    let pixel_bytes = (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|size| size.checked_mul(4))
+        .ok_or("icon atlas size out of range")?;
+    let pixels = cursor.take(pixel_bytes)?.to_vec();
     if !cursor.0.is_empty() {
         return Err("icon atlas has trailing bytes");
     }
