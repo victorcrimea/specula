@@ -1,6 +1,35 @@
 //! The device and canvas surface every page draws with.
 
+use std::sync::Arc;
+use std::sync::atomic::AtomicU32;
+use std::sync::atomic::Ordering;
 use web_sys::HtmlCanvasElement;
+
+/// Errors logged in full before only the powers of ten are.
+const LOGGED_ERRORS: u32 = 10;
+
+/// Shared by every device on the page, so the minimap and the 3D view draw
+/// on one budget.
+static ERRORS: AtomicU32 = AtomicU32::new(0);
+
+/// wgpu's default handler panics on the WebGL2 fallback and wasm has no
+/// unwinding, so one validation error would freeze the page; log instead.
+/// Some errors repeat every frame, hence the throttle.
+fn on_error(error: wgpu::Error) {
+    let n = ERRORS.fetch_add(1, Ordering::Relaxed).saturating_add(1);
+    if n <= LOGGED_ERRORS {
+        web_sys::console::error_1(&format!("wgpu error: {error}").into());
+    } else if is_power_of_ten(n) {
+        web_sys::console::error_1(&format!("{n} wgpu errors so far").into());
+    }
+}
+
+fn is_power_of_ten(mut n: u32) -> bool {
+    while n >= 10 && n.is_multiple_of(10) {
+        n /= 10;
+    }
+    n == 1
+}
 
 pub struct Gpu {
     pub surface: wgpu::Surface<'static>,
@@ -68,6 +97,7 @@ pub async fn init(canvas: HtmlCanvasElement) -> Result<Gpu, String> {
         })
         .await
         .map_err(|error| format!("no graphics device: {error}"))?;
+    device.on_uncaptured_error(Arc::new(on_error));
 
     let capabilities = surface.get_capabilities(&adapter);
     // Minimap colours and game textures are sRGB bytes already, and the
