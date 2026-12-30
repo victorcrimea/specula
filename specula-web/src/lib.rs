@@ -770,8 +770,9 @@ struct App {
     uplink: Option<Uplink>,
     /// The seat the perspective was last moved to.
     seat_shown: Option<i32>,
-    /// The view's `data-tooltip`, the hovered action's.
-    action_tooltip: String,
+    /// The view's `data-tooltip`, the hovered action's; `None` after
+    /// placement cleared it.
+    action_tooltip: Option<String>,
     /// The `data-cursor` of the view, empty for the default arrow.
     cursor: String,
     /// The structure being placed on `/play`.
@@ -2355,9 +2356,9 @@ impl App {
             Some(flares) if flares.armed() => flares.cursor().to_string(),
             _ => cursor,
         };
-        if tooltip != self.action_tooltip {
+        if self.action_tooltip.as_deref() != Some(tooltip.as_str()) {
             let _ = self.canvas.set_attribute(tooltip::ATTRIBUTE, &tooltip);
-            self.action_tooltip = tooltip;
+            self.action_tooltip = Some(tooltip);
         }
         if cursor != self.cursor {
             let _ = if cursor.is_empty() {
@@ -2368,8 +2369,14 @@ impl App {
             self.cursor = cursor;
         }
         if let Some(uplink) = &self.uplink {
+            let was_placing = self.placement.active();
             self.placement
                 .update(&mut *self.renderer, uplink, &self.scene, seat);
+            // Placement removes the canvas tooltip when it ends; forget the
+            // cached action tooltip so the next frame writes it again.
+            if was_placing && !self.placement.active() {
+                self.action_tooltip = None;
+            }
         }
     }
 
@@ -3522,7 +3529,7 @@ async fn run(
         chat_timeline: Rc::new(RefCell::new(timeline::Timeline::new())),
         seat_shown: None,
         cursor: String::new(),
-        action_tooltip: String::new(),
+        action_tooltip: None,
         placement: Placement::default(),
         preselected: None,
     }));
