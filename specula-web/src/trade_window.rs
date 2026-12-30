@@ -381,13 +381,10 @@ impl TradeWindow {
             let is_selected = index == self.selected;
             let amount = goods[index];
             item.root.hidden(false);
-            item.text.text(
-                &lang::format(
-                    &lang::translate_context("trading good ratio", "%(amount)s%%"),
-                    &[("amount", &amount.to_string())],
-                )
-                .replace("%%", "%"),
-            );
+            item.text.text(&lang::format(
+                &lang::translate_context("trading good ratio", "%(amount)s%%"),
+                &[("amount", &amount.to_string())],
+            ));
             item.button.class(String::from(if enabled {
                 "good stone"
             } else {
@@ -405,8 +402,7 @@ impl TradeWindow {
                     "Select one type of goods you want to modify by clicking on it, and then use the arrows of the other types to modify their shares. You can also press %(hotkey)s while selecting one type of goods to bring its share to 100%%.",
                 ),
                 &[("hotkey", &command_row::hotkey_text("session.fulltradeswap"))],
-            )
-            .replace("%%", "%"),
+            ),
         );
 
         // `TraderStatusText.update`.

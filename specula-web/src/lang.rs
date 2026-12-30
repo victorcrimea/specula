@@ -241,13 +241,29 @@ pub async fn wire_selector(select: HtmlSelectElement, after: impl Fn() + 'static
 }
 
 /// The engine's `sprintf` with named placeholders: each `%(name)s` in
-/// `template` becomes the value named `name`.
+/// `template` becomes the value named `name`, and `%%` becomes `%`.
 pub fn format(template: &str, values: &[(&str, &str)]) -> String {
-    let mut text = template.to_string();
-    for (name, value) in values {
-        text = text.replace(&format!("%({name})s"), value);
+    let mut out = String::with_capacity(template.len());
+    let mut rest = template;
+    while let Some(percent) = rest.find('%') {
+        out.push_str(&rest[..percent]);
+        let after = &rest[percent + 1..];
+        if let Some(after) = after.strip_prefix('%') {
+            out.push('%');
+            rest = after;
+        } else if let Some(after) = after.strip_prefix('(')
+            && let Some(end) = after.find(")s")
+            && let Some((_, value)) = values.iter().find(|(name, _)| *name == &after[..end])
+        {
+            out.push_str(value);
+            rest = &after[end + 2..];
+        } else {
+            out.push('%');
+            rest = after;
+        }
     }
-    text
+    out.push_str(rest);
+    out
 }
 
 /// The languages the bake made, in menu order; empty if the list cannot be
