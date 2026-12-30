@@ -175,7 +175,7 @@ pub(super) struct Seat {
     pending: BTreeMap<u32, Pending>,
     sent_shots: HashSet<u32>,
     /// The choices last worked out for an entity, by the feed's id.
-    choices: HashMap<u32, (ChoiceKey, u32)>,
+    choices: HashMap<u32, (ChoiceIndices, u32)>,
     /// Last turn's mirages and their parents, by the feed's ids.
     held_mirages: HashMap<u32, u32>,
     /// The observers' stream under D56's "explored" mode: not a player's
@@ -288,6 +288,8 @@ struct ChoiceKey {
     selections: Selections,
     seed: u32,
 }
+
+type ChoiceIndices = (u32, Option<u32>, Option<u32>, bool, u32);
 
 /// The seat's handles for the feed's ids, both ways. Handles are never
 /// reused, so a stale one still names the entity it last stood for.
@@ -1220,8 +1222,7 @@ impl Seat {
                 },
             });
             if let Some(visual) = &entity.visual {
-                let selections = selections(feed, visual.variants, visual.animation, None);
-                let chosen = self.chosen(feed, actors, entity.id, visual, selections);
+                let chosen = self.chosen(feed, actors, entity.id, visual, false);
                 self.stream.dot_choices.insert(handle, chosen);
             }
             // In the feed's tables, as the observers' dots are.
@@ -1315,26 +1316,40 @@ impl Seat {
         actors: &mut Actors,
         id: u32,
         visual: &Visual,
-        selections: Selections,
+        shooting: bool,
     ) -> u32 {
-        let Some(actor) = visual
-            .actor
-            .and_then(|actor| feed.strings.items.get(actor as usize))
-        else {
+        let Some(actor_index) = visual.actor else {
             return 0;
         };
+        let Some(actor) = feed.strings.items.get(actor_index as usize) else {
+            return 0;
+        };
+        let animation = if shooting { None } else { visual.animation };
+        let indices = (
+            actor_index,
+            visual.variants,
+            animation,
+            shooting,
+            visual.seed,
+        );
+        if let Some((last, chosen)) = self.choices.get(&id)
+            && *last == indices
+        {
+            return *chosen;
+        }
+        let selections = selections(
+            feed,
+            visual.variants,
+            animation,
+            shooting.then_some(SHOOTING_ANIMATION),
+        );
         let key = ChoiceKey {
             actor: actor.clone(),
             selections,
             seed: visual.seed,
         };
-        if let Some((last, chosen)) = self.choices.get(&id)
-            && *last == key
-        {
-            return *chosen;
-        }
         let chosen = self.choice_index(actors, &key);
-        self.choices.insert(id, (key, chosen));
+        self.choices.insert(id, (indices, chosen));
         chosen
     }
 
@@ -2011,22 +2026,7 @@ impl Seat {
                 match shooter.and_then(|shooter| Some((shooter, shooter.visual?))) {
                     Some((shooter, visual)) => {
                         let local_visual = self.local.visual(feed, &mut self.stream, &visual);
-                        let selections =
-                            selections(feed, visual.variants, None, Some(SHOOTING_ANIMATION));
-                        let key = ChoiceKey {
-                            actor: visual
-                                .actor
-                                .and_then(|actor| feed.strings.items.get(actor as usize))
-                                .cloned()
-                                .unwrap_or_default(),
-                            selections,
-                            seed: visual.seed,
-                        };
-                        let chosen = if key.actor.is_empty() {
-                            0
-                        } else {
-                            self.choice_index(actors, &key)
-                        };
+                        let chosen = self.chosen(feed, actors, shooter.id, &visual, true);
                         let origin = ShotOrigin {
                             owner: shooter.owner,
                             actor: local_visual.actor.map_or(0, |actor| actor + 1),
