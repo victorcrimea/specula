@@ -780,18 +780,21 @@ fn wire_static(page: &Shared) {
             window.location().origin().unwrap_or_default(),
             crate::match_base()
         );
-        if !crate::write_clipboard(&link) {
-            return;
-        }
-        lang::set_text(&button, "Link copied");
-        let restore = {
-            let button = button.clone();
-            Closure::once_into_js(move || lang::set_text(&button, "Copy link"))
-        };
-        let _ = window.set_timeout_with_callback_and_timeout_and_arguments_0(
-            restore.unchecked_ref(),
-            COPIED_MS,
-        );
+        let button = button.clone();
+        wasm_bindgen_futures::spawn_local(async move {
+            if !crate::write_clipboard(&link).await {
+                return;
+            }
+            lang::set_text(&button, "Link copied");
+            let restore = {
+                let button = button.clone();
+                Closure::once_into_js(move || lang::set_text(&button, "Copy link"))
+            };
+            let _ = window.set_timeout_with_callback_and_timeout_and_arguments_0(
+                restore.unchecked_ref(),
+                COPIED_MS,
+            );
+        });
     });
 
     // `CancelButton`: back to where a new game starts; leaving frees the

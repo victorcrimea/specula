@@ -6648,20 +6648,22 @@ fn wire_playback(app: &Rc<RefCell<App>>) {
     let copy_link = app.borrow().copy_link.clone();
     if let Some(copy_link) = copy_link {
         let target = Rc::clone(app);
-        on_click(&copy_link, move || copy_match_link(&target));
+        on_click(&copy_link, move || {
+            wasm_bindgen_futures::spawn_local(copy_match_link(Rc::clone(&target)));
+        });
     }
 }
 
-/// Puts `text` on the clipboard. An insecure origin has no clipboard; the
-/// caller's label then stays as it is.
-pub(crate) fn write_clipboard(text: &str) -> bool {
+/// Puts `text` on the clipboard. An insecure origin has no clipboard, and
+/// the write itself may be refused; the caller's label then stays as it is.
+pub(crate) async fn write_clipboard(text: &str) -> bool {
     let Some(window) = web_sys::window() else {
         return false;
     };
     // Through Reflect: the Clipboard API is not among web-sys's enabled
     // features, and it is one call.
     let navigator = window.navigator();
-    js_sys::Reflect::get(&navigator, &"clipboard".into())
+    let Some(promise) = js_sys::Reflect::get(&navigator, &"clipboard".into())
         .ok()
         .filter(|clipboard| !clipboard.is_undefined())
         .and_then(|clipboard| {
@@ -6671,11 +6673,15 @@ pub(crate) fn write_clipboard(text: &str) -> bool {
                 .ok()?;
             function.call1(&clipboard, &text.into()).ok()
         })
-        .is_some()
+        .and_then(|promise| promise.dyn_into::<js_sys::Promise>().ok())
+    else {
+        return false;
+    };
+    JsFuture::from(promise).await.is_ok()
 }
 
 /// Copies a link to the match at the playhead; `t` is the clock's seconds.
-fn copy_match_link(app: &Rc<RefCell<App>>) {
+async fn copy_match_link(app: Rc<RefCell<App>>) {
     let Some(window) = web_sys::window() else {
         return;
     };
@@ -6696,7 +6702,7 @@ fn copy_match_link(app: &Rc<RefCell<App>>) {
         "{}{path}?t={seconds}",
         location.origin().unwrap_or_default()
     );
-    if !write_clipboard(&link) {
+    if !write_clipboard(&link).await {
         return;
     }
     let app_ref = &mut *app.borrow_mut();
@@ -6707,7 +6713,7 @@ fn copy_match_link(app: &Rc<RefCell<App>>) {
     if let Some(timer) = app_ref.copy_link_timer.take() {
         window.clear_timeout_with_handle(timer);
     }
-    let target = Rc::downgrade(app);
+    let target = Rc::downgrade(&app);
     let restore = Closure::once_into_js(move || {
         if let Some(app) = target.upgrade() {
             let mut app = app.borrow_mut();
