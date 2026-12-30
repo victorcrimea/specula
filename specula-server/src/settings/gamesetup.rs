@@ -110,7 +110,7 @@ pub fn map_list<'a>(catalog: &'a Catalog, kind: MapType, filter: &str) -> Vec<&'
         .iter()
         .filter(|map| map.kind == kind && matches_class_list(&map.keywords, filter.matches))
         .collect();
-    maps.sort_by_key(|map| map.name.to_lowercase());
+    maps.sort_by_cached_key(|map| map.name.to_lowercase());
     maps
 }
 
@@ -128,7 +128,12 @@ pub fn map_filter_names(map: &Map) -> Vec<&'static str> {
 pub fn available_filters(catalog: &Catalog, kind: MapType) -> Vec<&'static MapFilter> {
     MAP_FILTERS
         .iter()
-        .filter(|filter| !map_list(catalog, kind, filter.name).is_empty())
+        .filter(|filter| {
+            catalog
+                .maps
+                .iter()
+                .any(|map| map.kind == kind && matches_class_list(&map.keywords, filter.matches))
+        })
         .collect()
 }
 
@@ -489,7 +494,14 @@ impl Settings {
             return;
         };
         // Vanilla gives up on an empty list before it adds "random".
-        if map_list(catalog, kind, &self.gui.map_filter).is_empty() {
+        let filter = &self.gui.map_filter;
+        if !MAP_FILTERS.iter().any(|known| {
+            known.name == filter
+                && catalog
+                    .maps
+                    .iter()
+                    .any(|map| map.kind == kind && matches_class_list(&map.keywords, known.matches))
+        }) {
             return;
         }
         let choices = map_choices(
@@ -514,9 +526,11 @@ impl Settings {
             return;
         };
         if let Some(filter) = MAP_FILTERS.iter().find(|filter| {
-            map_list(catalog, kind, filter.name)
-                .iter()
-                .any(|map| &map.path == path)
+            catalog.maps.iter().any(|map| {
+                map.kind == kind
+                    && &map.path == path
+                    && matches_class_list(&map.keywords, filter.matches)
+            })
         }) {
             self.gui.map_filter = filter.name.to_string();
         }
