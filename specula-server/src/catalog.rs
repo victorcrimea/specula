@@ -9,6 +9,8 @@ use std::path::PathBuf;
 
 use serde_json::Value;
 
+use crate::settings::MAX_PLAYERS;
+
 /// `MapFilters.prototype.HiddenFilesPrefix`: vanilla never lists these.
 const HIDDEN_PREFIX: &str = "_";
 const BIOMES_DIR: &str = "maps/random/rmbiome";
@@ -430,10 +432,17 @@ fn read_maps(root: &Path, kind: MapType, maps: &mut Vec<Map>) -> Result<(), Stri
                 continue;
             }
         };
-        if let Some(players) = settings.get_mut("PlayerData").and_then(Value::as_array_mut)
-            && players.first().is_some_and(falsy)
-        {
-            players.remove(0);
+        if let Some(players) = settings.get_mut("PlayerData").and_then(Value::as_array_mut) {
+            if players.first().is_some_and(falsy) {
+                players.remove(0);
+            }
+            if players.len() > MAX_PLAYERS {
+                eprintln!(
+                    "setup catalog: skipping map {}/{stem}: too many players",
+                    kind.dir()
+                );
+                continue;
+            }
         }
         maps.push(Map {
             kind,
