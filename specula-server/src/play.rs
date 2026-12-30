@@ -80,6 +80,9 @@ const PLAY_SCRIPT: &str = "scripts/play.sh";
 const SETTINGS_VFS_PATH: &str = "config/matchsettings.mp.json";
 /// Turns an all-AI host may run ahead of its round trip (`start`).
 const AI_ONLY_COMMAND_DELAY: u32 = 8;
+/// The engine's `UPLINK_MAX_RECORD` (SpeculaFeed.cpp); a larger record makes
+/// it disable the uplink and end the match.
+const UPLINK_MAX_RECORD: usize = 1 << 20;
 const UPLINK_COMMAND: u8 = 1;
 const UPLINK_PAUSE: u8 = 3;
 const UPLINK_SUMMARY: u8 = 4;
@@ -223,6 +226,7 @@ pub struct Play {
     humans: Mutex<Vec<u8>>,
     /// The game started with no human seat: the host only watches it.
     ai_only: AtomicBool,
+    oversized_logged: AtomicBool,
     /// Why the server stopped the engine, for the usage log; None when the
     /// engine ended on its own (the game was won, or it died).
     end_reason: Mutex<Option<&'static str>>,
@@ -398,6 +402,7 @@ impl Play {
             ledger: Mutex::new(pause::Ledger::new(&[])),
             humans: Mutex::new(Vec::new()),
             ai_only: AtomicBool::new(false),
+            oversized_logged: AtomicBool::new(false),
             end_reason: Mutex::new(None),
             control: Mutex::new(ControlState::default()),
             groups: Mutex::new(groups::Store::default()),
@@ -1856,9 +1861,19 @@ impl Play {
     }
 
     fn send_json(&self, player: u8, json: &str) {
+        let length = json.len() + 1;
+        let Ok(header) = u32::try_from(length) else {
+            return;
+        };
+        if length > UPLINK_MAX_RECORD {
+            if !self.oversized_logged.swap(true, Ordering::Relaxed) {
+                eprintln!("dropping an oversized order ({length} bytes)");
+            }
+            return;
+        }
         let mut record = Vec::with_capacity(json.len() + 6);
         record.push(UPLINK_COMMAND);
-        record.extend_from_slice(&(json.len() as u32 + 1).to_le_bytes());
+        record.extend_from_slice(&header.to_le_bytes());
         record.push(player);
         record.extend_from_slice(json.as_bytes());
         self.write_uplink(&record);

@@ -1132,7 +1132,7 @@ impl Command {
                         entities,
                         x,
                         z,
-                        formation: input.text()?,
+                        formation: name(&mut input)?,
                     }
                 } else {
                     Command::AttackWalk {
@@ -1233,7 +1233,7 @@ impl Command {
             CONSTRUCT => {
                 let flags = input.u8()?;
                 let entities = entities(&mut input)?;
-                let template = input.text()?;
+                let template = name(&mut input)?;
                 let (x, z) = point(&mut input)?;
                 Command::Construct {
                     flags,
@@ -1247,13 +1247,13 @@ impl Command {
             }
             TRAIN => Command::Train {
                 entities: entities(&mut input)?,
-                template: input.text()?,
+                template: name(&mut input)?,
                 count: input.varint_u32()?,
             },
             RESEARCH => Command::Research {
                 flags: input.u8()?,
                 entity: input.varint_u32()?,
-                template: input.text()?,
+                template: name(&mut input)?,
             },
             STOP => Command::Stop {
                 flags: input.u8()?,
@@ -1271,32 +1271,32 @@ impl Command {
                     entities,
                     x,
                     z,
-                    order: input.text()?,
+                    order: name(&mut input)?,
                     target: input.varint_u32()?,
-                    resource_type: input.text()?,
-                    resource_template: input.text()?,
+                    resource_type: name(&mut input)?,
+                    resource_template: name(&mut input)?,
                     source: input.varint_u32()?,
                 }
             }
             STANCE => Command::Stance {
                 entities: entities(&mut input)?,
-                name: input.text()?,
+                name: name(&mut input)?,
             },
             FORMATION => Command::Formation {
                 entities: entities(&mut input)?,
-                name: input.text()?,
+                name: name(&mut input)?,
             },
             CONSTRUCT_WALL => {
                 let flags = input.u8()?;
                 let entities = entities(&mut input)?;
-                let tower = input.text()?;
+                let tower = name(&mut input)?;
                 let count = input.varint()? as usize;
                 if count > MAX_PIECES {
                     return Err("too many wall pieces");
                 }
                 let mut pieces = Vec::with_capacity(count);
                 for _ in 0..count {
-                    let template = input.text()?;
+                    let template = name(&mut input)?;
                     let (x, z) = point(&mut input)?;
                     pieces.push(WallPiece {
                         template,
@@ -1345,14 +1345,14 @@ impl Command {
             },
             UPGRADE => Command::Upgrade {
                 entities: entities(&mut input)?,
-                template: input.text()?,
+                template: name(&mut input)?,
             },
             CANCEL_UPGRADE => Command::CancelUpgrade {
                 entities: entities(&mut input)?,
             },
             BARTER => Command::Barter {
-                sell: input.text()?,
-                buy: input.text()?,
+                sell: name(&mut input)?,
+                buy: name(&mut input)?,
                 amount: input.varint_u32()?,
             },
             SET_TRADING_GOODS => {
@@ -1361,13 +1361,13 @@ impl Command {
                     return Err("too many trading goods");
                 }
                 let goods = (0..count)
-                    .map(|_| Ok((input.text()?, input.u8()?)))
+                    .map(|_| Ok((name(&mut input)?, input.u8()?)))
                     .collect::<Result<_, &'static str>>()?;
                 Command::SetTradingGoods { goods }
             }
             TRIBUTE => Command::Tribute {
                 player: input.u8()?,
-                resource: input.text()?,
+                resource: name(&mut input)?,
                 amount: input.varint_u32()?,
             },
             DIPLOMACY => {
@@ -1398,7 +1398,7 @@ impl Command {
                     x,
                     z,
                     target: input.varint_u32()?,
-                    formation: input.text()?,
+                    formation: name(&mut input)?,
                 }
             }
             FOCUS_FIRE => {
@@ -1441,7 +1441,7 @@ impl Command {
             },
             UNLOAD_TEMPLATE => Command::UnloadTemplate {
                 all: input.u8()? != 0,
-                template: input.text()?,
+                template: name(&mut input)?,
                 owner: input.varint_u32()?,
                 holders: entities(&mut input)?,
             },
@@ -1522,6 +1522,26 @@ impl Out {
 
 /// Far more than a selection holds (300), so a bad count fails early.
 const MAX_ENTITIES: usize = 4096;
+
+/// The longest vanilla template or technology name is under 60; this keeps
+/// the engine's 1 MiB uplink record out of reach even for 1024 wall pieces.
+const MAX_NAME: usize = 256;
+
+/// Printable ASCII with no quote or backslash, so nothing needs JSON
+/// escaping and the engine record is no larger than what was decoded.
+fn name(input: &mut ByteReader) -> Result<String, &'static str> {
+    let text = input.text()?;
+    if text.len() > MAX_NAME {
+        return Err("name too long");
+    }
+    if !text
+        .bytes()
+        .all(|b| (0x21..=0x7e).contains(&b) && b != b'"' && b != b'\\')
+    {
+        return Err("name not printable ASCII");
+    }
+    Ok(text)
+}
 
 fn entities(input: &mut ByteReader) -> Result<Vec<u32>, &'static str> {
     let count = input.varint()? as usize;
