@@ -464,6 +464,27 @@ fn escape_html(text: &str) -> String {
         .replace('"', "&quot;")
 }
 
+/// Substitutes every placeholder in one pass, so a page with many of them is
+/// copied once instead of once per placeholder.
+fn fill_placeholders(template: &str, replacements: &[(&str, String)]) -> String {
+    let mut out = String::with_capacity(template.len());
+    let mut rest = template;
+    while let Some((at, placeholder, value)) = replacements
+        .iter()
+        .filter_map(|(placeholder, value)| {
+            rest.find(placeholder)
+                .map(|at| (at, *placeholder, value.as_str()))
+        })
+        .min_by_key(|(at, _, _)| *at)
+    {
+        out.push_str(&rest[..at]);
+        out.push_str(value);
+        rest = &rest[at + placeholder.len()..];
+    }
+    out.push_str(rest);
+    out
+}
+
 pub async fn render(
     name: &'static str,
     pkg: &Pkg,
@@ -479,12 +500,13 @@ pub async fn render(
     crate::metrics::page_view(name);
     let glue = pkg.version(GLUE).await;
     let wasm = pkg.version(WASM).await;
-    let mut html = html
-        .replace(GLUE_PLACEHOLDER, &format!("{GLUE}?v={glue}"))
-        .replace(WASM_PLACEHOLDER, &format!("{WASM}?v={wasm}"));
+    let mut replacements = vec![
+        (GLUE_PLACEHOLDER, format!("{GLUE}?v={glue}")),
+        (WASM_PLACEHOLDER, format!("{WASM}?v={wasm}")),
+    ];
     if html.contains(WASM_SIZE_PLACEHOLDER) {
         let size = pkg.size(WASM).await;
-        html = html.replace(WASM_SIZE_PLACEHOLDER, &size.to_string());
+        replacements.push((WASM_SIZE_PLACEHOLDER, size.to_string()));
     }
     if html.contains(ASSETS_SIZE_PLACEHOLDER) {
         // Without a bake the 3D page has nothing to store, but the text
@@ -493,7 +515,7 @@ pub async fn render(
             .get()
             .await
             .map_or_else(|| "a few GB".to_string(), format_size);
-        html = html.replace(ASSETS_SIZE_PLACEHOLDER, &size);
+        replacements.push((ASSETS_SIZE_PLACEHOLDER, size));
     }
     if name == "terms.html" {
         let hosting = &crate::config::tuning().hosting;
@@ -508,17 +530,16 @@ pub async fn render(
         } else {
             format!(" by email at <a href=\"mailto:{email}\">{email}</a>")
         };
-        html = html
-            .replace("OPERATOR_NAME", &operator)
-            .replace("OPERATOR_EMAIL", &contact);
+        replacements.push(("OPERATOR_NAME", operator));
+        replacements.push(("OPERATOR_EMAIL", contact));
     }
     for (placeholder, name) in ATLAS_PLACEHOLDERS {
         if html.contains(placeholder) {
             let version = atlases.get(name).await;
-            html = html.replace(placeholder, &format!("{name}?v={version}"));
+            replacements.push((placeholder, format!("{name}?v={version}")));
         }
     }
-    Some(RawHtml(html))
+    Some(RawHtml(fill_placeholders(&html, &replacements)))
 }
 
 #[rocket::get("/pkg/<name>?<v>")]
