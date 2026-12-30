@@ -6227,40 +6227,38 @@ fn choose_animation<'a>(
     root_id: Option<&str>,
     pick: u64,
 ) -> Option<&'a ModelAnimation> {
-    let candidates = |name: &str| -> Vec<&'a ModelAnimation> {
-        let named: Vec<&ModelAnimation> = animations
+    let choose = |name: &str| -> Option<&'a ModelAnimation> {
+        let id_ok = |animation: &&ModelAnimation| {
+            root_id.is_none_or(|id| id.is_empty() || animation.id == id)
+        };
+        let use_id = animations
             .iter()
-            .filter(|animation| animation.name == name)
-            .collect();
-        let matching: Vec<&ModelAnimation> = named
+            .any(|animation| animation.name == name && id_ok(&animation));
+        let keep =
+            |animation: &&ModelAnimation| animation.name == name && (!use_id || id_ok(animation));
+        let total: i64 = animations
             .iter()
-            .copied()
-            .filter(|animation| root_id.is_none_or(|id| id.is_empty() || animation.id == id))
-            .collect();
-        if matching.is_empty() { named } else { matching }
-    };
-    let mut list = candidates(state);
-    if list.is_empty() {
-        list = candidates("idle");
-    }
-    if list.is_empty() {
-        return None;
-    }
-    let total: i64 = list
-        .iter()
-        .map(|animation| i64::from(animation.frequency.max(0)))
-        .sum();
-    if total == 0 {
-        return Some(list[(pick % list.len() as u64) as usize]);
-    }
-    let mut choice = (pick % total as u64) as i64;
-    for animation in &list {
-        choice -= i64::from(animation.frequency.max(0));
-        if choice < 0 {
-            return Some(animation);
+            .filter(keep)
+            .map(|animation| i64::from(animation.frequency.max(0)))
+            .sum();
+        let mut matching = animations.iter().filter(keep);
+        if total == 0 {
+            let count = matching.clone().count() as u64;
+            if count == 0 {
+                return None;
+            }
+            return matching.nth((pick % count) as usize);
         }
-    }
-    list.last().copied()
+        let mut choice = (pick % total as u64) as i64;
+        for animation in matching.clone() {
+            choice -= i64::from(animation.frequency.max(0));
+            if choice < 0 {
+                return Some(animation);
+            }
+        }
+        matching.next_back()
+    };
+    choose(state).or_else(|| choose(IDLE))
 }
 
 /// `CUnitAnimation::Update` and `SetAnimationSyncOffset` worked out from
