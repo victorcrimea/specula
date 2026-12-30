@@ -15,6 +15,8 @@
 //! meanwhile, so a key cannot be guessed.
 
 use std::collections::HashMap;
+use std::hash::DefaultHasher;
+use std::hash::Hasher;
 use std::net::IpAddr;
 use std::net::Ipv6Addr;
 use std::path::Path;
@@ -68,6 +70,17 @@ enum Kind {
     Player,
     Discord,
     Ip,
+}
+
+/// A player ban's value is the player's session credential, so the log
+/// gets a digest that still pairs a ban with its unban.
+fn logged(kind: Kind, value: &str) -> String {
+    if kind != Kind::Player {
+        return value.to_string();
+    }
+    let mut hasher = DefaultHasher::new();
+    hasher.write(value.as_bytes());
+    format!("{:08x}", hasher.finish() as u32)
 }
 
 impl Kind {
@@ -447,7 +460,7 @@ impl Admin {
         }
         drop(bans);
         self.count_bans();
-        println!("admin: banned {} {value}", kind.name());
+        println!("admin: banned {} {}", kind.name(), logged(kind, value));
         Ok(())
     }
 
@@ -468,7 +481,7 @@ impl Admin {
             .unwrap()
             .retain(|ban| !(ban.kind == kind && ban.value == value));
         self.count_bans();
-        println!("admin: unbanned {} {value}", kind.name());
+        println!("admin: unbanned {} {}", kind.name(), logged(kind, value));
         Ok(())
     }
 

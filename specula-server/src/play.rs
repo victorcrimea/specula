@@ -489,8 +489,16 @@ impl Play {
             full: None,
             decided: false,
         });
-        let host = self.seats.host().unwrap_or_default();
-        println!("game {generation} for {host}: {}", args.join(" "));
+        // The nickname, never the cookie: that is the host's credential.
+        let host = self
+            .seats
+            .host()
+            .and_then(|cookie| self.seats.nickname_of(&cookie));
+        println!(
+            "game {generation} for {}: {}",
+            host.as_ref().map_or("", |nickname| nickname.as_str()),
+            args.join(" ")
+        );
         // The engine connects the feed after this, so its first turn
         // already has the seats' streams.
         let player_list = self.seats.players();
