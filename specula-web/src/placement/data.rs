@@ -141,9 +141,11 @@ impl PlaceData {
             } else {
                 Vec::new()
             },
-            wall: wall_set
-                .is_object()
-                .then(|| WallSetData::parse(json, &wall_set)),
+            wall: if wall_set.is_object() {
+                WallSetData::parse(json, &wall_set)
+            } else {
+                None
+            },
         }
     }
 }
@@ -151,7 +153,7 @@ impl PlaceData {
 impl WallSetData {
     /// A piece the hook did not send is left out; an absent tower has no
     /// length, so no wall is laid.
-    fn parse(json: &JsValue, wall_set: &JsValue) -> Self {
+    fn parse(json: &JsValue, wall_set: &JsValue) -> Option<Self> {
         let templates = tips::field(wall_set, "templates");
         let pieces = tips::field(json, "speculaPieces");
         let piece = |kind: &str| {
@@ -163,17 +165,33 @@ impl WallSetData {
                 data: Box::new(PlaceData::parse(&data)),
             })
         };
-        WallSetData {
-            max_overlap: tips::number_field(wall_set, "maxTowerOverlap"),
-            min_overlap: tips::number_field(wall_set, "minTowerOverlap"),
-            tower: piece("tower").unwrap_or_else(|| PieceData {
-                template: tips::text_field(&templates, "tower"),
-                actor: String::new(),
-                data: Box::default(),
-            }),
-            long: piece("long"),
-            medium: piece("medium"),
-            short: piece("short"),
+        let tower = piece("tower").unwrap_or_else(|| PieceData {
+            template: tips::text_field(&templates, "tower"),
+            actor: String::new(),
+            data: Box::default(),
+        });
+        let long = piece("long");
+        let medium = piece("medium");
+        let short = piece("short");
+        let max_overlap = tips::number_field(wall_set, "maxTowerOverlap");
+        let min_overlap = tips::number_field(wall_set, "minTowerOverlap");
+        let lengths = [Some(&tower), long.as_ref(), medium.as_ref(), short.as_ref()];
+        if lengths
+            .into_iter()
+            .flatten()
+            .any(|piece| piece.data.wall_length <= 0.0 || piece.data.wall_length.is_nan())
+            || !(0.0..=1.0).contains(&max_overlap)
+            || !(0.0..=1.0).contains(&min_overlap)
+        {
+            return None;
         }
+        Some(WallSetData {
+            max_overlap,
+            min_overlap,
+            tower,
+            long,
+            medium,
+            short,
+        })
     }
 }

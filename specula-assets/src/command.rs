@@ -421,7 +421,7 @@ pub struct WallPiece {
 }
 
 /// Far more pieces than a wall across the largest map has.
-const MAX_PIECES: usize = 1024;
+pub const MAX_PIECES: usize = 1024;
 /// Far more resources than any mod trades.
 const MAX_GOODS: usize = 64;
 

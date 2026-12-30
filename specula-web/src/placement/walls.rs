@@ -1,6 +1,7 @@
 //! A wall between two points: which pieces, where, and which of them the
 //! seat may build.
 
+use specula_assets::command::MAX_PIECES;
 use specula_assets::command::WallPiece;
 
 use super::data::PieceData;
@@ -34,6 +35,10 @@ fn segments_rec(
     so_far: f64,
     chosen: &mut Vec<usize>,
 ) -> Option<f64> {
+    // The server refuses a wall order over MAX_PIECES.
+    if chosen.len() >= MAX_PIECES {
+        return None;
+    }
     for (index, candidate) in candidates.iter().enumerate() {
         chosen.push(index);
         let new_so_far = so_far + candidate.data.wall_length;
