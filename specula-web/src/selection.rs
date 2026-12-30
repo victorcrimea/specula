@@ -138,6 +138,8 @@ pub type Lookup<'a> = &'a dyn Fn(u32) -> Option<Selectee>;
 pub struct Selection {
     /// In the order added, as the engine's `Set`.
     selected: Vec<u32>,
+    /// Answers the per-entity overlay checks without scanning `selected`.
+    selected_set: HashSet<u32>,
     highlighted: HashSet<u32>,
     /// The overlays that differ from `Overlay::idle`.
     overlays: HashMap<u32, Overlay>,
@@ -169,7 +171,7 @@ impl Selection {
     /// `RangeOverlayManager` is told to show its range circles, and
     /// `recalculateStatusBarDisplay` its status bars.
     pub fn shows_ranges(&self, id: u32) -> bool {
-        self.highlighted.contains(&id) || self.selected.contains(&id)
+        self.highlighted.contains(&id) || self.selected_set.contains(&id)
     }
 
     fn set_highlight(&mut self, ids: &[u32], alpha: f32, selected: bool, look: Lookup) {
@@ -203,7 +205,7 @@ impl Selection {
             if self.viewed.is_some() && self.selected.len() >= MAX_SELECTION {
                 break;
             }
-            if self.selected.contains(&id) {
+            if self.selected_set.contains(&id) {
                 continue;
             }
             let Some(entity) = look(id) else {
@@ -218,6 +220,7 @@ impl Selection {
             }
             added.push(id);
             self.selected.push(id);
+            self.selected_set.insert(id);
         }
         self.set_highlight(&added, 1.0, true, look);
         added.first().copied()
@@ -233,12 +236,16 @@ impl Selection {
             }
             keep
         });
+        for id in &removed {
+            self.selected_set.remove(id);
+        }
         self.set_highlight(&removed, 0.0, false, look);
     }
 
     /// `reset`.
     pub fn reset(&mut self, look: Lookup) {
         let removed = std::mem::take(&mut self.selected);
+        self.selected_set.clear();
         self.set_highlight(&removed, 0.0, false, look);
     }
 
@@ -253,12 +260,12 @@ impl Selection {
             .highlighted
             .iter()
             .copied()
-            .filter(|id| !highlighted.contains(id) && !self.selected.contains(id))
+            .filter(|id| !highlighted.contains(id) && !self.selected_set.contains(id))
             .collect();
         let added: Vec<u32> = ids
             .iter()
             .copied()
-            .filter(|id| !self.highlighted.contains(id) && !self.selected.contains(id))
+            .filter(|id| !self.highlighted.contains(id) && !self.selected_set.contains(id))
             .collect();
         self.set_highlight(&removed, 0.0, false, look);
         self.set_highlight(&added, HIGHLIGHTED_ALPHA, true, look);
@@ -272,7 +279,10 @@ impl Selection {
     /// on `/play`, what changed owner. After a seek this drops what does
     /// not exist at the new time.
     pub fn update(&mut self, renames: &[(u32, u32)], look: Lookup) {
-        if renames.iter().any(|(old, _)| self.selected.contains(old)) {
+        if renames
+            .iter()
+            .any(|(old, _)| self.selected_set.contains(old))
+        {
             // `rebuildSelection`, a rename at a time so a chain of them
             // between two frames is followed to its end.
             let mut ids = self.selected.clone();
@@ -299,6 +309,8 @@ impl Selection {
             }
             Some(_) => true,
         });
+        self.selected_set.clear();
+        self.selected_set.extend(self.selected.iter().copied());
         self.set_highlight(&hidden, 0.0, false, look);
         self.highlighted.retain(|id| look(*id).is_some());
         self.overlays.retain(|id, _| look(*id).is_some());
