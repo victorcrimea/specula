@@ -1867,6 +1867,21 @@ settings.</p>
   // Fog hides the far side of the map, which a maximalist wants to see.
   // Balanced takes each control's data-balanced, chosen from benchmark
   // runs for the look per frame time; the benchmark reads them too.
+  // Min's half resolution is fine where pixels are dense (phones, tablets)
+  // but turns a DPR 1 monitor into 540p, so Min never goes below one
+  // rendered pixel per CSS pixel: the smallest listed scale at or above
+  // 1 / devicePixelRatio, at least 50%. At 100% it also leaves
+  // post-processing off, which would only copy the frame. Set here, before
+  // the Min button or the benchmark reads data-min.
+  {
+    const scale = document.getElementById("renderscale");
+    const floor = Math.max(0.5, 1 / (window.devicePixelRatio || 1));
+    const fits = [...scale.options].map((option) => Number(option.value))
+      .filter((value) => value >= floor - 1e-6 && value <= 1).sort((a, b) => a - b);
+    const min = fits.length ? fits[0] : 1;
+    scale.dataset.min = String(min);
+    if (min >= 1) document.getElementById("postproc").dataset.min = "0";
+  }
   const applyPreset = (preset) => {
     const max = preset === "max";
     const pane = document.getElementById("pane-quality");
