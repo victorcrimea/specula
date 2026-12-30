@@ -21,6 +21,7 @@ use crate::panel::Request;
 use crate::panel::View;
 use crate::panel::create;
 use crate::panel::entity_groups;
+use crate::panel::shared_dropsites;
 use crate::panel::template_details;
 use crate::pick;
 use crate::predict::Predictions;
@@ -774,6 +775,10 @@ fn infos(context: &Context) -> Vec<Info> {
             },
         ),
     );
+    let shares_dropsites = context.player.is_none()
+        || context
+            .player
+            .is_some_and(|player| shared_dropsites(scene, player));
     add(
         ALLY | OBSERVER,
         (!sharable.is_empty() && !sharable.iter().all(|entity| context.controls(entity.owner)))
@@ -804,7 +809,8 @@ fn infos(context: &Context) -> Vec<Info> {
                         press: None,
                     }
                 }
-            }),
+            })
+            .filter(|_| shares_dropsites),
     );
 
     // autoqueue-on and autoqueue-off

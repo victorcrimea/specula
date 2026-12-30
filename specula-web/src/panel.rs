@@ -3603,6 +3603,13 @@ pub(crate) fn mutual_allies(scene: &Scene, a: usize, b: usize) -> bool {
     ally(a, b) && ally(b, a)
 }
 
+pub(crate) fn shared_dropsites(scene: &Scene, player: i32) -> bool {
+    usize::try_from(player)
+        .ok()
+        .and_then(|player| scene.details.players.get(player))
+        .is_some_and(|gui| gui.shared_dropsites)
+}
+
 /// "(builders)\nm:ss", or nothing while nobody builds.
 fn builders_text(building: &detail::Building, turn: u32) -> String {
     if building.builders == 0 {

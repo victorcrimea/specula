@@ -20,6 +20,7 @@ use crate::lang;
 use crate::left::matches_class_list;
 use crate::panel::entity_groups;
 use crate::panel::mutual_allies;
+use crate::panel::shared_dropsites;
 use crate::panel::string;
 use crate::panel::template_details;
 use crate::stream::COMPONENT_ATTACK;
@@ -305,12 +306,8 @@ pub fn action(
         }
         // "returnresource": a shared dropsite takes the mutual allies' too,
         // when the player shares dropsites.
-        let shared = scene
-            .details
-            .players
-            .get(usize::try_from(player).unwrap_or(usize::MAX))
-            .is_some_and(|gui| gui.shared_dropsites)
-            && actions.command_flags(id) & Commands::SHARED != 0;
+        let shared =
+            shared_dropsites(scene, player) && actions.command_flags(id) & Commands::SHARED != 0;
         if (if shared {
             actions.own_or_mutual_ally(dot.owner)
         } else {
