@@ -237,9 +237,15 @@ pub struct HostingSection {
     pub admin_key: String,
     /// The request header that holds the visitor's IP address, which the
     /// admin page shows and bans by. Only a proxy that sets it on every
-    /// request, like a Cloudflare Tunnel, makes it trustworthy. Empty takes
-    /// the connection's own address.
+    /// request, like a Cloudflare Tunnel, makes it trustworthy, and only
+    /// from a peer in `trusted_proxies`. Empty takes the connection's own
+    /// address.
     pub ip_header: String,
+    /// Addresses or CIDR ranges (1.2.3.4, 10.0.0.0/8, ::1) of the proxies
+    /// whose ip_header is believed; from any other peer the header is
+    /// ignored and the connection's own address is used, so a client that
+    /// reaches the server around the proxy cannot pick its own address.
+    pub trusted_proxies: Vec<String>,
     /// Named on /terms.html as who runs the site; empty leaves a neutral
     /// wording.
     pub operator_name: String,
@@ -289,6 +295,7 @@ impl Default for HostingSection {
             max_observers: 100,
             admin_key: String::new(),
             ip_header: "CF-Connecting-IP".to_string(),
+            trusted_proxies: vec!["127.0.0.1".to_string()],
             operator_name: String::new(),
             operator_email: String::new(),
             delay_secs: 120,
@@ -757,6 +764,13 @@ impl FileConfig {
     /// it was given.
     pub fn validate(&self) -> Result<(), String> {
         let hosting = &self.hosting;
+        for entry in &hosting.trusted_proxies {
+            if crate::admin::Net::parse(entry).is_none() {
+                return Err(format!(
+                    "[hosting] trusted_proxies: {entry:?} is not an address or CIDR range"
+                ));
+            }
+        }
         if self.metrics.port != 0 && self.metrics.address.parse::<std::net::IpAddr>().is_err() {
             return Err(format!(
                 "[metrics] address must be an IP address, got {:?}",

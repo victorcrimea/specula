@@ -17,6 +17,7 @@ use std::net::Ipv6Addr;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::Mutex;
+use std::sync::OnceLock;
 use std::sync::RwLock;
 use std::time::Duration;
 use std::time::Instant;
@@ -91,14 +92,14 @@ struct Ban {
 
 /// An address and how many of its leading bits a match must share.
 #[derive(Clone, Copy)]
-struct Net {
+pub(crate) struct Net {
     addr: IpAddr,
     prefix: u8,
 }
 
 impl Net {
     /// `1.2.3.4`, `1.2.3.0/24`, `2001:db8::1` or `2001:db8::/32`.
-    fn parse(text: &str) -> Option<Net> {
+    pub(crate) fn parse(text: &str) -> Option<Net> {
         let (addr, prefix) = match text.trim().split_once('/') {
             Some((addr, prefix)) => (addr, Some(prefix.parse::<u8>().ok()?)),
             None => (text.trim(), None),
@@ -109,7 +110,7 @@ impl Net {
         (prefix <= bits).then_some(Net { addr, prefix })
     }
 
-    fn contains(self, ip: IpAddr) -> bool {
+    pub(crate) fn contains(self, ip: IpAddr) -> bool {
         // A proxy may hand an IPv4 client on as IPv4-mapped IPv6.
         let shared = |a: u128, b: u128, bits: u32| {
             let prefix = u32::from(self.prefix);
@@ -457,20 +458,49 @@ fn unix_now() -> i64 {
         })
 }
 
-/// The visitor's address as `[hosting] ip_header` names it, else the
-/// connection's: behind the tunnel every connection is the tunnel's own.
+fn trusted_proxy(ip: IpAddr) -> bool {
+    static TRUSTED: OnceLock<Vec<Net>> = OnceLock::new();
+    TRUSTED
+        .get_or_init(|| {
+            crate::config::tuning()
+                .hosting
+                .trusted_proxies
+                .iter()
+                .filter_map(|entry| Net::parse(entry))
+                .collect()
+        })
+        .iter()
+        .any(|net| net.contains(ip))
+}
+
+/// The visitor's address as `[hosting] ip_header` names it, when the
+/// connection comes from a trusted proxy, else the connection's own:
+/// behind the tunnel every connection is the tunnel's own, but a header
+/// from anyone else is the client's own writing.
 pub fn client_ip(request: &Request<'_>) -> Option<IpAddr> {
+    let peer = request.remote().map(|remote| remote.ip().to_canonical());
     let header = &crate::config::tuning().hosting.ip_header;
-    if !header.is_empty()
-        && let Some(value) = request.headers().get_one(header)
-    {
-        // A chain of proxies lists the client first.
-        let first = value.split(',').next().unwrap_or_default().trim();
-        if let Ok(ip) = first.parse::<IpAddr>() {
-            return Some(ip.to_canonical());
+    let Some(peer_ip) = peer.filter(|ip| trusted_proxy(*ip)) else {
+        return peer;
+    };
+    if header.is_empty() {
+        return peer;
+    }
+    let Some(value) = request.headers().get_one(header) else {
+        return peer;
+    };
+    // Proxies append on the right, so only the right-most hop that is not
+    // one of ours was not written by the client.
+    for entry in value.rsplit(',') {
+        let Ok(ip) = entry.trim().parse::<IpAddr>() else {
+            return Some(peer_ip);
+        };
+        let ip = ip.to_canonical();
+        if !trusted_proxy(ip) {
+            return Some(ip);
         }
     }
-    request.remote().map(|remote| remote.ip().to_canonical())
+    Some(peer_ip)
 }
 
 /// What a wrong key locks out: an IPv6 site is often given a whole /48,

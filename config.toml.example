@@ -49,9 +49,15 @@ max_observers = 100
 admin_key = ""
 # The request header that holds the visitor's IP address, which the
 # admin page shows and bans by. Only a proxy that sets it on every
-# request, like a Cloudflare Tunnel, makes it trustworthy. Empty takes
-# the connection's own address.
+# request, like a Cloudflare Tunnel, makes it trustworthy, and only
+# from a peer in `trusted_proxies`. Empty takes the connection's own
+# address.
 ip_header = "CF-Connecting-IP"
+# Addresses or CIDR ranges (1.2.3.4, 10.0.0.0/8, ::1) of the proxies
+# whose ip_header is believed; from any other peer the header is
+# ignored and the connection's own address is used, so a client that
+# reaches the server around the proxy cannot pick its own address.
+trusted_proxies = ["127.0.0.1"]
 # Named on /terms.html as who runs the site; empty leaves a neutral
 # wording.
 operator_name = ""
