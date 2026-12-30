@@ -52,6 +52,8 @@ use std::os::unix::net::UnixListener;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
+use std::sync::MutexGuard;
+use std::sync::PoisonError;
 use std::sync::Weak;
 use std::sync::atomic::AtomicBool;
 use std::sync::atomic::Ordering;
@@ -956,6 +958,12 @@ pub fn spawn_hub(
 }
 
 impl Registry {
+    // A panic under the lock (one request, or a supervised thread) must not
+    // turn every later route, and the exit's `kill_all`, into a panic too.
+    fn inner(&self) -> MutexGuard<'_, Inner> {
+        self.inner.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     pub fn new(
         config: Arc<Config>,
         socket_base: String,
@@ -1101,12 +1109,12 @@ impl Registry {
 
     /// Hosted matches only, for the seats' routes.
     pub fn hosted(&self, id: MatchId) -> Option<Arc<Match>> {
-        self.inner.lock().unwrap().matches.get(&id).cloned()
+        self.inner().matches.get(&id).cloned()
     }
 
     /// The newest setup or running match `visitor` hosts.
     pub fn own_hosted(&self, visitor: &str) -> Option<MatchId> {
-        let inner = self.inner.lock().unwrap();
+        let inner = self.inner();
         inner.order.iter().rev().copied().find(|id| {
             inner.matches.get(id).is_some_and(|found| {
                 found.state() != MatchState::Ended && found.seats.is_host(visitor)
@@ -1125,7 +1133,7 @@ impl Registry {
     }
 
     pub fn latest_running(&self) -> Option<MatchId> {
-        let inner = self.inner.lock().unwrap();
+        let inner = self.inner();
         inner.order.iter().rev().copied().find(|id| {
             inner
                 .matches
@@ -1139,7 +1147,7 @@ impl Registry {
     /// `unfinished`: also the stored matches with no result.
     pub fn lobby_json(&self, replays: usize, unfinished: bool, demo: bool) -> String {
         let hosted: Vec<(MatchId, Arc<Match>)> = {
-            let inner = self.inner.lock().unwrap();
+            let inner = self.inner();
             inner
                 .order
                 .iter()
@@ -1276,7 +1284,7 @@ impl Registry {
 
     /// How many setups wait in the launch queue, for the lobby.
     pub fn queue_length(&self) -> usize {
-        self.inner.lock().unwrap().queue.len()
+        self.inner().queue.len()
     }
 
     /// Counted rather than tied to slot numbers, so a signed-in host takes
@@ -1395,7 +1403,7 @@ impl Registry {
         if !demo && !host.admin && !host.registered && self.anonymous_off() {
             return Err(ANONYMOUS_ERROR);
         }
-        let mut inner = self.inner.lock().unwrap();
+        let mut inner = self.inner();
         if inner.stopping {
             return Err(STOPPING_ERROR);
         }
@@ -1598,11 +1606,11 @@ impl Registry {
             if self.new_games_off() {
                 return Err(PAUSED_ERROR);
             }
-            let slot = self.inner.lock().unwrap().demo_slot.ok_or("no demo slot")?;
+            let slot = self.inner().demo_slot.ok_or("no demo slot")?;
             return self.launch_in(id, &found, slot).map(|()| Start::Launched);
         }
         let held = {
-            let mut inner = self.inner.lock().unwrap();
+            let mut inner = self.inner();
             if let Some(at) = inner.queued(id) {
                 if !found.seats.is_host(cookie) {
                     return Err("only the host can start the game");
@@ -1642,7 +1650,7 @@ impl Registry {
             self.usage.start(logged, &id.to_string());
             return Ok(Start::Launched);
         }
-        self.inner.lock().unwrap().queue.push_back(Queued {
+        self.inner().queue.push_back(Queued {
             id,
             since: Instant::now(),
             estimate: None,
@@ -1653,7 +1661,7 @@ impl Registry {
         if let Some((_, reason)) = failed.iter().find(|(failed, _)| *failed == id) {
             return Err(reason);
         }
-        if self.inner.lock().unwrap().queued(id).is_some() {
+        if self.inner().queued(id).is_some() {
             self.refresh_queue(true);
             Ok(Start::Queued)
         } else {
@@ -1675,7 +1683,7 @@ impl Registry {
         let mut changed = false;
         loop {
             let (queued, found, slot) = {
-                let mut inner = self.inner.lock().unwrap();
+                let mut inner = self.inner();
                 if inner.stopping {
                     break;
                 }
@@ -1742,7 +1750,7 @@ impl Registry {
         // A slot that freed for nobody in the queue may be a kept one, which
         // the anonymous hosts waiting are offered to sign in for.
         let idle = {
-            let mut inner = self.inner.lock().unwrap();
+            let mut inner = self.inner();
             let idle = inner.free_slot().is_some();
             let newly = idle && !inner.slot_idle;
             inner.slot_idle = idle;
@@ -1782,7 +1790,7 @@ impl Registry {
         launch: crate::settings::Launch,
         slot: u16,
     ) -> Result<(), &'static str> {
-        let mut inner = self.inner.lock().unwrap();
+        let mut inner = self.inner();
         // A stop or a replacement may have closed it since the room's check.
         if inner.stopping {
             return Err(STOPPING_ERROR);
@@ -1932,7 +1940,7 @@ impl Registry {
         host: Host,
     ) -> Result<MatchId, &'static str> {
         let (settings, seat, nickname, followers, challenge) = {
-            let inner = self.inner.lock().unwrap();
+            let inner = self.inner();
             match inner.matches.get(&id) {
                 Some(found) => found.play.rematch_settings_of(owner).and_then(|settings| {
                     Some((
@@ -1966,7 +1974,7 @@ impl Registry {
         .ok_or("no game to repeat")?;
         if let Some(tag) = challenge {
             let new = self.challenge_rematch(owner, nickname, &settings, &tag, host)?;
-            let inner = &mut *self.inner.lock().unwrap();
+            let inner = &mut *self.inner();
             if let Some(found) = inner.matches.get(&id) {
                 *found.rematch.lock().unwrap() = Some(new);
             } else if let Some(ended) = inner.ended.get_mut(&id) {
@@ -1987,7 +1995,7 @@ impl Registry {
             host,
             held_from,
         )?;
-        let inner = &mut *self.inner.lock().unwrap();
+        let inner = &mut *self.inner();
         if let Some(found) = inner.matches.get(&id) {
             *found.rematch.lock().unwrap() = Some(new);
         } else if let Some(ended) = inner.ended.get_mut(&id) {
@@ -2187,7 +2195,7 @@ impl Registry {
     /// an old player's, not the host's, and not an observer's. Also after
     /// the match was dropped.
     pub fn rematch_of(&self, id: MatchId, visitor: &str) -> Option<MatchId> {
-        let inner = self.inner.lock().unwrap();
+        let inner = self.inner();
         let next = match inner.matches.get(&id) {
             Some(found) => {
                 if found.seats.player_of(visitor).is_none() || found.seats.is_host(visitor) {
@@ -2218,7 +2226,7 @@ impl Registry {
         nickname: Nickname,
     ) -> Result<(), &'static str> {
         {
-            let inner = self.inner.lock().unwrap();
+            let inner = self.inner();
             let found = inner
                 .matches
                 .get(&id)
@@ -2238,7 +2246,7 @@ impl Registry {
 
     /// Whether `id` is an open setup, or one that closed (its page says why).
     pub fn setup_page(&self, id: MatchId) -> bool {
-        let inner = self.inner.lock().unwrap();
+        let inner = self.inner();
         inner
             .matches
             .get(&id)
@@ -2247,7 +2255,7 @@ impl Registry {
     }
 
     pub fn closed_reason(&self, id: MatchId) -> Option<CloseReason> {
-        let inner = self.inner.lock().unwrap();
+        let inner = self.inner();
         inner
             .closed
             .iter()
@@ -2315,7 +2323,7 @@ impl Registry {
     /// and counts those that remain.
     fn prune_members(&self) {
         let hosted: Vec<Arc<Match>> = {
-            let inner = self.inner.lock().unwrap();
+            let inner = self.inner();
             inner.matches.values().map(Arc::clone).collect()
         };
         let grace = Duration::from_secs(60 * crate::config::tuning().game.member_prune_mins);
@@ -2337,7 +2345,7 @@ impl Registry {
             return;
         };
         let setups: Vec<(MatchId, Arc<Match>)> = {
-            let inner = self.inner.lock().unwrap();
+            let inner = self.inner();
             inner
                 .matches
                 .iter()
@@ -2355,7 +2363,7 @@ impl Registry {
             }
             found.room.expire_reservations();
             if let Some(reason) = found.room.due() {
-                let inner = &mut *self.inner.lock().unwrap();
+                let inner = &mut *self.inner();
                 if found.state() == MatchState::Setup {
                     Self::close_in(inner, *id, reason);
                     closed = true;
@@ -2363,7 +2371,7 @@ impl Registry {
             }
         }
         {
-            let mut inner = self.inner.lock().unwrap();
+            let mut inner = self.inner();
             let now = Instant::now();
             let before = inner.holds.len();
             inner.holds.retain(|_, (_, until)| *until > now);
@@ -2390,7 +2398,7 @@ impl Registry {
             Frees(Duration),
         }
         let (queued, busy, free, kept_free) = {
-            let mut inner = self.inner.lock().unwrap();
+            let mut inner = self.inner();
             if !now
                 && inner
                     .estimated
@@ -2510,7 +2518,7 @@ impl Registry {
                 }),
                 None,
             );
-            let mut inner = self.inner.lock().unwrap();
+            let mut inner = self.inner();
             if let Some(at) = inner.queued(*id) {
                 let entry = &mut inner.queue[at];
                 entry.waited = true;
@@ -2524,7 +2532,7 @@ impl Registry {
     /// Whether `visitor` started the dropped match `id`; None if it is not
     /// one.
     pub fn ended_owned(&self, id: MatchId, visitor: Option<&str>) -> Option<bool> {
-        let inner = self.inner.lock().unwrap();
+        let inner = self.inner();
         let ended = inner.ended.get(&id)?;
         Some(visitor == Some(ended.owner.as_str()))
     }
@@ -2532,7 +2540,7 @@ impl Registry {
     /// Drops the ended matches whose hub has released the end, so the
     /// history serves them and their hub is freed.
     fn drop_settled(&self) {
-        let inner = &mut *self.inner.lock().unwrap();
+        let inner = &mut *self.inner();
         let settled: Vec<MatchId> = inner
             .matches
             .iter()
@@ -2577,7 +2585,7 @@ impl Registry {
     fn finished(self: &Arc<Self>, id: MatchId) {
         self.finished_in(id);
         // Off the registry lock: it writes the results file.
-        let found = self.inner.lock().unwrap().matches.get(&id).cloned();
+        let found = self.inner().matches.get(&id).cloned();
         if let Some(found) = found {
             self.record_challenge(id, &found);
         }
@@ -2585,7 +2593,7 @@ impl Registry {
     }
 
     fn finished_in(&self, id: MatchId) {
-        let mut inner = self.inner.lock().unwrap();
+        let mut inner = self.inner();
         let Some(found) = inner.matches.get(&id).cloned() else {
             return;
         };
@@ -2632,7 +2640,7 @@ impl Registry {
     pub fn refresh_metrics(&self) {
         crate::metrics::OBSERVER_SLOTS_OPEN
             .set(i64::from(self.observer_slots.held.lock().unwrap().open));
-        let inner = self.inner.lock().unwrap();
+        let inner = self.inner();
         let pools = self.pools_in(&inner);
         let (mut demo_free, mut demo_used) = (0, 0);
         if let Some(slot) = inner.demo_slot {
@@ -2698,7 +2706,7 @@ impl Registry {
     pub fn watch_matches(self: &Arc<Self>) {
         loop {
             let running: Vec<(MatchId, Arc<Match>)> = {
-                let inner = self.inner.lock().unwrap();
+                let inner = self.inner();
                 inner
                     .matches
                     .iter()
@@ -2826,7 +2834,7 @@ impl Registry {
     }
 
     pub fn stopping(&self) -> bool {
-        self.inner.lock().unwrap().stopping
+        self.inner().stopping
     }
 
     pub fn new_games_off(&self) -> bool {
@@ -2869,7 +2877,7 @@ impl Registry {
         if let Some(found) = self.hosted(id) {
             return found.challenge.as_ref().map(|tag| tag.slug.clone());
         }
-        if let Some(ended) = self.inner.lock().unwrap().ended.get(&id) {
+        if let Some(ended) = self.inner().ended.get(&id) {
             return ended.challenge.as_ref().map(|tag| tag.slug.clone());
         }
         let history = self.history.as_ref()?.lock().unwrap();
@@ -2882,7 +2890,7 @@ impl Registry {
         let found = self.hosted(id).ok_or("no such match")?;
         match found.state() {
             MatchState::Setup => {
-                Self::close_in(&mut self.inner.lock().unwrap(), id, CloseReason::Admin);
+                Self::close_in(&mut self.inner(), id, CloseReason::Admin);
                 self.dispatch();
                 Ok(())
             }
@@ -2932,7 +2940,7 @@ impl Registry {
         banned: impl Fn(&str, Option<std::net::IpAddr>) -> bool,
     ) -> usize {
         let hosted: Vec<(MatchId, Arc<Match>)> = {
-            let inner = self.inner.lock().unwrap();
+            let inner = self.inner();
             inner
                 .matches
                 .iter()
@@ -2968,7 +2976,7 @@ impl Registry {
         banned: impl Fn(&str, Option<std::net::IpAddr>) -> bool,
     ) -> Vec<Value> {
         let hosted: Vec<(MatchId, Arc<Match>, Option<usize>)> = {
-            let inner = self.inner.lock().unwrap();
+            let inner = self.inner();
             inner
                 .order
                 .iter()
@@ -3030,7 +3038,7 @@ impl Registry {
     /// Refuses new games and closes the open setups (D22); answers how many
     /// matches are still running.
     pub fn stop(&self) -> usize {
-        let inner = &mut *self.inner.lock().unwrap();
+        let inner = &mut *self.inner();
         inner.stopping = true;
         let mut running = 0;
         let mut setups = Vec::new();
@@ -3051,7 +3059,7 @@ impl Registry {
     pub fn wait_stopped(&self) {
         loop {
             let running: Vec<Arc<Match>> = {
-                let inner = self.inner.lock().unwrap();
+                let inner = self.inner();
                 inner
                     .matches
                     .values()
@@ -3075,7 +3083,7 @@ impl Registry {
     }
 
     fn idle(&self) -> bool {
-        let inner = self.inner.lock().unwrap();
+        let inner = self.inner();
         inner
             .matches
             .values()
@@ -3084,7 +3092,7 @@ impl Registry {
 
     /// At exit: no engine may outlive the server.
     pub fn kill_all(&self) {
-        let inner = self.inner.lock().unwrap();
+        let inner = self.inner();
         for found in inner.matches.values() {
             if found.state() == MatchState::Running {
                 observer::kill_recorded(&found.socket);

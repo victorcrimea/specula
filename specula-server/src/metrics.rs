@@ -68,6 +68,8 @@ const SOCKET_KINDS: &[&str] = &[
     "chat",
 ];
 const PHASES: &[&str] = &["setup", "loading", "running", "ended"];
+/// The threads `run_supervised` in main.rs restarts after a panic.
+const SUPERVISED_THREADS: &[&str] = &["watch_matches", "run_demos", "accept_observers"];
 const SLOT_STATES: &[&str] = &[
     "free",
     "used",
@@ -447,6 +449,15 @@ static OBSERVER_RESTARTS: LazyLock<IntCounter> = LazyLock::new(|| {
     .unwrap()
 });
 
+static THREAD_PANICS: LazyLock<IntCounterVec> = LazyLock::new(|| {
+    register_int_counter_vec!(
+        "specula_thread_panics_total",
+        "Panics caught in a background thread, which was restarted, by thread",
+        &["thread"]
+    )
+    .unwrap()
+});
+
 pub static FEED_IDLE: LazyLock<Gauge> = LazyLock::new(|| {
     register_gauge!(
         "specula_feed_idle_max_seconds",
@@ -758,6 +769,9 @@ pub fn init() {
     LazyLock::force(&ENGINE_RSS_MAX);
     LazyLock::force(&ENGINE_CPU);
     LazyLock::force(&OBSERVER_RESTARTS);
+    for thread in SUPERVISED_THREADS {
+        THREAD_PANICS.with_label_values(&[thread]);
+    }
     LazyLock::force(&FEED_IDLE);
     LazyLock::force(&PUBLISH_LATE);
     LazyLock::force(&HISTORY_BYTES);
@@ -1089,6 +1103,10 @@ pub fn engine_exited(outcome: &'static str) {
 
 pub fn observer_restarted() {
     OBSERVER_RESTARTS.inc();
+}
+
+pub fn thread_panic(thread: &'static str) {
+    THREAD_PANICS.with_label_values(&[thread]).inc();
 }
 
 /// What an engine used after the last scrape before its exit is lost: the

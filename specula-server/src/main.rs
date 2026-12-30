@@ -43,6 +43,7 @@ use std::io::ErrorKind;
 use std::os::unix::fs::FileTypeExt;
 use std::os::unix::net::UnixListener;
 use std::os::unix::net::UnixStream;
+use std::panic::AssertUnwindSafe;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -245,7 +246,11 @@ async fn main() {
         let feed_hub = Arc::clone(&hub);
         // The feed is blocking std I/O, so it gets its own thread rather
         // than a slot in Rocket's async runtime.
-        std::thread::spawn(move || accept_observers(listener, &feed_hub));
+        std::thread::spawn(move || {
+            run_supervised("accept_observers", || {
+                accept_observers(&listener, &feed_hub)
+            })
+        });
         if let Some((host, port)) = observe {
             let supervisor_hub = Arc::clone(&hub);
             let socket = path.clone();
@@ -305,12 +310,12 @@ async fn main() {
     println!("{}", admin.summary(&registry));
     if config.slots > 0 {
         let watcher = Arc::clone(&registry);
-        std::thread::spawn(move || watcher.watch_matches());
+        std::thread::spawn(move || run_supervised("watch_matches", || watcher.watch_matches()));
     }
     std::thread::spawn(|| crate::engine_load::sample_forever());
     if config.demo {
         let demos = Arc::clone(&registry);
-        std::thread::spawn(move || demos.run_demos());
+        std::thread::spawn(move || run_supervised("run_demos", || demos.run_demos()));
     }
 
     serve_metrics(&registry);
@@ -512,7 +517,20 @@ fn serve_metrics(registry: &Arc<Registry>) {
     println!("metrics endpoint on http://{address}:{port}/metrics");
 }
 
-fn accept_observers(listener: UnixListener, hub: &Arc<Hub>) {
+/// Runs `body` until it returns, again after each panic: these threads
+/// enforce the limits, close setups and free memory, and a silent end would
+/// leave the web server answering with nothing behind it.
+fn run_supervised(thread: &'static str, body: impl Fn()) {
+    while std::panic::catch_unwind(AssertUnwindSafe(&body)).is_err() {
+        // The panic hook has already printed the message and location.
+        eprintln!("{thread} thread panicked, restarting it");
+        crate::metrics::thread_panic(thread);
+        // A panic on every pass must not spin.
+        std::thread::sleep(Duration::from_secs(1));
+    }
+}
+
+fn accept_observers(listener: &UnixListener, hub: &Arc<Hub>) {
     // One observer at a time: each one is a whole match.
     for stream in listener.incoming() {
         match stream {
