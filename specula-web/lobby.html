@@ -170,12 +170,16 @@ form.addEventListener("submit", async (event) => {
   error.hidden = false;
 });
 
+let refreshSeq = 0;
+
 // Refreshed with the lists, so the queue's length stays current.
-const loadStatus = async () => {
+const loadStatus = async (seq) => {
   try {
     const response = await fetch("/new");
-    if (response.ok) {
-      setup = await response.json();
+    if (response.ok && seq === refreshSeq) {
+      const next = await response.json();
+      if (seq !== refreshSeq) return;
+      setup = next;
       showStatus();
     }
   } catch {}
@@ -183,7 +187,9 @@ const loadStatus = async () => {
 
 // The lists (D59), from the same JSON every five seconds.
 const REFRESH_MS = 5000;
-// The server draws a thumbnail every ten seconds of game time.
+// The server draws a thumbnail every ten seconds of game time and caches
+// it for ten; asking every 15 s leaves a margin so a new stamp gets a
+// fresh drawing.
 const THUMB_MS = 15000;
 const PAGE = 20;
 let replayCount = PAGE;
@@ -199,6 +205,10 @@ const DEMO_KEY = "specula.lobby.demo";
 const demo = document.getElementById("demo");
 try { demo.checked = localStorage.getItem(DEMO_KEY) === "1"; } catch {}
 let lobby = null;
+// Kept across redraws so an unchanged stamp reuses its <img> instead of
+// requesting the thumbnail again.
+const thumbImages = new Map();
+const failedThumbs = new Map();
 
 const fill = (text, values) => {
   let out = T(text);
@@ -312,12 +322,22 @@ const render = () => {
   running.replaceChildren(...lobby.running.map((entry) => {
     const el = card();
     const thumb = preview(entry.preview);
-    const image = document.createElement("img");
-    image.alt = "";
-    image.src = "/g/" + entry.id + "/thumb?c=" + stamp;
-    // No thumbnail yet, or the observer mode hides it: the stock preview shows.
-    image.addEventListener("error", () => image.remove());
-    thumb.append(image);
+    const cached = thumbImages.get(entry.id);
+    if (cached?.stamp === stamp) {
+      thumb.append(cached.image);
+    } else if (failedThumbs.get(entry.id) !== stamp) {
+      const image = document.createElement("img");
+      image.alt = "";
+      image.src = "/g/" + entry.id + "/thumb?c=" + stamp;
+      // No thumbnail yet, or the observer mode hides it: the stock preview shows.
+      image.addEventListener("error", () => {
+        failedThumbs.set(entry.id, stamp);
+        thumbImages.delete(entry.id);
+        image.remove();
+      });
+      thumbImages.set(entry.id, { stamp, image });
+      thumb.append(image);
+    }
     el.append(thumb);
     badge(el, T("Running"));
     if (entry.demo) badge(el, T("Demo"));
@@ -379,11 +399,13 @@ const renderChallenges = () => {
   }));
   box.hidden = !challenges.length;
 };
-const loadChallenges = async () => {
+const loadChallenges = async (seq) => {
   try {
     const response = await fetch("/challenges.json");
-    if (response.ok) {
-      challenges = (await response.json()).open;
+    if (response.ok && seq === refreshSeq) {
+      const open = (await response.json()).open;
+      if (seq !== refreshSeq) return;
+      challenges = open;
       renderChallenges();
     }
   } catch {}
@@ -391,12 +413,15 @@ const loadChallenges = async () => {
 
 const refresh = async () => {
   if (document.hidden) return;
-  loadStatus();
-  loadChallenges();
+  const seq = ++refreshSeq;
+  loadStatus(seq);
+  loadChallenges(seq);
   try {
     const response = await fetch("/lobby.json?replays=" + replayCount + (unfinished.checked ? "&unfinished=true" : "") + (demo.checked ? "&demo=true" : ""));
     if (response.ok) {
-      lobby = await response.json();
+      const next = await response.json();
+      if (seq !== refreshSeq) return;
+      lobby = next;
       render();
     }
   } catch {}
