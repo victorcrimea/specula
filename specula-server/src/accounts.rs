@@ -123,6 +123,8 @@ struct Enabled {
 struct Pending {
     subject: String,
     suggested: Option<String>,
+    /// The address's `subscriber`, for the per-address cap.
+    ip: Option<IpAddr>,
     at: Instant,
 }
 
@@ -552,13 +554,31 @@ impl Enabled {
         Some((entry.subject.clone(), entry.suggested.clone()))
     }
 
-    fn add_pending(&self, subject: String, suggested: Option<String>) -> Option<String> {
+    /// A repeat sign-in by the same Discord user replaces its earlier entry,
+    /// so one login cannot fill the table; the refusal names the metric
+    /// outcome.
+    fn add_pending(
+        &self,
+        subject: String,
+        suggested: Option<String>,
+        ip: Option<IpAddr>,
+    ) -> Result<String, &'static str> {
         let mut pending = self.pending.lock().unwrap();
         let limit =
             Duration::from_secs(crate::config::tuning().accounts.pending_minutes as u64 * 60);
-        pending.retain(|_, entry| entry.at.elapsed() < limit);
+        // First, so a user's own retry counts against neither cap.
+        pending.retain(|_, entry| entry.at.elapsed() < limit && entry.subject != subject);
         if pending.len() >= crate::config::tuning().accounts.pending_max {
-            return None;
+            return Err("pending_full");
+        }
+        if let Some(ip) = ip
+            && pending
+                .values()
+                .filter(|entry| entry.ip == Some(ip))
+                .count()
+                >= crate::config::tuning().accounts.pending_per_ip
+        {
+            return Err("pending_ip");
         }
         let token = token();
         pending.insert(
@@ -566,10 +586,11 @@ impl Enabled {
             Pending {
                 subject,
                 suggested,
+                ip,
                 at: Instant::now(),
             },
         );
-        Some(token)
+        Ok(token)
     }
 }
 
@@ -636,6 +657,7 @@ pub async fn discord_callback(
     accounts: &State<Arc<Accounts>>,
     admin: &State<Arc<Admin>>,
     cookies: &CookieJar<'_>,
+    ip: crate::admin::ClientIp,
 ) -> Option<Redirect> {
     let failed = || {
         crate::metrics::signin("failed");
@@ -690,8 +712,13 @@ pub async fn discord_callback(
                 .and_then(|name| Nickname::parse(&name))
                 .filter(|name| !accounts.is_registered(name))
                 .map(|name| name.as_str().to_string());
-            let Some(token) = enabled.add_pending(subject, suggested) else {
-                return Some(failed());
+            let ip = ip.0.map(crate::admin::subscriber);
+            let token = match enabled.add_pending(subject, suggested, ip) {
+                Ok(token) => token,
+                Err(outcome) => {
+                    crate::metrics::signin(outcome);
+                    return Some(Redirect::to("/?signin=failed"));
+                }
             };
             cookies.add(enabled.cookie(
                 PENDING_COOKIE,

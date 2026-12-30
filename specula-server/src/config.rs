@@ -406,6 +406,9 @@ pub struct AccountsSection {
     pub pending_minutes: i64,
     /// New accounts waiting for their nickname at once.
     pub pending_max: usize,
+    /// New accounts waiting for their nickname at once from one address
+    /// (IPv6 by /64).
+    pub pending_per_ip: usize,
     /// How long a request to Discord may take, in seconds.
     pub http_timeout_secs: u64,
     /// Game time a browser's own result in a challenge open now needs
@@ -433,6 +436,7 @@ impl Default for AccountsSection {
             state_minutes: 10,
             pending_minutes: 30,
             pending_max: 1000,
+            pending_per_ip: 5,
             http_timeout_secs: 10,
             password_signup_mins: 30,
             password_min_len: 8,

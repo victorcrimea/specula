@@ -555,7 +555,7 @@ static REPLAY_DOWNLOADS: LazyLock<IntCounterVec> = LazyLock::new(|| {
 static SIGNINS: LazyLock<IntCounterVec> = LazyLock::new(|| {
     register_int_counter_vec!(
         "specula_signins_total",
-        "Discord sign-ins, by outcome (ok, new_account, failed)",
+        "Discord sign-ins, by outcome (ok, new_account, failed, banned, pending_full, pending_ip)",
         &["outcome"]
     )
     .unwrap()

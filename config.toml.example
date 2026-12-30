@@ -167,6 +167,9 @@ state_minutes = 10
 pending_minutes = 30
 # New accounts waiting for their nickname at once.
 pending_max = 1000
+# New accounts waiting for their nickname at once from one address
+# (IPv6 by /64).
+pending_per_ip = 5
 # How long a request to Discord may take, in seconds.
 http_timeout_secs = 10
 # Game time a browser's own result in a challenge open now needs
