@@ -14,8 +14,8 @@ use crate::stream::Ground;
 use crate::stream::ObstructionKind;
 use crate::stream::Scene;
 
-/// `gui.session.snaptoedgesdistancethreshold`'s default.
-const SNAP_EDGE_THRESHOLD: f64 = 10.0;
+/// `gui.session.snaptoedgesdistancethreshold` in the shipped `default.cfg`.
+const SNAP_EDGE_THRESHOLD: f64 = 15.0;
 /// `ObstructionSnap.prototype.MinimalDistanceToSnap` and `EPS`.
 const MINIMAL_DISTANCE_TO_SNAP: f64 = 5.0;
 const EPS: f64 = 1e-3;
