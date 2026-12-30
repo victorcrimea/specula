@@ -621,10 +621,45 @@ impl Challenges {
             return;
         }
         let now = now();
+        let open: Vec<&Challenge> = self
+            .list
+            .iter()
+            .filter(|challenge| challenge.ends > now)
+            .collect();
+        if open.is_empty() {
+            return;
+        }
         let mut claimed = 0;
         {
             let db = self.db.lock().unwrap();
-            for challenge in self.list.iter().filter(|challenge| challenge.ends > now) {
+            // Almost every call has nothing to move; a read-only check
+            // avoids opening a write transaction on the shared file.
+            let pending = db
+                .prepare(
+                    "SELECT 1 FROM challenge_results
+                     WHERE challenge = ?1 AND player = ?2 AND account IS NULL
+                     LIMIT 1",
+                )
+                .and_then(|mut statement| {
+                    for challenge in &open {
+                        if statement
+                            .query_row(
+                                rusqlite::params![challenge.section.slug, cookie],
+                                |_| Ok(()),
+                            )
+                            .optional()?
+                            .is_some()
+                        {
+                            return Ok(true);
+                        }
+                    }
+                    Ok(false)
+                })
+                .unwrap_or(true);
+            if !pending {
+                return;
+            }
+            for challenge in open {
                 let moved = db.execute(
                     "UPDATE challenge_results SET account = ?1
                      WHERE challenge = ?2 AND player = ?3 AND account IS NULL",
