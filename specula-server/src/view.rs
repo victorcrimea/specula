@@ -3968,6 +3968,9 @@ impl Hub {
         // The seats read the turn as the feed has it, before the
         // observers' encoding clears its sounds and projectiles.
         {
+            let by_id: HashMap<u32, &Entity> =
+                entities.iter().map(|entity| (entity.id, entity)).collect();
+            let removals: HashSet<u32> = state.observer.removals.iter().copied().collect();
             let input = SeatInput {
                 turn,
                 entities,
@@ -3977,6 +3980,8 @@ impl Hub {
                 terrain: state.terrain_source.as_deref(),
                 water: state.seat_water.as_deref(),
                 ground: state.ground.as_ref(),
+                by_id: &by_id,
+                removals: &removals,
             };
             for seat in &mut state.seats {
                 seat.publish(&common, &input, &mut state.actors, start)?;

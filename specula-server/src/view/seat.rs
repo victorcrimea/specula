@@ -123,6 +123,10 @@ pub(super) struct SeatInput<'a> {
     pub terrain: Option<&'a Terrain>,
     pub water: Option<&'a SeatWater>,
     pub ground: Option<&'a Ground>,
+    /// The feed's entities by id, for the seats' projectile shooters.
+    pub by_id: &'a HashMap<u32, &'a Entity>,
+    /// The feed's removals as a set, for the seats' projectile launches.
+    pub removals: &'a HashSet<u32>,
 }
 
 /// What the engine's water makes of the whole heightmap, once per match.
@@ -163,6 +167,8 @@ pub(super) struct Seat {
     /// Won: from then on the seat watches as an observer, as the engine
     /// reveals the map to a winner (`Player.SetState`'s `SetLosRevealAll`).
     won: bool,
+    /// The feed's territory the seat's filtered grid was last built from.
+    territory_seen: Option<Arc<Territory>>,
     /// The player whose vision the seat is shown: its own, or a defeated
     /// seat's team proxy (`team_eyes`).
     eyes: u32,
@@ -894,6 +900,7 @@ impl Seat {
             revealed: Revealed::new(),
             named: HashSet::new(),
             won: false,
+            territory_seen: None,
             eyes: player,
             details: Details::default(),
             detailed: BTreeSet::new(),
@@ -1119,8 +1126,9 @@ impl Seat {
         let feed = input.feed;
         let me = self.player as usize;
         let state = feed.players.players.get(me).map(|player| player.state);
-        if state == Some(PLAYER_WON) {
+        if state == Some(PLAYER_WON) && !self.won {
             self.won = true;
+            self.territory_seen = None;
         }
         self.eyes = match state {
             Some(PLAYER_DEFEATED) => team_eyes(&feed.players, me).unwrap_or(me),
@@ -1274,13 +1282,14 @@ impl Seat {
             } else {
                 None
             };
+            let revealed = reveal.is_some();
             if !start && let Some(reveal) = reveal {
                 self.stream.terrain_revision += 1;
                 self.stream.reveal = Some(reveal);
             } else if start && reveal.is_some() {
                 self.stream.terrain_revision += 1;
             }
-            self.territory(feed, terrain);
+            self.territory(feed, terrain, revealed);
         }
         self.sounds(feed);
         self.projectiles(feed, input, actors, &in_view);
@@ -1928,14 +1937,30 @@ impl Seat {
     /// The territory where the seat holds the terrain under it: the engine
     /// draws it, the live one, darkened by the LOS. The rest is unknown, so
     /// no border is traced along it.
-    fn territory(&mut self, feed: &Stream, terrain: &Terrain) {
+    fn territory(&mut self, feed: &Stream, terrain: &Terrain, revealed: bool) {
         let Some(territory) = &feed.territory else {
             return;
         };
         if self.won {
-            self.stream.set_territory(Arc::clone(territory));
+            if !self
+                .territory_seen
+                .as_ref()
+                .is_some_and(|seen| Arc::ptr_eq(seen, territory))
+            {
+                self.territory_seen = Some(Arc::clone(territory));
+                self.stream.set_territory(Arc::clone(territory));
+            }
             return;
         }
+        if !revealed
+            && self
+                .territory_seen
+                .as_ref()
+                .is_some_and(|seen| Arc::ptr_eq(seen, territory))
+        {
+            return;
+        }
+        self.territory_seen = Some(Arc::clone(territory));
         let size = terrain.tiles_per_side as usize;
         let held = |ti: usize, tj: usize| {
             (0..TERRAIN_TILES_PER_TERRITORY_TILE).any(|dj| {
@@ -2021,16 +2046,12 @@ impl Seat {
         in_view: &HashSet<u32>,
     ) {
         let turn = input.turn;
-        let by_id: HashMap<u32, &Entity> = input
-            .entities
-            .iter()
-            .map(|entity| (entity.id, entity))
-            .collect();
         for launch in &feed.launches {
-            if feed.removals.contains(&launch.id) {
+            if input.removals.contains(&launch.id) {
                 continue;
             }
-            let shooter = by_id
+            let shooter = input
+                .by_id
                 .get(&launch.shooter)
                 .filter(|_| launch.shooter != 0)
                 .map(|entity| **entity);
