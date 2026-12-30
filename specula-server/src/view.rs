@@ -822,6 +822,8 @@ fn quantize_construction(raw: i32) -> u8 {
 /// A template as the template table sends it.
 struct Template {
     name: String,
+    /// Whether its name has the `structures/` path the minimap colours.
+    structure: bool,
     /// `None` when the hook had no template node to read them from.
     details: Option<TemplateDetails>,
 }
@@ -924,7 +926,7 @@ pub struct Thumb {
     pub map_size: u32,
     /// 0xRRGGBB by player index, gaia first.
     pub colors: Vec<u32>,
-    pub territory: Option<Territory>,
+    pub territory: Option<Arc<Territory>>,
     pub dots: Vec<ThumbDot>,
     /// Explored mode: the terrain tiles observers may see, by tile; the
     /// rest is drawn black. Empty before anything is explored.
@@ -1475,7 +1477,7 @@ struct Stream {
     players: Players,
     /// The next delta must carry the player table.
     players_changed: bool,
-    territory: Option<Territory>,
+    territory: Option<Arc<Territory>>,
     /// The next delta must carry the territory.
     territory_changed: bool,
     /// The sounds of the next turn.
@@ -1609,8 +1611,8 @@ impl Stream {
         }
     }
 
-    fn set_territory(&mut self, territory: Territory) {
-        if self.territory.as_ref() != Some(&territory) {
+    fn set_territory(&mut self, territory: Arc<Territory>) {
+        if self.territory.as_deref() != Some(&*territory) {
             self.territory = Some(territory);
             self.territory_changed = true;
         }
@@ -1836,7 +1838,7 @@ impl Stream {
                 },
                 self.players_changed.then_some(&self.players),
                 self.territory_changed
-                    .then_some(self.territory.as_ref())
+                    .then_some(self.territory.as_deref())
                     .flatten(),
                 (!self.los.same(&self.los_shown)).then_some((&self.los_shown, &self.los)),
                 self.reveal
@@ -2170,7 +2172,7 @@ impl State {
                 color: dot.color & 0x00FF_FFFF,
                 structure: templates
                     .get(dot.template as usize)
-                    .is_some_and(|template| template.name.contains("structures/")),
+                    .is_some_and(|template| template.structure),
             })
             .collect();
         Thumb {
@@ -2186,7 +2188,7 @@ impl State {
             known: self
                 .explored
                 .as_ref()
-                .map(|explored| Arc::new(explored.known_tiles().unwrap_or_default().to_vec())),
+                .map(|explored| explored.known_tiles().unwrap_or_default()),
         }
     }
 
@@ -2605,10 +2607,12 @@ impl Hub {
     }
 
     pub fn add_template(&self, index: u32, name: String) -> io::Result<()> {
+        let structure = name.contains("structures/");
         self.state.lock().unwrap().observer.templates.insert(
             index,
             Template {
                 name,
+                structure,
                 details: None,
             },
             "template",
@@ -2841,7 +2845,11 @@ impl Hub {
     }
 
     pub fn set_territory(&self, territory: Territory) {
-        self.state.lock().unwrap().observer.set_territory(territory);
+        self.state
+            .lock()
+            .unwrap()
+            .observer
+            .set_territory(Arc::new(territory));
     }
 
     pub fn set_sounds(&self, sounds: Vec<Sound>) {
@@ -4390,7 +4398,7 @@ fn encode_keyframe(
     out.varint(u64::from(stream.terrain_revision));
     write_icons(&mut out, tables.icons);
     write_players(&mut out, &stream.players);
-    write_territory(&mut out, stream.territory.as_ref());
+    write_territory(&mut out, stream.territory.as_deref());
     write_los(&mut out, &stream.los);
     write_templates(&mut out, tables.templates);
     write_strings(&mut out, tables.strings);

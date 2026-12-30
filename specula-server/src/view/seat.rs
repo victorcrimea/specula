@@ -393,6 +393,7 @@ impl Local {
         let local = stream.templates.items.len() as u32;
         stream.templates.items.push(Template {
             name: template.name.clone(),
+            structure: template.structure,
             details,
         });
         self.templates.insert(index, local);
@@ -546,7 +547,7 @@ pub(super) struct Revealed {
     size: usize,
     /// By vertex and by tile: sent.
     vertices: Vec<bool>,
-    tiles: Vec<bool>,
+    tiles: Arc<Vec<bool>>,
     /// The feed's palette index to the seat's.
     palette: HashMap<u16, u16>,
     /// By the feed's wave: the seat's number for it, and the columns sent.
@@ -561,7 +562,7 @@ impl Revealed {
         Revealed {
             size: 0,
             vertices: Vec::new(),
-            tiles: Vec::new(),
+            tiles: Arc::new(Vec::new()),
             palette: HashMap::new(),
             waves: Vec::new(),
             next_wave: 0,
@@ -643,7 +644,7 @@ impl Revealed {
             *self = Revealed::new();
             self.size = size;
             self.vertices = vec![false; (size + 1) * (size + 1)];
-            self.tiles = vec![false; size * size];
+            self.tiles = Arc::new(vec![false; size * size]);
             self.waves = vec![None; water.waves.len()];
         }
         if los.is_some() && self.from.as_deref() == los {
@@ -682,7 +683,7 @@ impl Revealed {
             self.vertices[*vertex] = true;
         }
         for tile in &new_tiles {
-            self.tiles[*tile] = true;
+            Arc::make_mut(&mut self.tiles)[*tile] = true;
         }
         let tiles: Vec<usize> = new_tiles.into_iter().collect();
         let vertices: Vec<usize> = new_vertices.into_iter().collect();
@@ -931,8 +932,8 @@ impl Seat {
     }
 
     /// The tiles the seat has revealed, once it has any.
-    pub fn known_tiles(&self) -> Option<&[bool]> {
-        Some(self.revealed.tiles.as_slice()).filter(|tiles| !tiles.is_empty())
+    pub fn known_tiles(&self) -> Option<Arc<Vec<bool>>> {
+        (!self.revealed.tiles.is_empty()).then(|| Arc::clone(&self.revealed.tiles))
     }
 
     /// Where a release goes: a player's seat shows it at once, the
@@ -1905,7 +1906,7 @@ impl Seat {
             return;
         };
         if self.won {
-            self.stream.set_territory(territory.clone());
+            self.stream.set_territory(Arc::clone(territory));
             return;
         }
         let size = terrain.tiles_per_side as usize;
@@ -1933,11 +1934,11 @@ impl Seat {
                 }
             })
             .collect();
-        self.stream.set_territory(Territory {
+        self.stream.set_territory(Arc::new(Territory {
             width: territory.width,
             height: territory.height,
             tiles,
-        });
+        }));
     }
 
     /// The sounds the engine plays for the seat's player: an entity's when
