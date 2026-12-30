@@ -106,8 +106,22 @@ impl<'r> FromRequest<'r> for AcceptsBrotli {
     async fn from_request(request: &'r Request<'_>) -> Outcome<Self, Self::Error> {
         let accepts = request.headers().get("Accept-Encoding").any(|value| {
             value.split(',').any(|coding| {
-                let name = coding.split(';').next().unwrap_or_default();
-                name.trim().eq_ignore_ascii_case("br")
+                let mut parts = coding.split(';');
+                let name = parts.next().unwrap_or_default();
+                if !name.trim().eq_ignore_ascii_case("br") {
+                    return false;
+                }
+                // A zero quality is an explicit refusal.
+                parts.all(|parameter| {
+                    let Some((key, value)) = parameter.split_once('=') else {
+                        return true;
+                    };
+                    !key.trim().eq_ignore_ascii_case("q")
+                        || value
+                            .trim()
+                            .parse::<f32>()
+                            .is_ok_and(|quality| quality > 0.0)
+                })
             })
         });
         Outcome::Success(AcceptsBrotli(accepts))
