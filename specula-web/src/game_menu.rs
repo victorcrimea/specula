@@ -284,6 +284,7 @@ pub async fn status() -> Result<Status, String> {
         next: js_sys::Reflect::get(&json, &"next".into())
             .ok()
             .and_then(|value| value.as_string())
+            .filter(|next| crate::is_uuid(next))
             .unwrap_or_default(),
         admin_ended: flag("admin_ended"),
         admin_live: flag("admin_live"),

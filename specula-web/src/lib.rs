@@ -6916,6 +6916,12 @@ fn receive_detail(app: &Rc<RefCell<App>>, message: &[u8]) {
     }
 }
 
+/// Match ids in links are UUID strings; reject anything else before using
+/// one in a URL.
+fn is_uuid(text: &str) -> bool {
+    text.len() == 36 && text.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-')
+}
+
 /// Asks for the UUID the Copy link of `match_id` names; once, and a failure
 /// leaves the link on the page's own path.
 fn fetch_link_uuid(app: std::rc::Weak<RefCell<App>>, match_id: u64) {
@@ -6926,9 +6932,7 @@ fn fetch_link_uuid(app: std::rc::Weak<RefCell<App>>, match_id: u64) {
             return;
         };
         match fetched.map(String::from_utf8) {
-            Ok(Ok(text))
-                if text.len() == 36 && text.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-') =>
-            {
+            Ok(Ok(text)) if is_uuid(&text) => {
                 app.borrow_mut().link_uuid = Some((match_id, text));
             }
             Ok(_) => web_sys::console::error_1(&"bad match uuid".into()),
