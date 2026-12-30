@@ -557,6 +557,10 @@ pub(super) struct Revealed {
     next_wave: u32,
     /// The LOS the reveal was last worked out from.
     from: Option<Vec<u8>>,
+    /// Scratch grids reused by `needed`.
+    horizontal: Vec<u32>,
+    lit: Vec<bool>,
+    needed: Vec<bool>,
 }
 
 impl Revealed {
@@ -569,17 +573,24 @@ impl Revealed {
             waves: Vec::new(),
             next_wave: 0,
             from: None,
+            horizontal: Vec::new(),
+            lit: Vec::new(),
+            needed: Vec::new(),
         }
     }
 
-    /// The tiles the engine draws not black with this LOS: a tile's
-    /// fragments sample the LOS texture between its corner texels, so one
-    /// is drawn when a corner's blurred value is at least `BLACK_BELOW`.
-    /// `None`: every tile.
-    fn needed(size: usize, los: Option<&[u8]>) -> Vec<bool> {
+    /// Fills `needed` with the tiles the engine draws not black with this
+    /// LOS: a tile's fragments sample the LOS texture between its corner
+    /// texels, so one is drawn when a corner's blurred value is at least
+    /// `BLACK_BELOW`. `None`: every tile.
+    fn needed(&mut self, size: usize, los: Option<&[u8]>) {
         let side = size + 1;
-        let Some(los) = los.filter(|los| los.len() == side * side) else {
-            return vec![true; size * size];
+        let len = side * side;
+        self.needed.clear();
+        self.needed.resize(size * size, false);
+        let Some(los) = los.filter(|los| los.len() == len) else {
+            self.needed.fill(true);
+            return;
         };
         let texel = |state: u8| {
             if state & LOS_VISIBLE != 0 {
@@ -592,7 +603,8 @@ impl Revealed {
         };
         // `GenerateBitmap`: horizontal then vertical, each pass truncated
         // to a byte, zero outside the grid.
-        let mut horizontal = vec![0u32; side * side];
+        self.horizontal.clear();
+        self.horizontal.resize(len, 0);
         for j in 0..side {
             for i in 0..side {
                 let sum: u32 = BLUR
@@ -603,10 +615,11 @@ impl Revealed {
                         Some(weight * texel(los[j * side + x]))
                     })
                     .sum();
-                horizontal[j * side + i] = sum / 64;
+                self.horizontal[j * side + i] = sum / 64;
             }
         }
-        let mut lit = vec![false; side * side];
+        self.lit.clear();
+        self.lit.resize(len, false);
         for j in 0..side {
             for i in 0..side {
                 let sum: u32 = BLUR
@@ -614,21 +627,19 @@ impl Revealed {
                     .enumerate()
                     .filter_map(|(k, weight)| {
                         let z = (j + k).checked_sub(3).filter(|z| *z < side)?;
-                        Some(weight * horizontal[z * side + i])
+                        Some(weight * self.horizontal[z * side + i])
                     })
                     .sum();
-                lit[j * side + i] = sum / 64 >= u32::from(BLACK_BELOW);
+                self.lit[j * side + i] = sum / 64 >= u32::from(BLACK_BELOW);
             }
         }
-        let mut needed = vec![false; size * size];
         for j in 0..size {
             for i in 0..size {
-                needed[j * size + i] = [(0, 0), (1, 0), (0, 1), (1, 1)]
+                self.needed[j * size + i] = [(0, 0), (1, 0), (0, 1), (1, 1)]
                     .iter()
-                    .any(|(di, dj)| lit[(j + dj) * side + i + di]);
+                    .any(|(di, dj)| self.lit[(j + dj) * side + i + di]);
             }
         }
-        needed
     }
 
     /// The reveal of what `los` (None: everything) adds, if anything. The
@@ -653,13 +664,13 @@ impl Revealed {
             return None;
         }
         self.from = los.map(<[u8]>::to_vec);
-        let needed = Self::needed(size, los);
+        self.needed(size, los);
         let side = size + 1;
         let mut new_vertices = BTreeSet::new();
         let mut new_tiles = BTreeSet::new();
         for j in 0..size {
             for i in 0..size {
-                if !needed[j * size + i] {
+                if !self.needed[j * size + i] {
                     continue;
                 }
                 for vj in j.saturating_sub(1)..(j + 3).min(side) {
