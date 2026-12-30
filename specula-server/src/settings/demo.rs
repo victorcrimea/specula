@@ -70,7 +70,9 @@ impl Settings {
         // The larger of two draws leans toward big matches.
         let span = max - low + 1;
         let players = low + below(rng, span).max(below(rng, span));
-        settings.apply(catalog, Change::PlayerCount(players), &[])?;
+        if settings.map.kind == Some(MapType::Random) {
+            settings.apply(catalog, Change::PlayerCount(players), &[])?;
+        }
         let players = settings.player_count.players;
 
         if players >= 8 {
