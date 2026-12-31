@@ -4,8 +4,10 @@
 //!
 //! - kind 1 keyframe: varint turn, u8 detail version (15; a viewer also
 //!   reads 14, which had no status effects, turret counts, entity limits or
-//!   shared dropsite flag, 13, which had no spy cost fields, 12, which had no control, 8,
-//!   which had no cleared masks, 7, which also had no stances,
+//!   shared dropsite flag, 13, which had no spy cost fields, 12, which had
+//!   no control, 11, which had no market or trade garrison group, 10, which
+//!   also had no trade route group, 9, whose player table also had no trade
+//!   state, 8, which had no cleared masks, 7, which also had no stances,
 //!   formations, commands or upgrades and no player table, 6, which had no buildable lists, 5, which also had no stats, 4,
 //!   which also had no data table, 3, which also had no rally points,
 //!   2, whose lists are also of names only, and 1, which also had no
@@ -126,7 +128,10 @@
 //! The player table (the hook's kind 21): varint n, n x {varint f, f x
 //! varint formation template the civ may use, varint m, m x {varint
 //! resource code, f32 buy price, f32 sell price}}; index 0 is gaia. From
-//! version 14 each player ends with f32 spy cost multiplier, u8 spy flags
+//! version 10 each player then has u8 can barter, varint n, n x {varint
+//! resource code, u8 percent} (trading goods), and 5 x varint trader counts
+//! (land total, trading, garrisoned; ship total, trading). From version 14
+//! each player ends with f32 spy cost multiplier, u8 spy flags
 //! (1 requirements met, 2 the template is disabled), f32 failed bribe cost
 //! ratio.
 //! From version 15 each player then ends with u8 flags (1 shares dropsites),
