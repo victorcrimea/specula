@@ -124,6 +124,9 @@ fn first(message: Message, fallback: &str) -> String {
 /// Sets `element`'s text to `english` translated, and keeps the English where
 /// i18n.js reads it, so the next language change translates it again.
 pub fn set_text(element: &web_sys::HtmlElement, english: &str) {
+    if element.get_attribute("data-i18n-en").as_deref() == Some(english) {
+        return;
+    }
     let _ = element.set_attribute("data-i18n", "");
     let _ = element.set_attribute("data-i18n-en", english);
     element.set_text_content(Some(&translate(english)));

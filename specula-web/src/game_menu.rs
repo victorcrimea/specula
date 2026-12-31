@@ -3,6 +3,7 @@
 //! Pause, Resign, Claim victory, End game (the host's) and Exit; and the
 //! requests they and the match over popup's Rematch make of the server.
 
+use std::cell::Cell;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -40,6 +41,19 @@ pub struct GameMenu {
     claim: HtmlButtonElement,
     end: HtmlButtonElement,
     exit: HtmlButtonElement,
+    last: Cell<Option<UpdateKey>>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+struct UpdateKey {
+    defeated: bool,
+    ended: bool,
+    paused: bool,
+    pause_seconds: Option<u64>,
+    no_time_left: bool,
+    claim: bool,
+    end: bool,
+    host: bool,
 }
 
 /// The menu's buttons, which the page wires.
@@ -65,6 +79,7 @@ impl GameMenu {
             claim: crate::element(document, "game-menu-claim")?,
             end: crate::element(document, "game-menu-end")?,
             exit: crate::element(document, "game-menu-exit")?,
+            last: Cell::new(None),
         };
         lang::set_text(&menu.open, "Menu");
         lang::set_text(&menu.summary, "Summary");
@@ -130,9 +145,29 @@ impl GameMenu {
         control: Option<&Control>,
         own: Option<u8>,
     ) {
+        let no_time_left = pause_left_ms.is_some_and(|left| left < 1000.0) && !paused;
+        let claim = !ended && control.is_some_and(|control| control.claim);
+        let end = !ended && control.is_some_and(|control| control.end_allowed);
+        let host = control
+            .zip(own)
+            .and_then(|(control, own)| control.seats.iter().find(|seat| seat.player == own))
+            .is_some_and(|seat| seat.host);
+        let key = UpdateKey {
+            defeated,
+            ended,
+            paused,
+            pause_seconds: pause_left_ms.map(|left| (left / 1000.0).ceil() as u64),
+            no_time_left,
+            claim,
+            end,
+            host,
+        };
+        if self.last.get() == Some(key) {
+            return;
+        }
+        self.last.set(Some(key));
         let resign = !defeated && !ended;
         lang::set_text(&self.pause, if paused { "Resume" } else { "Pause" });
-        let no_time_left = pause_left_ms.is_some_and(|left| left < 1000.0) && !paused;
         let mut tooltip = lang::format(
             &lang::translate("Press %(hotkey)s to pause or resume the game."),
             &[("hotkey", &crate::command_row::hotkey_text("pause"))],
@@ -170,12 +205,6 @@ impl GameMenu {
         if self.exit.disabled() != ended {
             self.exit.set_disabled(ended);
         }
-        let claim = !ended && control.is_some_and(|control| control.claim);
-        let end = !ended && control.is_some_and(|control| control.end_allowed);
-        let host = control
-            .zip(own)
-            .and_then(|(control, own)| control.seats.iter().find(|seat| seat.player == own))
-            .is_some_and(|seat| seat.host);
         set_tooltip(
             &self.claim,
             if claim {
