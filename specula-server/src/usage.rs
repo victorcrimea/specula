@@ -97,6 +97,8 @@ const SHOTS_DIR: &str = "shots";
 const FEEDBACK_TEXT_CHARS: usize = 2000;
 const FEEDBACK_SHARE_CHARS: usize = 200;
 pub const FEEDBACK_HEADER_MAX: usize = 8192;
+/// The u32 LE length that starts a feedback body.
+pub const FEEDBACK_LENGTH_PREFIX: usize = std::mem::size_of::<u32>();
 
 /// The open log and its month, as year * 12 + month - 1.
 struct MonthLog {
@@ -413,13 +415,13 @@ impl Usage {
     /// Callers run `feedback_admit` first.
     pub fn feedback(&self, visitor: &str, body: &[u8]) -> Result<(), &'static str> {
         let length = body
-            .get(..4)
-            .and_then(|bytes| <[u8; 4]>::try_from(bytes).ok())
+            .get(..FEEDBACK_LENGTH_PREFIX)
+            .and_then(|bytes| <[u8; FEEDBACK_LENGTH_PREFIX]>::try_from(bytes).ok())
             .map(|bytes| u32::from_le_bytes(bytes) as usize)
             .filter(|length| *length <= FEEDBACK_HEADER_MAX)
             .ok_or("bad feedback")?;
         let header: serde_json::Value = body
-            .get(4..4 + length)
+            .get(FEEDBACK_LENGTH_PREFIX..FEEDBACK_LENGTH_PREFIX + length)
             .and_then(|bytes| serde_json::from_slice(bytes).ok())
             .ok_or("bad feedback")?;
         let field = |name: &str, chars: usize| -> String {

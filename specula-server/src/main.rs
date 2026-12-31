@@ -113,6 +113,12 @@ const USAGE: &str = "usage: specula-server [SOCKET] [--config FILE] \
                      [--compress-workers N] [--accounts FILE] \
                      [--discord-client-id ID --public-url URL]\n       \
                      specula-server --write-example-config PATH";
+/// Replays the lobby lists when a request names no count, and the most it
+/// will list at once.
+const LOBBY_REPLAYS_DEFAULT: usize = 20;
+const LOBBY_REPLAYS_MAX: usize = 200;
+/// How often a chat socket polls for member changes that emit no event.
+const CHAT_MEMBERS_POLL: Duration = Duration::from_secs(2);
 
 #[rocket::main]
 async fn main() {
@@ -873,7 +879,9 @@ fn lobby(
 ) -> Option<Json> {
     Some(Json(
         registry.lobby_json(
-            replays.unwrap_or(20).min(200),
+            replays
+                .unwrap_or(LOBBY_REPLAYS_DEFAULT)
+                .min(LOBBY_REPLAYS_MAX),
             unfinished.unwrap_or(false),
             demo.unwrap_or(false),
         ),
@@ -1521,7 +1529,7 @@ fn chat_socket(
             let mut live_sent = false;
             // A seat taken in the setup, a kick or a defeat changes the
             // members without a chat event, so they are polled.
-            let mut tick = rocket::tokio::time::interval(Duration::from_secs(2));
+            let mut tick = rocket::tokio::time::interval(CHAT_MEMBERS_POLL);
             tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
             loop {
                 if member.is_some()
@@ -2308,7 +2316,8 @@ fn summary_response(body: SummaryBody, accepts: bool) -> Option<web::Encoded<Sha
         // A client without brotli is rare; the decode must not hold up the
         // runtime's other requests meanwhile.
         rocket::tokio::task::block_in_place(|| {
-            let mut reader = brotli::Decompressor::new(&body.bytes[..], 4096);
+            let mut reader =
+                brotli::Decompressor::new(&body.bytes[..], crate::view::BROTLI_BUFFER_BYTES);
             let mut bytes = Vec::new();
             std::io::Read::read_to_end(&mut reader, &mut bytes).ok()?;
             Some(Arc::from(bytes))
@@ -2390,8 +2399,9 @@ async fn feedback(
         // The header's length prefix and the most the header and the
         // screenshot may take, rounded up.
         .open(rocket::data::ToByteUnit::bytes(
-            (4 + usage::FEEDBACK_HEADER_MAX + crate::config::tuning().feedback.shot_max_bytes)
-                as u64,
+            (usage::FEEDBACK_LENGTH_PREFIX
+                + usage::FEEDBACK_HEADER_MAX
+                + crate::config::tuning().feedback.shot_max_bytes) as u64,
         ))
         .into_bytes()
         .await
