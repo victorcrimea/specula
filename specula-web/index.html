@@ -214,7 +214,8 @@ body { cursor: var(--gui-cursor-default, default); }
 #diplomacy[aria-pressed="true"] { background-image: var(--gui-minimap-diplomacy-on); }
 #diplomacy[aria-pressed="true"]:hover { background-image: var(--gui-minimap-diplomacy-on-highlight); }
 /* unitGroupPanel (0 50%-228 38 50%+152): up to ten iconButtons of 38 px in
-   one column, 1 px apart (setPanelObjectPosition); /play only. */
+   one column, 1 px apart (setPanelObjectPosition); for a seated player on
+   /g/<uuid> only. */
 #control-groups { position: fixed; left: 0; top: calc(50% - 228px); width: 38px; height: 380px;
   font-family: "0ad sans", "0ad sans fallback", sans-serif; color: white;
   user-select: none; -webkit-user-select: none; pointer-events: none; }
@@ -229,7 +230,8 @@ body { cursor: var(--gui-cursor-default, default); }
   background: var(--gui-groups) 0 0 / 100% 100% no-repeat; }
 #control-groups .text { inset: 0; }
 /* idleWorkerButton (100%-119 100%-121 100%-4 100%-6), clipped as #diplomacy
-   is, about the texture's top left corner; /play only. */
+   is, about the texture's top left corner; for a seated player on /g/<uuid>
+   only. */
 #idle-worker { position: absolute; left: 81px; top: 83px; width: 115px; height: 115px;
   padding: 0; border: 0; touch-action: none;
   background: var(--gui-minimap-idle) 0 0 / 100% 100% no-repeat;
@@ -476,8 +478,9 @@ body { cursor: var(--gui-cursor-default, default); }
 :is(#details, #trade-window) .item > .tint { background-repeat: no-repeat; }
 :is(#details, #trade-window) .item:is(.grey, .selected) > .icon { filter: grayscale(1); }
 :is(#details, #trade-window) .item > .caption { inset: 0 0 50% 0; justify-content: flex-start; }
-/* Not the engine's: on /play a toggle ordered but not yet streamed back
-   blinks until the stream agrees or the order times out. */
+/* Not the engine's: for a seated player on /g/<uuid>, a toggle ordered but
+   not yet streamed back blinks until the stream agrees or the order times
+   out. */
 /* Off first, so even an order confirmed within half a cycle shows. */
 @keyframes predicted { 0% { opacity: 0; } 50% { opacity: 1; } }
 #details .item.predicted > .selection, #details .command.predicted > .icon {
