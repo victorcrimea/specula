@@ -89,6 +89,8 @@ const ATLAS_PLACEHOLDERS: [(&str, &str); 4] = [
 /// many times.
 const BROTLI_QUALITY: u32 = 11;
 const BROTLI_WINDOW_BITS: u32 = 22;
+/// A page-sized buffer for the brotli writer.
+const BROTLI_BUFFER_BYTES: usize = 4096;
 
 /// Whether the request takes `Content-Encoding: br`.
 pub struct AcceptsBrotli(bool);
@@ -295,8 +297,12 @@ fn compressed(build: &Arc<Build>) -> Option<Shared> {
 }
 
 pub fn compress(bytes: &[u8]) -> Vec<u8> {
-    let mut writer =
-        brotli::CompressorWriter::new(Vec::new(), 4096, BROTLI_QUALITY, BROTLI_WINDOW_BITS);
+    let mut writer = brotli::CompressorWriter::new(
+        Vec::new(),
+        BROTLI_BUFFER_BYTES,
+        BROTLI_QUALITY,
+        BROTLI_WINDOW_BITS,
+    );
     // Writing to a Vec cannot fail.
     writer.write_all(bytes).unwrap();
     writer.into_inner()
@@ -563,10 +569,7 @@ pub async fn pkg_file(
     } else {
         REVALIDATE
     };
-    let content_type = Path::new(name)
-        .extension()
-        .and_then(|ext| ContentType::from_extension(&ext.to_string_lossy()))
-        .unwrap_or(ContentType::Binary);
+    let content_type = content_type_of(name);
     Some(Encoded {
         brotli: brotli.is_some(),
         body: brotli.unwrap_or_else(|| build.raw.clone()),
@@ -654,7 +657,7 @@ pub async fn asset(name: &str, accepts: AcceptsBrotli) -> Option<Encoded<NamedFi
 }
 
 /// The selection overlay textures, with the brotli copy selection-atlas
-/// writes next to them, 60 times smaller.
+/// writes next to them.
 #[rocket::get("/selection.bin?<v>")]
 pub async fn selection_atlas(
     v: Option<&str>,
@@ -699,10 +702,7 @@ pub async fn gui_file(
     if Path::new(GUI).join(name) == Path::new(SESSION_CSS) {
         return atlas(SESSION_CSS, v, accepts, atlases, ContentType::CSS).await;
     }
-    let content_type = Path::new(name)
-        .extension()
-        .and_then(|ext| ContentType::from_extension(&ext.to_string_lossy()))
-        .unwrap_or(ContentType::Binary);
+    let content_type = content_type_of(name);
     with_brotli(
         &crate::config::web_root().join(GUI).join(name),
         accepts,
@@ -786,6 +786,13 @@ fn brotli_path(path: &Path) -> PathBuf {
     let mut name = path.as_os_str().to_owned();
     name.push(".br");
     PathBuf::from(name)
+}
+
+fn content_type_of(name: &str) -> ContentType {
+    Path::new(name)
+        .extension()
+        .and_then(|ext| ContentType::from_extension(&ext.to_string_lossy()))
+        .unwrap_or(ContentType::Binary)
 }
 
 /// One file name that stays inside its directory.
