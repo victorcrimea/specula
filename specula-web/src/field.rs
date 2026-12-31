@@ -41,6 +41,7 @@ use specula_assets::files::level_extent;
 use specula_assets::math::Mat4;
 use specula_assets::math::Quat;
 use specula_assets::math::Vec3;
+use specula_assets::variation::MAX_DEPTH;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::JsValue;
 use wasm_bindgen::closure::Closure;
@@ -2964,7 +2965,7 @@ impl Field {
             high = high.max(moved);
         }
         pieces.push((low, high));
-        if depth >= 8 {
+        if depth >= MAX_DEPTH {
             return true;
         }
         let mut complete = true;
@@ -3068,7 +3069,7 @@ impl Field {
             groups.as_deref_mut(),
         );
 
-        if depth >= 8 {
+        if depth >= MAX_DEPTH {
             return true;
         }
         let mut complete = true;
@@ -3199,7 +3200,7 @@ impl Field {
             }
             Shape::Particles(_) => return,
         };
-        if depth >= 8 {
+        if depth >= MAX_DEPTH {
             return;
         }
         let mesh = match self.store.borrow_mut().mesh(file, false) {
@@ -3490,7 +3491,7 @@ impl Field {
             let m = place(point).m;
             return Some(Some(Vec3::new(m[0][3], m[1][3], m[2][3])));
         }
-        if depth >= 8 {
+        if depth >= MAX_DEPTH {
             return Some(None);
         }
         let root_id = root_id.or(animation.as_ref().map(|(chosen, _)| chosen.id.as_str()));
