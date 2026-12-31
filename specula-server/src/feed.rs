@@ -1255,22 +1255,38 @@ fn decode_turn(payload: &[u8], version: u32) -> io::Result<Record> {
         let color = cursor.u32()?;
         let flags = (color >> 24) as u8;
         let y = cursor.i32()?;
-        let visual = Visual {
-            actor: optional(cursor.u32()?),
-            seed: cursor.u32()?,
-            variants: optional(cursor.u32()?),
-            variables: optional(cursor.u32()?),
-            animation: optional(cursor.u32()?),
-            once: flags & ANIMATION_ONCE != 0,
-            speed: cursor.i32()?,
-            sync_repeat: cursor.i32()?,
-            sync_offset: cursor.i32()?,
-            sound_group: None,
-        };
+        let actor = optional(cursor.u32()?);
+        let seed = cursor.u32()?;
+        let variants = optional(cursor.u32()?);
+        let variables = optional(cursor.u32()?);
+        let animation = optional(cursor.u32()?);
+        let speed = cursor.i32()?;
+        let sync_repeat = cursor.i32()?;
+        let sync_offset = cursor.i32()?;
         let construction = cursor.i32()?;
+        let sound_group = optional(cursor.u32()?);
+        let (visibility, mirage) = if version < 15 {
+            (widen_visibility(cursor.u16()?), None)
+        } else {
+            let visibility = cursor.u32()?;
+            let player = cursor.i32()?;
+            let parent = optional(cursor.u32()?).filter(|parent| *parent != 0);
+            (
+                visibility,
+                (player >= 0).then_some(Mirage { player, parent }),
+            )
+        };
         let visual = Visual {
-            sound_group: optional(cursor.u32()?),
-            ..visual
+            actor,
+            seed,
+            variants,
+            variables,
+            animation,
+            once: flags & ANIMATION_ONCE != 0,
+            speed,
+            sync_repeat,
+            sync_offset,
+            sound_group,
         };
         entities.push(Entity {
             id,
@@ -1283,18 +1299,9 @@ fn decode_turn(payload: &[u8], version: u32) -> io::Result<Record> {
             y,
             visual: (flags & HAS_VISUAL != 0).then_some(visual),
             construction,
-            visibility: 0,
-            mirage: None,
+            visibility,
+            mirage,
         });
-        let entity = entities.last_mut().unwrap();
-        if version < 15 {
-            entity.visibility = widen_visibility(cursor.u16()?);
-        } else {
-            entity.visibility = cursor.u32()?;
-            let player = cursor.i32()?;
-            let parent = optional(cursor.u32()?).filter(|parent| *parent != 0);
-            entity.mirage = (player >= 0).then_some(Mirage { player, parent });
-        }
     }
     Ok(Record::Turn { turn, entities })
 }
