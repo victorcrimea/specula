@@ -8,6 +8,7 @@ use super::data::Footprint;
 use super::data::PlaceData;
 use super::geometry::Square;
 use super::geometry::distance_to_segment;
+use super::passability::raw;
 use super::restrictions::World;
 use super::restrictions::pose_of;
 use crate::stream::Ground;
@@ -21,6 +22,9 @@ const MINIMAL_DISTANCE_TO_SNAP: f64 = 5.0;
 const EPS: f64 = 1e-3;
 /// `ObstructionSnap`'s padding against a loss of accuracy.
 const SNAP_PADDING: f64 = 0.05;
+/// `GetEdgesOfStaticObstructionsOnScreenNearTo` skips half sizes at or below
+/// this many metres (`fixed::FromInt(2)`).
+const MIN_HALF_SIZE: f64 = 2.0;
 
 type Vector = [f64; 2];
 
@@ -57,7 +61,7 @@ pub fn edges_near(scene: &Scene, x: f64, z: f64) -> Vec<Edge> {
             continue;
         };
         let (half_width, half_depth) = (obstruction.width / 2.0, obstruction.depth / 2.0);
-        if half_width == 0.0 || half_depth == 0.0 || half_width.max(half_depth) <= 2.0 {
+        if half_width == 0.0 || half_depth == 0.0 || half_width.max(half_depth) <= MIN_HALF_SIZE {
             continue;
         }
         let (px, pz, angle) = pose_of(dot_);
@@ -242,7 +246,6 @@ pub fn dock_angle(ground: &Ground, footprint: Footprint, x: f64, z: f64) -> Opti
         Footprint::None => 0.0,
     };
     const POINTS: usize = 16;
-    let raw = |metres: f64| (metres * 65536.0).round() as i64;
     let in_water = |x: f64, z: f64| ground.at_fixed(raw(x), raw(z)) < i64::from(ground.water_level);
     for dist in 0..4 {
         let water: Vec<usize> = (0..POINTS)

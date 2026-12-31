@@ -13,9 +13,12 @@ use super::geometry::test_square_square;
 use super::passability::BUILDING_LAND;
 use super::passability::BUILDING_SHORE;
 use super::passability::DEFAULT_TERRAIN_ONLY;
+use super::passability::NAVCELLS_PER_TILE;
+use super::passability::ONE;
 use super::passability::PassClass;
 use super::passability::ShoreGrid;
 use super::passability::navcell_passable;
+use super::passability::raw;
 use crate::lang;
 use crate::panel::mutual_allies;
 use crate::pick;
@@ -196,7 +199,7 @@ fn check_foundation(
     }
     // The terrain-only grid is a navcell per metre, with no clearance for
     // a building class.
-    let size = world.ground.tiles() * 4;
+    let size = world.ground.tiles() * NAVCELLS_PER_TILE;
     for (j, i0, i1) in rasterize_rect_with_clearance(square, 0.0) {
         let (j, i0, i1) = (i64::from(j), i64::from(i0), i64::from(i1));
         if i0 < 0 || i1 > size || j < 0 || j > size {
@@ -251,9 +254,9 @@ fn shape_groups(id: u32, dot: &Dot) -> (u64, u64) {
 pub fn pose_of(dot: &Dot) -> (f64, f64, f64) {
     match dot.exact {
         Some(pose) => (
-            f64::from(pose.x) / 65536.0,
-            f64::from(pose.z) / 65536.0,
-            f64::from(pose.angle) / 65536.0,
+            f64::from(pose.x) / ONE as f64,
+            f64::from(pose.z) / ONE as f64,
+            f64::from(pose.angle) / ONE as f64,
         ),
         None => (
             f64::from(dot.x) / f64::from(crate::stream::POSITION_UNITS_PER_METRE),
@@ -302,9 +305,12 @@ fn is_local(scene: &Scene, dot: &Dot) -> bool {
         })
 }
 
+/// Beyond any shape's box test, with a margin for its fixed-point rounding.
+const REACH_SLACK: f64 = 1.0;
+
 /// `TestStaticShape` against the stream's entities.
 fn obstructed(world: &World, square: &Square, groups: Groups, mode: Mode) -> bool {
-    let size = (world.ground.tiles() * 4) as f64;
+    let size = (world.ground.tiles() * NAVCELLS_PER_TILE) as f64;
     // Every corner must be in the world, which the engine reports as an
     // obstruction.
     let corner1 = [
@@ -355,8 +361,9 @@ fn obstructed(world: &World, square: &Square, groups: Groups, mode: Mode) -> boo
     foundation_shapes(world.scene).any(|(id, dot, obstruction)| {
         let (x, z, angle) = pose_of(dot);
         // Beyond any shape of it a box test could touch.
-        let reach =
-            obstruction.width.hypot(obstruction.depth) / 2.0 + half_box[0].hypot(half_box[1]) + 1.0;
+        let reach = obstruction.width.hypot(obstruction.depth) / 2.0
+            + half_box[0].hypot(half_box[1])
+            + REACH_SLACK;
         if (x - square.x).abs() > reach || (z - square.z).abs() > reach {
             return false;
         }
@@ -451,7 +458,7 @@ fn check_territory(world: &World, candidate: &Candidate) -> Result<(), Refusal> 
         tile
     };
     let owner = i32::from(tile & territory::OWNER_MASK);
-    let connected = tile & 0x40 == 0;
+    let connected = tile & territory::BLINKING_MASK == 0;
     let has = |kind: &str| data.territory.iter().any(|token| token == kind);
     let own = owner == world.seat;
     let ally = !own
@@ -497,7 +504,6 @@ fn check_territory(world: &World, candidate: &Candidate) -> Result<(), Refusal> 
 /// more than a metre of water and at the back under less than two.
 fn shore_placement(world: &World, square: &Square) -> bool {
     let depth_at = |x: f64, z: f64| {
-        let raw = |metres: f64| (metres * 65536.0).round() as i64;
         i64::from(world.ground.water_level) - world.ground.at_fixed(raw(x), raw(z))
     };
     let front = depth_at(
@@ -508,7 +514,7 @@ fn shore_placement(world: &World, square: &Square) -> bool {
         square.x - square.v[0] * square.hh,
         square.z - square.v[1] * square.hh,
     );
-    front > 65536 && back < 2 * 65536
+    front > ONE && back < 2 * ONE
 }
 
 /// The distance rules, which read the seat's own entities with a

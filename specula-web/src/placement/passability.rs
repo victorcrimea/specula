@@ -7,9 +7,15 @@
 
 use crate::stream::Ground;
 
-const ONE: i64 = 1 << 16;
+pub(super) const ONE: i64 = 1 << 16;
+/// A length in metres as the engine's raw 16.16.
+pub(super) fn raw(metres: f64) -> i64 {
+    (metres * ONE as f64).round() as i64
+}
+/// `NAVCELLS_PER_TERRAIN_TILE`: navcells along a terrain tile's side.
+pub(super) const NAVCELLS_PER_TILE: i64 = 4;
 /// `MAP_EDGE_TILES` in navcells.
-const EDGE_NAVCELLS: i64 = 3 * 4;
+const EDGE_NAVCELLS: i64 = 3 * NAVCELLS_PER_TILE;
 /// Avoids overflow in the relaxation, as the engine's `shoreMax`.
 const SHORE_MAX: u32 = 32767;
 
@@ -83,8 +89,8 @@ impl ShoreGrid {
         for j in 0..tiles {
             for i in 0..tiles {
                 // `TerrainTileCenter`.
-                let x = (i as i64 * 4 + 2) * ONE;
-                let z = (j as i64 * 4 + 2) * ONE;
+                let x = (i as i64 * NAVCELLS_PER_TILE + 2) * ONE;
+                let z = (j as i64 * NAVCELLS_PER_TILE + 2) * ONE;
                 wet[j * tiles + i] = i64::from(water) > ground.at_fixed(x, z);
             }
         }
@@ -167,9 +173,9 @@ pub fn navcell_passable(
     let x = i * ONE + ONE / 2;
     let z = j * ONE + ONE / 2;
     let depth = i64::from(ground.water_level) - ground.at_fixed(x, z);
-    let (tile_i, tile_j) = (i / 4, j / 4);
+    let (tile_i, tile_j) = (i / NAVCELLS_PER_TILE, j / NAVCELLS_PER_TILE);
     let slope = ground.slope(tile_i, tile_j);
-    let distance = i64::from(shore.at(tile_i as usize, tile_j as usize)) * 4 * ONE;
+    let distance = i64::from(shore.at(tile_i as usize, tile_j as usize)) * NAVCELLS_PER_TILE * ONE;
     if !class.passable(depth, slope, distance) {
         return false;
     }
@@ -178,7 +184,7 @@ pub fn navcell_passable(
 
 /// The border the engine marks impassable for every class.
 fn off_world(ground: &Ground, i: i64, j: i64) -> bool {
-    let size = ground.tiles() * 4;
+    let size = ground.tiles() * NAVCELLS_PER_TILE;
     let edge = EDGE_NAVCELLS;
     if ground.circular {
         // Doubled, so half-navcell centres stay integers.

@@ -713,6 +713,8 @@ fn priced<'a>(
 }
 
 /// `RandomizeActorSeed`: below 2^16.
+const SEED_MAX: u32 = 1 << 16;
+
 fn random_seed() -> u32 {
-    (js_sys::Math::random() * 65536.0) as u32 % 65536
+    (js_sys::Math::random() * f64::from(SEED_MAX)) as u32 % SEED_MAX
 }

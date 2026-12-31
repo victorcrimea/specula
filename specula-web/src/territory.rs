@@ -21,7 +21,7 @@ use crate::unit::create_buffer;
 pub const TILE_SIZE: f32 = 8.0;
 /// `ICmpTerritoryManager::TERRITORY_PLAYER_MASK`.
 pub const OWNER_MASK: u8 = 0x1F;
-const BLINKING_MASK: u8 = 0x40;
+pub const BLINKING_MASK: u8 = 0x40;
 /// Never sent by the hook; marks tiles while tracing, as the engine does.
 const PROCESSED_MASK: u8 = 0x80;
 /// `TERRITORY_DISCR_MASK` of `TerritoryBoundary.cpp`: a boundary parts
