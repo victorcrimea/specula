@@ -2115,11 +2115,20 @@ fn decode_production_list(payload: &[u8]) -> io::Result<Record> {
 fn decode_player_gui(payload: &[u8]) -> io::Result<Record> {
     // An engine built before the trade dialog's fields sends none, and the
     // feed version did not change with them; nor did it for the spy block.
-    decode_player_gui_fields(payload, true, true, true)
-        .or_else(|_| decode_player_gui_fields(payload, true, true, false))
-        .or_else(|_| decode_player_gui_fields(payload, true, false, false))
-        .or_else(|_| decode_player_gui_fields(payload, false, false, false))
-        .map(Record::PlayerGui)
+    let error = match decode_player_gui_fields(payload, true, true, true) {
+        Ok(players) => return Ok(Record::PlayerGui(players)),
+        Err(error) => error,
+    };
+    for (trade, spy, limits) in [
+        (true, true, false),
+        (true, false, false),
+        (false, false, false),
+    ] {
+        if let Ok(players) = decode_player_gui_fields(payload, trade, spy, limits) {
+            return Ok(Record::PlayerGui(players));
+        }
+    }
+    Err(error)
 }
 
 fn decode_player_gui_fields(
