@@ -763,8 +763,6 @@ impl Seats {
         Ok(())
     }
 
-    /// `CNetServerWorker::ClearAllPlayerReady`: Ready goes back to Not
-    /// ready, Stay Ready stays.
     /// The member's setup page's warm-up, in percent.
     pub fn set_warm(&self, cookie: &str, percent: u8) -> Result<(), &'static str> {
         let table = &mut *self.inner.lock().unwrap();
@@ -773,6 +771,8 @@ impl Seats {
         Ok(())
     }
 
+    /// `CNetServerWorker::ClearAllPlayerReady`: Ready goes back to Not
+    /// ready, Stay Ready stays.
     pub fn reset_ready(&self) {
         let table = &mut *self.inner.lock().unwrap();
         for member in table.members.values_mut() {
