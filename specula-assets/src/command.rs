@@ -116,9 +116,8 @@ pub const SELECTION_DEFINE_TAG: u8 = 0x82;
 pub const SELECTION_USE_TAG: u8 = 0x83;
 /// Vanilla's control groups, the keys 1-9 and 0.
 pub const GROUP_COUNT: usize = 10;
-/// The same as the page's selection limit (`MAX_SELECTION` in
-/// specula-web), so a whole selection fits in a group; not imported, as
-/// the crates do not share it.
+/// The most entities one control group holds; a whole selection fits in
+/// a group, as specula-web's `MAX_SELECTION` is this constant.
 pub const MAX_GROUP: usize = 1500;
 const GROUP_DISJOINT: u8 = 1;
 
@@ -1520,8 +1519,8 @@ impl Out {
     }
 }
 
-/// Far more than a selection holds (300), so a bad count fails early.
-const MAX_ENTITIES: usize = 4096;
+/// More than a selection holds (`MAX_GROUP`), so a bad count fails early.
+pub const MAX_ENTITIES: usize = MAX_GROUP * 2;
 
 /// The longest vanilla template or technology name is under 60; this keeps
 /// the engine's 1 MiB uplink record out of reach even for 1024 wall pieces.

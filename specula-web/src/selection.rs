@@ -6,6 +6,9 @@
 use std::collections::HashMap;
 use std::collections::HashSet;
 
+use specula_assets::command::MAX_ENTITIES;
+use specula_assets::command::MAX_GROUP;
+
 use crate::chat;
 
 /// Settings -> Gameplay, on by default (not in vanilla, V143).
@@ -15,7 +18,8 @@ pub const APART_KEY: &str = "specula.selection.apart";
 /// only: the simulation takes any entity list. A player's selection stays
 /// bounded so one order cannot cost the engine unbounded path work in a
 /// turn; an observer gives no orders and is not limited.
-const MAX_SELECTION: usize = 1500;
+const MAX_SELECTION: usize = MAX_GROUP;
+const _: () = assert!(MAX_SELECTION <= MAX_ENTITIES);
 /// `g_HighlightedAlpha`.
 const HIGHLIGHTED_ALPHA: f32 = 0.75;
 /// `MIN_ALPHA_ALWAYS_VISIBLE`.
