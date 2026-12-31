@@ -1761,8 +1761,6 @@ impl Play {
         true
     }
 
-    /// Stops a demo's engine as the server shuts down; nobody would end it
-    /// otherwise, and the demo's time limit may be far off.
     /// The server admin ends the game for everyone (D55), whatever
     /// `may_end` says.
     pub fn admin_end(&self) -> Result<(), &'static str> {
@@ -1790,6 +1788,8 @@ impl Play {
         self.network_event("banned", None, name);
     }
 
+    /// Stops a demo's engine as the server shuts down; nobody would end it
+    /// otherwise, and the demo's time limit may be far off.
     pub fn end_for_stop(&self) -> bool {
         let mut inner = self.inner.lock().unwrap();
         if !inner.running() {
