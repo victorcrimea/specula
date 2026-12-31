@@ -43,6 +43,7 @@ struct Table {
 
 thread_local! {
     static TABLE: RefCell<Table> = RefCell::new(Table::default());
+    static KEY: RefCell<String> = const { RefCell::new(String::new()) };
 }
 
 /// The engine's `translate`.
@@ -51,16 +52,36 @@ pub fn translate(msgid: &str) -> String {
     if msgid.is_empty() {
         return String::new();
     }
-    lookup(msgid)
-        .map(|message| first(message, msgid))
-        .unwrap_or_else(|| msgid.to_string())
+    TABLE.with(|table| resolve(&table.borrow(), msgid, msgid))
 }
 
 /// The engine's `translateWithContext`.
 pub fn translate_context(context: &str, msgid: &str) -> String {
-    lookup(&format!("{context}{CONTEXT_SEPARATOR}{msgid}"))
-        .map(|message| first(message, msgid))
-        .unwrap_or_else(|| msgid.to_string())
+    with_key(context, msgid, |key| {
+        TABLE.with(|table| resolve(&table.borrow(), key, msgid))
+    })
+}
+
+fn resolve(table: &Table, key: &str, fallback: &str) -> String {
+    match table.messages.get(key) {
+        Some(Message::One(text)) => text.clone(),
+        Some(Message::Forms(forms)) => forms
+            .first()
+            .cloned()
+            .unwrap_or_else(|| fallback.to_string()),
+        None => fallback.to_string(),
+    }
+}
+
+fn with_key<T>(context: &str, msgid: &str, f: impl FnOnce(&str) -> T) -> T {
+    KEY.with(|key| {
+        let mut key = key.borrow_mut();
+        key.clear();
+        key.push_str(context);
+        key.push(CONTEXT_SEPARATOR);
+        key.push_str(msgid);
+        f(&key)
+    })
 }
 
 /// The engine's `translatePlural`.
@@ -96,29 +117,6 @@ fn plural_form(key: &str, plural: &str, count: f64, singular: &str) -> String {
             None => english(),
         }
     })
-}
-
-fn lookup(key: &str) -> Option<Message> {
-    TABLE.with(|table| {
-        table
-            .borrow()
-            .messages
-            .get(key)
-            .map(|message| match message {
-                Message::One(text) => Message::One(text.clone()),
-                Message::Forms(forms) => Message::Forms(forms.clone()),
-            })
-    })
-}
-
-fn first(message: Message, fallback: &str) -> String {
-    match message {
-        Message::One(text) => text,
-        Message::Forms(forms) => forms
-            .into_iter()
-            .next()
-            .unwrap_or_else(|| fallback.to_string()),
-    }
 }
 
 /// Sets `element`'s text to `english` translated, and keeps the English where
