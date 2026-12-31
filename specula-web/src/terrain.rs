@@ -145,8 +145,8 @@ fn sun_direction(elevation: f32, rotation: f32) -> [f32; 3] {
 pub const TILE_SIZE: f32 = 4.0;
 
 impl TerrainImage {
-    fn height(&self, i: usize, j: usize) -> f32 {
-        f32::from(self.heights[j * (self.size as usize + 1) + i])
+    pub fn height_m(&self, i: usize, j: usize) -> f32 {
+        f32::from(self.heights[j * (self.size as usize + 1) + i]) / HEIGHT_UNITS_PER_METRE
     }
 
     /// `CTerrain::GetTriangulationDir`: the diagonal whose midpoint is
@@ -182,10 +182,10 @@ impl TerrainImage {
         let zi = ((z / TILE_SIZE).floor() as isize).clamp(0, last) as usize;
         let xf = (x / TILE_SIZE - xi as f32).clamp(0.0, 1.0);
         let zf = (z / TILE_SIZE - zi as f32).clamp(0.0, 1.0);
-        let h00 = self.height(xi, zi);
-        let h01 = self.height(xi, zi + 1);
-        let h10 = self.height(xi + 1, zi);
-        let h11 = self.height(xi + 1, zi + 1);
+        let h00 = self.height_m(xi, zi);
+        let h01 = self.height_m(xi, zi + 1);
+        let h10 = self.height_m(xi + 1, zi);
+        let h11 = self.height_m(xi + 1, zi + 1);
         // The triangle's rises along x and along z, then the negated cross
         // product of (TILE_SIZE, dx, 0) and (0, dz, TILE_SIZE).
         let (dx, dz) = if self.triangulation_dir(xi, zi) {
@@ -199,7 +199,6 @@ impl TerrainImage {
         } else {
             (h10 - h00, h11 - h10)
         };
-        let (dx, dz) = (dx / HEIGHT_UNITS_PER_METRE, dz / HEIGHT_UNITS_PER_METRE);
         let normal = [-dx * TILE_SIZE, TILE_SIZE * TILE_SIZE, -dz * TILE_SIZE];
         let length = normal.iter().map(|v| v * v).sum::<f32>().sqrt();
         normal.map(|v| v / length)

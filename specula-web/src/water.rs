@@ -16,7 +16,6 @@ use std::rc::Rc;
 use specula_assets::files::FileRef;
 use specula_assets::files::Texture;
 use specula_assets::shore;
-use specula_assets::wire::HEIGHT_UNITS_PER_METRE;
 
 use crate::gpu::ANISOTROPY;
 use crate::terrain::TILE_SIZE;
@@ -53,7 +52,7 @@ fn ground(image: &TerrainImage, i: isize, j: isize) -> f32 {
     let side = image.size as isize + 1;
     let i = i.clamp(0, side - 1) as usize;
     let j = j.clamp(0, side - 1) as usize;
-    f32::from(image.heights[j * side as usize + i]) / HEIGHT_UNITS_PER_METRE
+    image.height_m(i, j)
 }
 
 /// `CPatchRData::BuildWater` over the whole map: a quad for every tile

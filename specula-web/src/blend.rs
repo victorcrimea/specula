@@ -104,7 +104,7 @@ impl FromIterator<TileBlend> for BlendStack {
 pub fn build(image: &TerrainImage) -> GroundMesh {
     let tiles = image.size as usize;
     let side = tiles + 1;
-    let height = |i: usize, j: usize| f32::from(image.heights[j * side + i]) / 92.0;
+    let height = |i: usize, j: usize| image.height_m(i, j);
     let normals: Vec<Vec3> = (0..side * side)
         .map(|at| {
             let (i, j) = (at % side, at / side);
