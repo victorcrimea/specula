@@ -1,9 +1,10 @@
-//! The viewer stream, wire format v32: messages for each keyframe, turn or
-//! match end, varints and zigzag as in `wire.rs`, positions and heights in
-//! 1/16 m, carried brotli-compressed as below.
+//! The viewer stream, wire format `WIRE_VERSION` (specula-assets/src/wire.rs):
+//! messages for each keyframe, turn or match end, varints and zigzag as in
+//! `wire.rs`, positions and heights in 1/16 m, carried brotli-compressed as
+//! below.
 //!
-//! - kind 1 keyframe: varint turn, u8 wire version (27; a viewer stops
-//!   at any other, since nothing after it would read right), u64 match id, f32 game speed (the
+//! - kind 1 keyframe: varint turn, u8 wire version (`WIRE_VERSION` in
+//!   specula-assets/src/wire.rs; a viewer stops at any other, since nothing after it would read right), u64 match id, f32 game speed (the
 //!   match's sim rate), varint delay in ms (how long after the game the
 //!   server shows it), varint first turn of the match's history, varint
 //!   turns per segment, varint map size in metres, u64 terrain id (0: none
@@ -92,7 +93,9 @@
 //! the engine's time notes (v27): varint count, then count x {varint end
 //! ms, varint players count, zigzag each player, varint length, JSON
 //! bytes}; then (v28) u8 lock teams (1: `settings.LockTeams`), n x u8
-//! shared LOS (1: `hasSharedLos`; a seat is told only its own).
+//! shared LOS (1: `hasSharedLos`; a seat is told only its own); then (v33)
+//! varint count, then count x {varint player, varint first_ms, varint
+//! interval_ms, varint end_ms}: the attack-wave schedules.
 //!
 //! The observers' flare envelope ends with the sender's chat nickname: a
 //! varint length and the UTF-8 bytes (length 0 for none).
