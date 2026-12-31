@@ -213,7 +213,9 @@ impl Audio {
 
     /// The music for this civ ("" for the defaults) and state.
     pub fn set_music(&mut self, civ: &str, kind: MusicKind) {
-        self.wanted_music = (civ.to_string(), kind);
+        if self.wanted_music.0 != civ || self.wanted_music.1 != kind {
+            self.wanted_music = (civ.to_string(), kind);
+        }
     }
 
     pub fn frame(&mut self, now: f64, listener: Option<&Listener>) {
@@ -371,12 +373,11 @@ impl Audio {
     /// music.js' playlists: shuffled, looping, the civ's tracks of the
     /// state or else the defaults of it.
     fn update_music(&mut self) {
-        let (civ, kind) = self.wanted_music.clone();
-        let changed = self
-            .music
-            .as_ref()
-            .is_none_or(|music| music.civ != civ || music.kind != kind);
+        let changed = self.music.as_ref().is_none_or(|music| {
+            music.civ != self.wanted_music.0 || music.kind != self.wanted_music.1
+        });
         if changed {
+            let (civ, kind) = self.wanted_music.clone();
             let store = self.store.borrow();
             let Some(own) = store.music(&civ) else {
                 return;
