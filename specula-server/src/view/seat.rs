@@ -1719,6 +1719,9 @@ impl Seat {
             progress
         });
         if !full {
+            // Withheld from other players: the queue, garrison members,
+            // stances, lists, rally, trade route, holder, upgrade target,
+            // formations and commands.
             // `getGarrisonTooltip` reads the capacity and the occupied
             // slots; the members are the Garrison panel's, which only the
             // owner and mutual allies get.
@@ -1789,19 +1792,14 @@ impl Seat {
             commands
         });
         out.holder = groups.holder.map(|holder| self.handles.of_nonzero(holder));
-        // Another player's route is not the seat's to see.
-        out.trade_route = groups
-            .trade_route
-            .clone()
-            .filter(|_| full)
-            .map(|mut route| {
-                for market in [&mut route.first, &mut route.second] {
-                    if *market != 0 {
-                        *market = self.handles.of(*market);
-                    }
+        out.trade_route = groups.trade_route.clone().map(|mut route| {
+            for market in [&mut route.first, &mut route.second] {
+                if *market != 0 {
+                    *market = self.handles.of(*market);
                 }
-                route
-            });
+            }
+            route
+        });
         out.rally = groups.rally.as_ref().map(|rally| crate::feed::Rally {
             marker: local.optional(feed, stream, rally.marker),
             points: rally.points.clone(),
