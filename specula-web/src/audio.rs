@@ -7,6 +7,7 @@
 use std::cell::Cell;
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::collections::VecDeque;
 use std::rc::Rc;
 
 use specula_assets::files::FileRef;
@@ -29,6 +30,7 @@ use web_sys::GainNode;
 
 use crate::Listener;
 use crate::assets::Get;
+use crate::assets::MAX_IN_FLIGHT;
 use crate::assets::Store;
 
 /// `sound.mindistance` and `sound.maxdistance`, with OpenAL's
@@ -49,7 +51,6 @@ const MAX_VOICES: u32 = 64;
 /// The engine plays a sound the frame it is asked for; a file still on
 /// its way is played if it arrives within this, else dropped.
 const PENDING_MS: f64 = 500.0;
-const MAX_FETCHES: usize = 6;
 /// `SetMusicItem`: the old tune fades out over 2 s, the new one in over
 /// 1 s; `SetAmbientItem` fades the ambient in over 2 s.
 const MUSIC_FADE_OUT_S: f64 = 2.0;
@@ -114,8 +115,8 @@ pub struct Audio {
     buses: Option<Buses>,
     buffers: Rc<RefCell<HashMap<u64, Buffer>>>,
     fetches: Rc<Cell<usize>>,
-    /// Files to fetch once a fetch is free, most wanted first.
-    fetch_queue: Vec<FileRef>,
+    /// Files to fetch once a fetch is free, in request order.
+    fetch_queue: VecDeque<FileRef>,
     voices: Rc<Cell<u32>>,
     pending: Vec<Pending>,
     music: Option<Music>,
@@ -132,7 +133,7 @@ impl Audio {
             buses: None,
             buffers: Rc::new(RefCell::new(HashMap::new())),
             fetches: Rc::new(Cell::new(0)),
-            fetch_queue: Vec::new(),
+            fetch_queue: VecDeque::new(),
             voices: Rc::new(Cell::new(0)),
             pending: Vec::new(),
             music: None,
@@ -276,7 +277,7 @@ impl Audio {
             None => {
                 drop(buffers);
                 self.buffers.borrow_mut().insert(file.hash, Buffer::Loading);
-                self.fetch_queue.push(file);
+                self.fetch_queue.push_back(file);
                 None
             }
         }
@@ -286,8 +287,10 @@ impl Audio {
         let Some(buses) = &self.buses else {
             return;
         };
-        while self.fetches.get() < MAX_FETCHES && !self.fetch_queue.is_empty() {
-            let file = self.fetch_queue.remove(0);
+        while self.fetches.get() < MAX_IN_FLIGHT {
+            let Some(file) = self.fetch_queue.pop_front() else {
+                break;
+            };
             self.fetches.set(self.fetches.get() + 1);
             wasm_bindgen_futures::spawn_local(load(
                 buses.context.clone(),

@@ -36,7 +36,7 @@ use specula_assets::files::TextureDetail;
 
 /// Requests at once; more would only queue in the browser and hold back
 /// the segment fetches.
-const MAX_IN_FLIGHT: usize = 6;
+pub(crate) const MAX_IN_FLIGHT: usize = 6;
 /// Tries after the first for a download that failed on the way (no
 /// response, a 5xx, a cut body): one lost request would otherwise hide
 /// every entity drawn with the file until the page reloads.
