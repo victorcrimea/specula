@@ -11,6 +11,8 @@ use std::io;
 use std::io::ErrorKind;
 use std::io::Read;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::Ordering;
 
 const MAGIC: [u8; 4] = *b"SPCF";
 const VERSION: u32 = 16;
@@ -501,8 +503,9 @@ pub struct EntityDetails {
     pub rally: Option<Rally>,
     /// The active status effects; an empty list once they end.
     pub status_effects: Option<Vec<StatusEffect>>,
-    /// The kind 20 stats index as decoded, then, once applied, the hash
-    /// `Details::set_stats` gave that index.
+    /// The kind 20 stats index as decoded, before `Details::apply`.
+    pub stats_index: Option<u32>,
+    /// The hash `Details::set_stats` gave that stats index.
     pub stats: Option<u64>,
 }
 
@@ -827,9 +830,15 @@ impl Details {
     pub fn apply(&mut self, changed: Vec<(u32, EntityDetails)>, gone: Vec<u32>) {
         for (id, mut groups) in changed {
             // The hook sends a stats record before the details that use it.
-            groups.stats = groups
-                .stats
-                .and_then(|index| self.stats.get(&(index as u32)).copied());
+            if let Some(index) = groups.stats_index.take() {
+                groups.stats = self.stats.get(&index).copied();
+                if groups.stats.is_none() {
+                    static MISSED: AtomicBool = AtomicBool::new(false);
+                    if !MISSED.swap(true, Ordering::Relaxed) {
+                        eprintln!("feed stats index {index} is missing");
+                    }
+                }
+            }
             self.entities.entry(id).or_default().merge(groups);
             self.changed.insert(id);
         }
@@ -1985,7 +1994,7 @@ fn decode_groups(cursor: &mut Cursor, mask: u32) -> io::Result<EntityDetails> {
         details.rally = Some(Rally { marker, points });
     }
     if mask & DETAIL_STATS != 0 {
-        details.stats = Some(u64::from(cursor.u32()?));
+        details.stats_index = Some(cursor.u32()?);
     }
     if mask & DETAIL_BUILDABLE_ITEMS != 0 {
         details.buildable = Some(cursor.u32()?);
