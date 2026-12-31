@@ -1,7 +1,7 @@
 /// What a visitor is called in a match (D10). The rule is the vanilla
 /// lobby's for a new account (`gui/prelobby/common/credentials/
 /// credentials.js`), so a name reads the same as in the vanilla lobby and
-/// cannot impersonate another by look-alike characters.
+/// cannot use non-ASCII look-alike characters.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Nickname(String);
 
