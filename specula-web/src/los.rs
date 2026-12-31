@@ -10,6 +10,13 @@ use crate::stream::LOS_VISIBLE;
 
 /// `g_BlurSize`'s binomial weights, which sum to 64.
 const BLUR: [u32; 7] = [1, 6, 15, 20, 15, 6, 1];
+const BLUR_HALF: usize = BLUR.len() / 2;
+const BLUR_SUM: u32 = 64;
+const _: () =
+    assert!(BLUR[0] + BLUR[1] + BLUR[2] + BLUR[3] + BLUR[4] + BLUR[5] + BLUR[6] == BLUR_SUM);
+/// Texel values of `GenerateBitmap`.
+const TEXEL_VISIBLE: u8 = 255;
+const TEXEL_EXPLORED: u8 = 127;
 /// `InterpolateLOS`: the fade takes this long, in ms.
 const FADE_MS: f64 = 500.0;
 
@@ -19,9 +26,9 @@ const FADE_MS: f64 = 500.0;
 pub fn blur(grid: &[u8], side: usize) -> Vec<u8> {
     let texel = |state: u8| {
         if state & LOS_VISIBLE != 0 {
-            255
+            u32::from(TEXEL_VISIBLE)
         } else if state & LOS_EXPLORED != 0 {
-            127
+            u32::from(TEXEL_EXPLORED)
         } else {
             0
         }
@@ -33,11 +40,11 @@ pub fn blur(grid: &[u8], side: usize) -> Vec<u8> {
                 .iter()
                 .enumerate()
                 .filter_map(|(k, weight)| {
-                    let x = (i + k).checked_sub(3).filter(|x| *x < side)?;
+                    let x = (i + k).checked_sub(BLUR_HALF).filter(|x| *x < side)?;
                     Some(weight * texel(grid[j * side + x]))
                 })
                 .sum();
-            horizontal[j * side + i] = sum / 64;
+            horizontal[j * side + i] = sum / BLUR_SUM;
         }
     }
     let mut out = vec![0u8; side * side];
@@ -47,11 +54,11 @@ pub fn blur(grid: &[u8], side: usize) -> Vec<u8> {
                 .iter()
                 .enumerate()
                 .filter_map(|(k, weight)| {
-                    let z = (j + k).checked_sub(3).filter(|z| *z < side)?;
+                    let z = (j + k).checked_sub(BLUR_HALF).filter(|z| *z < side)?;
                     Some(weight * horizontal[z * side + i])
                 })
                 .sum();
-            out[j * side + i] = (sum / 64) as u8;
+            out[j * side + i] = (sum / BLUR_SUM) as u8;
         }
     }
     out

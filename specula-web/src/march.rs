@@ -45,6 +45,12 @@ const WALK_FROM: f64 = 1.0;
 const HALT: (f64, f64) = (3.0, 10.0);
 /// A long frame (a hidden tab) is not simulated in one step.
 const MAX_STEP: f64 = 0.1;
+/// Squads start their first halt staggered up to this many seconds.
+const MAX_START_STAGGER: f64 = 3.0;
+/// A squad has arrived within this many metres of its target.
+const ARRIVAL_RADIUS: f64 = 1.0;
+/// Fixed seed so the unit page's march repeats.
+const SEED: u32 = 0x2545_F491;
 
 pub struct Unit {
     pub x: f64,
@@ -80,7 +86,7 @@ pub struct March {
 
 impl March {
     pub fn new(timing: Timing) -> Self {
-        let mut random = Random(0x2545_F491);
+        let mut random = Random(SEED);
         let side = (SQUADS as f64).sqrt().ceil() as usize;
         let mut squads = Vec::with_capacity(SQUADS);
         let mut units = Vec::with_capacity(SQUADS * FILES * RANKS);
@@ -92,7 +98,7 @@ impl March {
                 heading: random.next() * TAU,
                 target: None,
                 // Staggered, so the squads do not all set off at once.
-                halt: random.next() * 3.0,
+                halt: random.next() * MAX_START_STAGGER,
             };
             for rank in 0..RANKS {
                 for file in 0..FILES {
@@ -137,7 +143,7 @@ impl March {
                 Some([tx, tz]) => {
                     let (dx, dz) = (tx - squad.x, tz - squad.z);
                     let distance = dx.hypot(dz);
-                    if distance < 1.0 {
+                    if distance < ARRIVAL_RADIUS {
                         squad.target = None;
                         squad.halt = HALT.0 + self.random.next() * (HALT.1 - HALT.0);
                         continue;
