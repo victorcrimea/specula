@@ -6845,9 +6845,13 @@ fn connect(app: &Rc<RefCell<App>>) {
                         .and_then(|bytes| bytes.try_into().ok())
                         .map(u32::from_le_bytes)
                 };
-                let (Some(first), Some(newest), Some(playhead), Some(&flags), Some(speed)) =
-                    (u32_at(0), u32_at(4), u32_at(8), rest.get(12), u32_at(13))
-                else {
+                let (Some(first), Some(newest), Some(playhead), Some(&flags), Some(speed)) = (
+                    u32_at(worker::STATUS_FIRST),
+                    u32_at(worker::STATUS_NEWEST),
+                    u32_at(worker::STATUS_PLAYHEAD),
+                    rest.get(worker::STATUS_FLAGS),
+                    u32_at(worker::STATUS_SPEED),
+                ) else {
                     return;
                 };
                 let u64_at = |at: usize| {
@@ -6868,15 +6872,15 @@ fn connect(app: &Rc<RefCell<App>>) {
                     Some(detail_ms),
                     Some(&detail_on),
                 ) = (
-                    u64_at(17),
-                    u64_at(25),
-                    u64_at(37),
-                    u64_at(45),
-                    u64_at(53),
-                    u64_at(61),
-                    u64_at(69),
-                    u64_at(77),
-                    rest.get(85),
+                    u64_at(worker::STATUS_LIVE_BYTES),
+                    u64_at(worker::STATUS_SEGMENT_BYTES),
+                    u64_at(worker::STATUS_TERRAIN_BYTES),
+                    u64_at(worker::STATUS_LIVE_MS),
+                    u64_at(worker::STATUS_PEAK_WINDOW),
+                    u64_at(worker::STATUS_DETAIL_LIVE_BYTES),
+                    u64_at(worker::STATUS_DETAIL_SEGMENT_BYTES),
+                    u64_at(worker::STATUS_DETAIL_MS),
+                    rest.get(worker::STATUS_DETAIL_ON),
                 ) {
                     receiver.borrow_mut().stream_bytes = StreamBytes {
                         live,
@@ -6891,10 +6895,11 @@ fn connect(app: &Rc<RefCell<App>>) {
                         detail_on: detail_on != 0,
                     };
                 }
-                receiver
-                    .borrow_mut()
-                    .match_over
-                    .show_status(flags, u32_at(33).unwrap_or(0), now);
+                receiver.borrow_mut().match_over.show_status(
+                    flags,
+                    u32_at(worker::STATUS_SWITCH_IN).unwrap_or(0),
+                    now,
+                );
                 receiver.borrow().update_menu();
                 // The match over popup takes the offer's place, and the
                 // game has nothing left to reload for.

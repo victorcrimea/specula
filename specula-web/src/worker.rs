@@ -303,6 +303,23 @@ struct Playback {
     initial_seek: Option<(u64, u32)>,
 }
 
+/// Byte offsets in a `POST_STATUS` record after its type byte.
+pub(crate) const STATUS_FIRST: usize = 0;
+pub(crate) const STATUS_NEWEST: usize = 4;
+pub(crate) const STATUS_PLAYHEAD: usize = 8;
+pub(crate) const STATUS_FLAGS: usize = 12;
+pub(crate) const STATUS_SPEED: usize = 13;
+pub(crate) const STATUS_LIVE_BYTES: usize = 17;
+pub(crate) const STATUS_SEGMENT_BYTES: usize = 25;
+pub(crate) const STATUS_SWITCH_IN: usize = 33;
+pub(crate) const STATUS_TERRAIN_BYTES: usize = 37;
+pub(crate) const STATUS_LIVE_MS: usize = 45;
+pub(crate) const STATUS_PEAK_WINDOW: usize = 53;
+pub(crate) const STATUS_DETAIL_LIVE_BYTES: usize = 61;
+pub(crate) const STATUS_DETAIL_SEGMENT_BYTES: usize = 69;
+pub(crate) const STATUS_DETAIL_MS: usize = 77;
+pub(crate) const STATUS_DETAIL_ON: usize = 85;
+
 impl Playback {
     fn now(&self) -> f64 {
         self.scope
