@@ -43,8 +43,11 @@ use super::Release;
 use super::ShotOrigin;
 use super::Shown;
 use super::Stream;
+use super::TURN_SECS;
 use super::Template;
 use super::TerrainFile;
+use super::flight_secs;
+use super::keep_turns;
 use crate::actors::Actors;
 use crate::feed::DataKey;
 use crate::feed::Details;
@@ -106,9 +109,6 @@ const SHOOTING_ANIMATION: &str = "attack_ranged";
 /// How finely a projectile's flight is checked against the LOS, in
 /// metres.
 const FLIGHT_STEP: f64 = 0.5;
-const TURN_SECS: f64 = 0.2;
-/// `PROJECTILE_DECAY_TIME` and the keep margin `view.rs` gives a shot.
-const PROJECTILE_KEEP_SECS: f64 = 35.0;
 
 /// What the observers' encoding has of a turn, which every seat reads.
 pub(super) struct SeatInput<'a> {
@@ -2077,10 +2077,7 @@ impl Seat {
                     }
                     None => (None, 0),
                 };
-            let flight = flight_secs(launch);
-            let impact = f64::from(launch.impact_lifetime) / 65536.0;
-            let keep =
-                ((flight + PROJECTILE_KEEP_SECS + impact.max(0.0)) / TURN_SECS).ceil() as u32;
+            let keep = keep_turns(launch);
             self.pending.insert(
                 launch.id,
                 Pending {
@@ -2313,19 +2310,6 @@ fn selections(
         selections.insert(extra.to_string());
     }
     selections
-}
-
-/// Seconds of horizontal flight, as `Shot::new` reckons it.
-fn flight_secs(launch: &Launch) -> f64 {
-    let metres = |raw: i32| f64::from(raw) / 65536.0;
-    let dx = metres(launch.target[0]) - metres(launch.launch[0]);
-    let dz = metres(launch.target[2]) - metres(launch.launch[2]);
-    let speed = metres(launch.speed);
-    if speed > 0.0 {
-        dx.hypot(dz) / speed
-    } else {
-        0.0
-    }
 }
 
 /// Whether the projectile is over a visible LOS vertex at some point of

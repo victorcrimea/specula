@@ -691,22 +691,30 @@ struct ShotOrigin {
     variants: u32,
 }
 
+/// Seconds of horizontal flight.
+fn flight_secs(launch: &Launch) -> f64 {
+    let metres = |raw: i32| f64::from(raw) / 65536.0;
+    let dx = metres(launch.target[0]) - metres(launch.launch[0]);
+    let dz = metres(launch.target[2]) - metres(launch.launch[2]);
+    let speed = metres(launch.speed);
+    if speed > 0.0 {
+        dx.hypot(dz) / speed
+    } else {
+        0.0
+    }
+}
+
+/// Turns a projectile stays pending after launch.
+fn keep_turns(launch: &Launch) -> u32 {
+    let impact_secs = f64::from(launch.impact_lifetime) / 65536.0;
+    ((flight_secs(launch) + PROJECTILE_KEEP_SECS + impact_secs.max(0.0)) / TURN_SECS).ceil() as u32
+}
+
 impl Shot {
     fn new(launch: &Launch, turn: u32, shooter: Option<&Dot>, extra: LaunchExtra) -> Self {
         let metres = |raw: i32| f64::from(raw) / 65536.0;
-        let flight_secs = {
-            let dx = metres(launch.target[0]) - metres(launch.launch[0]);
-            let dz = metres(launch.target[2]) - metres(launch.launch[2]);
-            let speed = metres(launch.speed);
-            if speed > 0.0 {
-                dx.hypot(dz) / speed
-            } else {
-                0.0
-            }
-        };
         let impact_secs = metres(launch.impact_lifetime).max(0.0);
-        let keep_turns =
-            ((flight_secs + PROJECTILE_KEEP_SECS + impact_secs) / TURN_SECS).ceil() as u32;
+        let keep_turns = keep_turns(launch);
         let launch_turn = turn.saturating_sub(extra.age);
         let (owner, actor, variants) = match (shooter, extra.origin) {
             (Some(dot), _) => (dot.owner, dot.actor, dot.variants),
