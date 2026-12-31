@@ -1889,31 +1889,19 @@ fn play_command(
                 // its last id for the match, so the engine filters a stale
                 // one; a handle never issued is no entity the seat was
                 // shown, and drops the order.
-                let to_feed = |ids: Vec<&mut u32>| {
-                    ids.into_iter()
-                        .all(|id| match hub.seat_entity(u32::from(seat), *id) {
-                            Some(feed) => {
-                                *id = feed;
-                                true
-                            }
-                            None => false,
-                        })
+                let map_handle = |id: &mut u32| {
+                    hub.seat_entity(u32::from(seat), *id)
+                        .map(|feed| *id = feed)
+                        .is_some()
                 };
+                let to_feed = |ids: Vec<&mut u32>| ids.into_iter().all(map_handle);
                 if bytes.first() == Some(&GROUP_TAG) {
                     match GroupSave::decode(&bytes) {
                         Ok(mut save) => {
                             // Unlike an order, a group with a few stale
                             // handles still means something, so those are
                             // left out instead of dropping the save.
-                            save.entities.retain_mut(|id| {
-                                match hub.seat_entity(u32::from(seat), *id) {
-                                    Some(feed) => {
-                                        *id = feed;
-                                        true
-                                    }
-                                    None => false,
-                                }
-                            });
+                            save.entities.retain_mut(map_handle);
                             if let Some(cookie) = visitor.as_deref() {
                                 play.save_group(cookie, seat, save);
                             }
