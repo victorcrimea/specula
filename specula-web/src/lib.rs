@@ -4150,8 +4150,6 @@ fn apply_request(renderer: &mut dyn View, request: Request, scene: &Scene) {
     }
 }
 
-/// A hero button selects its entity, with Shift (selection.add) adds it,
-/// and on a double click also follows it with the camera.
 /// The button that opens the window (`#top-diplomacy` in the top bar, as
 /// `diplomacyButton`), its Close, and
 /// the engine's session.gui.diplomacy.toggle (Ctrl+H); Escape closes it,
@@ -5611,6 +5609,8 @@ fn wire_research(app: &Rc<RefCell<App>>) {
     }
 }
 
+/// A hero button selects its entity, with Shift (selection.add) adds it,
+/// and on a double click also follows it with the camera.
 fn wire_top(app: &Rc<RefCell<App>>) {
     let buttons = {
         let app = app.borrow();
