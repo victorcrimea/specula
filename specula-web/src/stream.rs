@@ -102,6 +102,7 @@ const LOS_WIRE: u8 = 22;
 /// From v23: the keyframe ends with the players who have the game paused.
 const PAUSE_WIRE: u8 = 23;
 /// From v24: a keyframe and a pause message end with the pause ledger.
+const LEDGER_WIRE: u8 = 24;
 /// From v27: the player table ends with the engine's time notes.
 const TIME_NOTES_WIRE: u8 = 27;
 /// From v28: the player table ends with the team lock and each player's
@@ -109,14 +110,14 @@ const TIME_NOTES_WIRE: u8 = 27;
 const LOCK_WIRE: u8 = 28;
 /// From v29: each economy ends with its `trainingBlocked` flag.
 const BLOCKED_WIRE: u8 = 29;
-/// The heal action's classes and a garrison size in the template details.
+/// From v30: the heal action's classes and a garrison size in the template
+/// details.
 const HEAL_WIRE: u8 = 30;
 /// From v31: the template details end with the obstruction and a dot may
 /// carry an exact pose and control groups.
 const PLACEMENT_WIRE: u8 = 31;
 /// From v33: the player table ends with the attack-waves schedules.
 const WAVES_WIRE: u8 = 33;
-const LEDGER_WIRE: u8 = 24;
 /// A ledger line's seat holds a voluntary pause.
 pub const LEDGER_HOLDS: u8 = 1;
 /// Its seat is disconnected.
