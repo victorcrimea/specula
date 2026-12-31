@@ -11,14 +11,41 @@
 //
 // `speculaNicknameHint(input)` opens it from a script, for a name the
 // server refused.
+
+// The same limits as the server's nickname and password validation.
+const MIN_NICKNAME = 3;
+const MAX_NICKNAME = 20;
+const MAX_PASSWORD = 128;
+
 (() => {
+  const RULE = "3 to 20 letters, digits, dots, hyphens or underscores, with at least one letter.";
   const hints = new Map();
 
   const setUp = (wrapper) => {
     const input = wrapper.querySelector("input");
-    const icon = wrapper.querySelector(".hint-icon");
-    const tip = wrapper.querySelector(".hint-tip");
-    if (!input || !icon || !tip) return;
+    if (!input) return;
+    input.minLength = MIN_NICKNAME;
+    input.maxLength = MAX_NICKNAME;
+    input.pattern = "(?=.*[A-Za-z])[A-Za-z0-9._\\-]+";
+    input.setAttribute("aria-describedby", "nickname-rule");
+    const icon = document.createElement("button");
+    icon.className = "hint-icon";
+    icon.type = "button";
+    icon.setAttribute("aria-controls", "nickname-rule");
+    icon.setAttribute("aria-expanded", "false");
+    icon.textContent = "i";
+    const tip = document.createElement("span");
+    tip.id = "nickname-rule";
+    tip.className = "hint-tip";
+    tip.setAttribute("role", "tooltip");
+    tip.hidden = true;
+    wrapper.append(icon, tip);
+    const draw = () => {
+      const rule = window.speculaT ? window.speculaT(RULE) : RULE;
+      icon.setAttribute("aria-label", rule);
+      tip.textContent = rule;
+    };
+    window.speculaOnLanguage ? window.speculaOnLanguage(draw) : draw();
     let pinned = false;
     let hovered = false;
 

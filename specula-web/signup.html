@@ -35,12 +35,12 @@ a { color: #8fc1e3; }
 <form id="signup" hidden>
 <p data-i18n>This name is yours alone: nobody else can play under it here. It cannot be changed later.</p>
 <div class="row">
-<span class="nickname-hint"><label><span data-i18n>Nickname</span> <input id="name" name="nickname" type="text" required minlength="3" maxlength="20" pattern="(?=.*[A-Za-z])[A-Za-z0-9._\-]+" autocomplete="nickname" spellcheck="false" aria-describedby="nickname-rule"></label><button class="hint-icon" type="button" aria-label="3 to 20 letters, digits, dots, hyphens or underscores, with at least one letter." aria-controls="nickname-rule" aria-expanded="false" data-i18n-attrs="aria-label">i</button><span id="nickname-rule" class="hint-tip" role="tooltip" hidden data-i18n>3 to 20 letters, digits, dots, hyphens or underscores, with at least one letter.</span></span>
+<span class="nickname-hint"><label><span data-i18n>Nickname</span> <input id="name" name="nickname" type="text" required autocomplete="nickname" spellcheck="false"></label></span>
 </div>
 <div id="password-fields" hidden>
 <p id="password-warning" data-i18n>A password account cannot be recovered: there is no email, so if you lose the password you lose the account and its nickname.</p>
-<div class="row"><label><span data-i18n>Password</span> <input id="password" name="password" type="password" maxlength="128" autocomplete="new-password"></label></div>
-<div class="row"><label><span data-i18n>Repeat the password</span> <input id="repeat" type="password" maxlength="128" autocomplete="new-password"></label></div>
+<div class="row"><label><span data-i18n>Password</span> <input id="password" name="password" type="password" autocomplete="new-password"></label></div>
+<div class="row"><label><span data-i18n>Repeat the password</span> <input id="repeat" type="password" autocomplete="new-password"></label></div>
 <div class="row"><label><input id="understood" type="checkbox"> <span data-i18n>I understand that a lost password cannot be recovered</span></label></div>
 </div>
 <p id="error" hidden></p>
@@ -57,6 +57,8 @@ const input = document.getElementById("name");
 const error = document.getElementById("error");
 const password = document.getElementById("password");
 const repeat = document.getElementById("repeat");
+password.maxLength = MAX_PASSWORD;
+repeat.maxLength = MAX_PASSWORD;
 const understood = document.getElementById("understood");
 // Discord's sign-up picks a nickname for a signed-in Discord user; the
 // password one, open to a browser that played a challenge, has no other

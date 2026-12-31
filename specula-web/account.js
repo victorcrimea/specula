@@ -86,7 +86,7 @@
           input.name = name;
           input.type = type;
           input.required = true;
-          input.maxLength = name === "password" ? 128 : 20;
+          input.maxLength = name === "password" ? MAX_PASSWORD : MAX_NICKNAME;
           input.autocomplete = complete;
           wrap.append(text, " ", input);
           return wrap;

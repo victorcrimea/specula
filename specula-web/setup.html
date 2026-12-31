@@ -338,7 +338,7 @@ input[type=text]:disabled::placeholder { color: #bcb5a5; }
 <div id="spectators-box" class="gold-box">
 <h2 data-i18n>Spectators</h2>
 <form id="join" hidden>
-<span class="nickname-hint"><label><span data-i18n>Nickname</span> <input id="nickname" type="text" required minlength="3" maxlength="20" pattern="(?=.*[A-Za-z])[A-Za-z0-9._\-]+" autocomplete="nickname" spellcheck="false" aria-describedby="nickname-rule"></label><button class="hint-icon" type="button" aria-label="3 to 20 letters, digits, dots, hyphens or underscores, with at least one letter." aria-controls="nickname-rule" aria-expanded="false" data-i18n-attrs="aria-label">i</button><span id="nickname-rule" class="hint-tip" role="tooltip" hidden data-i18n>3 to 20 letters, digits, dots, hyphens or underscores, with at least one letter.</span></span>
+<span class="nickname-hint"><label><span data-i18n>Nickname</span> <input id="nickname" type="text" required autocomplete="nickname" spellcheck="false"></label></span>
 <button id="join-button" class="red" type="submit" data-i18n>Join</button>
 </form>
 <ul id="spectators"></ul>

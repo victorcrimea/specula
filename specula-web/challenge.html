@@ -82,7 +82,7 @@ tr.removed td { opacity: 0.5; text-decoration: line-through; }
 <p id="unclaimed" hidden data-i18n>You have results that are not on the leaderboard yet. Sign in to put them there: the results you played in this browser move to your account.</p>
 <form id="play">
 <div class="row">
-<span class="nickname-hint"><label><span data-i18n>Nickname</span> <input id="nickname" name="nickname" type="text" required minlength="3" maxlength="20" pattern="(?=.*[A-Za-z])[A-Za-z0-9._\-]+" autocomplete="nickname" spellcheck="false" aria-describedby="nickname-rule"></label><button class="hint-icon" type="button" aria-label="3 to 20 letters, digits, dots, hyphens or underscores, with at least one letter." aria-controls="nickname-rule" aria-expanded="false" data-i18n-attrs="aria-label">i</button><span id="nickname-rule" class="hint-tip" role="tooltip" hidden data-i18n>3 to 20 letters, digits, dots, hyphens or underscores, with at least one letter.</span></span>
+<span class="nickname-hint"><label><span data-i18n>Nickname</span> <input id="nickname" name="nickname" type="text" required autocomplete="nickname" spellcheck="false"></label></span>
 <button id="start" type="submit" data-i18n>Start an attempt</button>
 </div>
 <p id="error" hidden></p>
