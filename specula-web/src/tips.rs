@@ -17,6 +17,7 @@ use wasm_bindgen_futures::JsFuture;
 use crate::lang::translate;
 use crate::lang::translate_context;
 use crate::lang::translate_plural;
+use crate::tooltip::RESOURCE_CODES as RESOURCES;
 use crate::tooltip::body_font;
 use crate::tooltip::header_font;
 use crate::tooltip::objection_font;
@@ -26,8 +27,6 @@ use crate::tooltip::unit_font;
 
 /// tooltips.js' `g_Indent`.
 const INDENT: &str = "    ";
-/// `g_ResourceData.GetCodes()` for the public mod, by `order`.
-pub(crate) const RESOURCES: [&str; 4] = ["food", "wood", "stone", "metal"];
 /// Each resource's `subtypes` in simulation/data/resources/, ruins left
 /// out as `getGatherTooltip` does.
 const SUBTYPES: [(&str, &[&str]); 4] = [

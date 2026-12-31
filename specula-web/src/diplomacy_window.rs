@@ -21,7 +21,6 @@ use web_sys::HtmlButtonElement;
 use web_sys::HtmlElement;
 
 use crate::TURN_MS;
-use crate::barter::CODES;
 use crate::detail::Control;
 use crate::detail::ControlSeat;
 use crate::detail::PlayerGui;
@@ -38,6 +37,7 @@ use crate::stream::Stance;
 use crate::tips;
 use crate::tips::DataFiles;
 use crate::tooltip;
+use crate::tooltip::RESOURCE_CODES as CODES;
 use specula_assets::command::Command;
 use specula_assets::command::DIPLOMACY_ALLY;
 use specula_assets::command::DIPLOMACY_ENEMY;
@@ -140,7 +140,7 @@ pub struct DiplomacyWindow {
     tribute_request: Rc<Cell<Option<(u8, usize, bool)>>>,
     /// `TributeButton.amount` per receiver and resource. Kept across
     /// rebuilds, as vanilla's buttons live all session.
-    amounts: Vec<[u32; 4]>,
+    amounts: Vec<[u32; CODES.len()]>,
     /// The tribute buttons of the current build, to refresh a tooltip
     /// without a rebuild.
     tribute_buttons: Vec<(u8, usize, HtmlElement)>,
@@ -360,7 +360,7 @@ impl DiplomacyWindow {
         self.controls = matches!(viewed, Some(v) if view.own.map(usize::from) == Some(v));
         if self.amounts.len() < scene.players.len() {
             self.amounts
-                .resize(scene.players.len(), [DEFAULT_AMOUNT; 4]);
+                .resize(scene.players.len(), [DEFAULT_AMOUNT; CODES.len()]);
         }
         let height = HEIGHT + ROW_HEIGHT * (players - 1).max(0);
         let overflow = if players > 8 { "auto" } else { "hidden" };
@@ -882,7 +882,7 @@ impl DiplomacyWindow {
                     .players
                     .get(usize::from(spy.target))
                     .map_or(1.0, |target| f64::from(target.spy_multiplier));
-                let modified: Vec<(String, f64)> = tips::RESOURCES
+                let modified: Vec<(String, f64)> = CODES
                     .iter()
                     .map(|code| {
                         (

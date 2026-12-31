@@ -17,9 +17,7 @@ use crate::diplomacy_window::time_to_string;
 use crate::lang;
 use crate::panel::css_color;
 use crate::tooltip;
-
-/// `resources/` order, as `g_ResourceData.GetCodes()`.
-const RESOURCES: [&str; 4] = ["food", "wood", "stone", "metal"];
+use crate::tooltip::RESOURCE_CODES as RESOURCES;
 /// The first stand-in for an argument's pieces; the nth is this plus n.
 const MARK_BASE: u32 = 0xE010;
 const WHITE: u32 = 0xFFFF_FFFF;

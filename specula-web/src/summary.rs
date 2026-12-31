@@ -29,6 +29,7 @@ use crate::diplomacy_window::time_to_string;
 use crate::lang;
 use crate::panel::create;
 use crate::panel::css_color;
+use crate::tooltip::RESOURCE_CODES as RESOURCES;
 
 /// `SUMMARY_INTERVAL_TURNS` of the engine hook: a capture every 30 s of
 /// game time.
@@ -55,8 +56,6 @@ const MAP_SIZES: [(f64, &str); 7] = [
     (448.0, "Very Large"),
     (512.0, "Giant"),
 ];
-/// `Resources.GetCodes()`, for a payload that names none.
-const RESOURCES: [&str; 4] = ["food", "wood", "stone", "metal"];
 
 /// Where the numbers come from.
 #[derive(Clone, PartialEq, Eq)]

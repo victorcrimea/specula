@@ -583,6 +583,12 @@ pub fn entity_names(generic: &str, specific: &str) -> String {
     )
 }
 
+/// The resource codes of `g_ResourceData.GetCodes()` (also its
+/// `GetBarterableCodes()`, `GetTradableCodes()` and tributable codes), in
+/// the resources' data file order; all four are the same for the public mod
+/// in 0.28.
+pub(crate) const RESOURCE_CODES: [&str; 4] = ["food", "wood", "stone", "metal"];
+
 /// A resource's `name` and `description` in simulation/data/resources/.
 pub fn resource_data(code: &str) -> Option<(&'static str, &'static str)> {
     match code {

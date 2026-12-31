@@ -29,9 +29,7 @@ use crate::stream::Economy;
 use crate::stream::PlayerState;
 use crate::stream::Scene;
 use crate::tooltip;
-
-/// `g_ResourceData.GetCodes()` for the public mod, in its order.
-const RESOURCES: [&str; 4] = ["food", "wood", "stone", "metal"];
+use crate::tooltip::RESOURCE_CODES as RESOURCES;
 /// `horizontallySpaceObjects("resourceCounts", 5)`: 73 px counters with
 /// the counter count as the margin.
 const COUNTER_STEP: usize = 78;

@@ -15,9 +15,7 @@ use crate::panel::string_index;
 use crate::stream::Scene;
 use crate::tooltip;
 
-/// `g_ResourceData.GetBarterableCodes()`, in the order of the resources'
-/// data files.
-pub(crate) const CODES: [&str; 4] = ["food", "wood", "stone", "metal"];
+pub(crate) use crate::tooltip::RESOURCE_CODES as CODES;
 /// `BarterButton.prototype.BarterResourceSellQuantity`.
 pub(crate) const QUANTITY: u32 = 100;
 /// `BarterButton.prototype.Multiplier`, under session.massbarter.

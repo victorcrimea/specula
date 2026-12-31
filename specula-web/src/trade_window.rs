@@ -21,6 +21,7 @@ use crate::panel::create;
 use crate::panel::string_index;
 use crate::stream::Scene;
 use crate::tooltip;
+use crate::tooltip::RESOURCE_CODES as TRADE_CODES;
 
 /// `tradeDialogPanel`'s 200 x 388 px, which `onPlayersInit` widens by the
 /// wider of the barter and trade rows.
@@ -30,9 +31,6 @@ const HEIGHT: usize = 388;
 /// apart (`setPanelObjectPosition`).
 const ITEM_WIDTH: usize = 58;
 const ITEM_STEP: usize = ITEM_WIDTH + 1;
-/// `g_ResourceData.GetTradableCodes()`, in the order of the resources'
-/// data files.
-const TRADE_CODES: [&str; 4] = ["food", "wood", "stone", "metal"];
 /// `TradeButton.prototype.AmountStep`.
 const AMOUNT_STEP: u8 = 5;
 /// `TraderStatusText.prototype.IdleTraderTextTags`.
