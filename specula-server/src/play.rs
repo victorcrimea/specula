@@ -113,6 +113,8 @@ const RESIGN_JSON: &str = r#"{"type":"resign"}"#;
 /// pauses on its own, so no seat's budget pays for it and the viewers'
 /// stream carries it as any pause.
 const START_HOLD_PAUSER: u8 = 0;
+/// The `end_reason` of a game the server admin ended (D55).
+const ADMIN_ENDED: &str = "admin ended";
 
 /// One uplink record: its kind, payload length and payload.
 fn uplink_record(kind: u8, payload: &[u8]) -> Vec<u8> {
@@ -155,10 +157,7 @@ pub fn setup_json(status: &Status) -> String {
 /// What the new game form reads (`GET /new`): whether every slot is taken,
 /// whether the visitor hosts a game and which, the newest running one, and
 /// the admin's switches that keep them from starting one (`paused`: no new
-/// games; `sign_in`: no anonymous hosts, and the visitor is anonymous). The
-/// `end_reason` of a game the server admin ended (D55).
-const ADMIN_ENDED: &str = "admin ended";
-
+/// games; `sign_in`: no anonymous hosts, and the visitor is anonymous).
 /// ids are UUIDs, empty for none.
 pub fn form_json(
     own: Option<MatchId>,
