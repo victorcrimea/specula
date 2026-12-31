@@ -2,6 +2,8 @@
 //! terrain, territory and dots drawn on the CPU, because the server has no
 //! GPU, from a snapshot the hub released after the viewers' delay.
 
+use std::ops::RangeInclusive;
+
 use specula_assets::shore::TILE_SIZE;
 use specula_assets::wire::HEIGHT_UNITS_PER_METRE;
 
@@ -18,6 +20,13 @@ const TERRITORY_BORDER: f32 = 0.60;
 const MISSING_TILE: u16 = 0xFFFF;
 /// Toward the north-west and above, so ridges read as raised.
 const LIGHT: [f32; 3] = [-0.5, 0.7, 0.5];
+/// Shade curve: base and gain applied to the terrain's dot-product light.
+const SHADE_BASE: f32 = 0.75;
+const SHADE_GAIN: f32 = 0.5;
+const SHADE_RANGE: RangeInclusive<f32> = 0.6..=1.25;
+/// Half extents of a unit and structure dot around its centre, in pixels.
+const UNIT_DOT: (i32, i32) = (0, 1);
+const STRUCTURE_DOT: (i32, i32) = (1, 1);
 
 /// WebP bytes, or None when the terrain is empty or the encoder fails.
 pub fn render(thumb: &Thumb, terrain: &Terrain) -> Option<Vec<u8>> {
@@ -67,12 +76,12 @@ pub fn render(thumb: &Thumb, terrain: &Terrain) -> Option<Vec<u8>> {
             } else {
                 let index = terrain.tiles[j * tiles + i];
                 let base = if index == MISSING_TILE {
-                    0xFF_FF_FF
+                    terrain::UNKNOWN_COLOR
                 } else {
                     palette
                         .get(usize::from(index))
                         .copied()
-                        .unwrap_or(0xFF_FF_FF)
+                        .unwrap_or(terrain::UNKNOWN_COLOR)
                 };
                 let slope_x =
                     (height(i + 1, j) - height(i.saturating_sub(1), j)) / (2.0 * TILE_SIZE);
@@ -81,7 +90,8 @@ pub fn render(thumb: &Thumb, terrain: &Terrain) -> Option<Vec<u8>> {
                 let normal_length = (slope_x * slope_x + 1.0 + slope_z * slope_z).sqrt();
                 let lit =
                     (-slope_x * LIGHT[0] + LIGHT[1] - slope_z * LIGHT[2]) / normal_length / length;
-                let shade = (0.75 + 0.5 * lit).clamp(0.6, 1.25);
+                let shade =
+                    (SHADE_BASE + SHADE_GAIN * lit).clamp(*SHADE_RANGE.start(), *SHADE_RANGE.end());
                 [
                     ((base >> 16) & 0xFF) as f32 * shade,
                     ((base >> 8) & 0xFF) as f32 * shade,
@@ -136,7 +146,11 @@ pub fn render(thumb: &Thumb, terrain: &Terrain) -> Option<Vec<u8>> {
             let cx = (u * size as f32) as i32;
             let cy = ((1.0 - v) * size as f32) as i32;
             // A unit is 2x2 pixels and a structure 3x3, so both show at 256.
-            let (before, after) = if dot.structure { (1, 1) } else { (0, 1) };
+            let (before, after) = if dot.structure {
+                STRUCTURE_DOT
+            } else {
+                UNIT_DOT
+            };
             for y in (cy - before).max(0)..=(cy + after).min(size as i32 - 1) {
                 for x in (cx - before).max(0)..=(cx + after).min(size as i32 - 1) {
                     let at = (y as usize * size + x as usize) * 3;

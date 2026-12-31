@@ -54,7 +54,7 @@ use crate::wire::POSITION_UNITS_PER_METRE;
 use crate::wire::Writer;
 
 /// What the minimap shows for a tile without a known texture.
-const UNKNOWN_COLOR: u32 = 0xFF_FF_FF;
+pub(crate) const UNKNOWN_COLOR: u32 = 0xFF_FF_FF;
 /// 16.16 fixed-point shift.
 const FIXED_SHIFT: u32 = 16;
 /// Terrain tile size in metres.
