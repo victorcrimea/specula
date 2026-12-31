@@ -68,31 +68,31 @@ const DETAIL_SUPPLY: u32 = 4;
 const DETAIL_GATHERERS: u32 = 8;
 const DETAIL_CARRYING: u32 = 16;
 const DETAIL_EXPERIENCE: u32 = 32;
-const DETAIL_QUEUE: u32 = 64;
-const DETAIL_GARRISON: u32 = 128;
-const DETAIL_FOUNDATION: u32 = 256;
-const DETAIL_REPAIR: u32 = 512;
-const DETAIL_UNIT_AI: u32 = 1024;
-const DETAIL_TRAINABLE: u32 = 2048;
-const DETAIL_RESEARCHABLE: u32 = 4096;
-const DETAIL_PROGRESS: u32 = 8192;
-const DETAIL_HOLDER: u32 = 16384;
-const DETAIL_TRADER: u32 = 32768;
-const DETAIL_RANGES: u32 = 65536;
-const DETAIL_GARRISON_OWNERS: u32 = 131072;
-const DETAIL_TRAINABLE_ITEMS: u32 = 262144;
-const DETAIL_RESEARCHABLE_ITEMS: u32 = 524288;
-const DETAIL_RALLY: u32 = 1048576;
-const DETAIL_STATS: u32 = 2097152;
-const DETAIL_BUILDABLE_ITEMS: u32 = 4194304;
-const DETAIL_STANCES: u32 = 8388608;
-const DETAIL_FORMATIONS: u32 = 16777216;
-const DETAIL_COMMANDS: u32 = 33554432;
-const DETAIL_UPGRADES: u32 = 67108864;
-const DETAIL_TRADE_ROUTE: u32 = 134217728;
-const DETAIL_MARKET: u32 = 268435456;
-const DETAIL_TRADE_GARRISON: u32 = 536870912;
-const DETAIL_STATUS_EFFECTS: u32 = 1073741824;
+const DETAIL_QUEUE: u32 = 1 << 6;
+const DETAIL_GARRISON: u32 = 1 << 7;
+const DETAIL_FOUNDATION: u32 = 1 << 8;
+const DETAIL_REPAIR: u32 = 1 << 9;
+const DETAIL_UNIT_AI: u32 = 1 << 10;
+const DETAIL_TRAINABLE_V1: u32 = 1 << 11;
+const DETAIL_RESEARCHABLE_V1: u32 = 1 << 12;
+const DETAIL_PROGRESS: u32 = 1 << 13;
+const DETAIL_HOLDER: u32 = 1 << 14;
+const DETAIL_TRADER: u32 = 1 << 15;
+const DETAIL_RANGES: u32 = 1 << 16;
+const DETAIL_GARRISON_OWNERS: u32 = 1 << 17;
+const DETAIL_TRAINABLE: u32 = 1 << 18;
+const DETAIL_RESEARCHABLE: u32 = 1 << 19;
+const DETAIL_RALLY: u32 = 1 << 20;
+const DETAIL_STATS: u32 = 1 << 21;
+const DETAIL_BUILDABLE_ITEMS: u32 = 1 << 22;
+const DETAIL_STANCES: u32 = 1 << 23;
+const DETAIL_FORMATIONS: u32 = 1 << 24;
+const DETAIL_COMMANDS: u32 = 1 << 25;
+const DETAIL_UPGRADES: u32 = 1 << 26;
+const DETAIL_TRADE_ROUTE: u32 = 1 << 27;
+const DETAIL_MARKET: u32 = 1 << 28;
+const DETAIL_TRADE_GARRISON: u32 = 1 << 29;
+const DETAIL_STATUS_EFFECTS: u32 = 1 << 30;
 const NO_LIMIT: u16 = 0xFFFF;
 const QUEUE_UNIT: u8 = 0;
 const QUEUE_TECHNOLOGY: u8 = 1;
@@ -618,7 +618,7 @@ pub struct Formations {
 /// What the command row and the pack, gate and alert panels read.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Commands {
-    /// The hook's `COMMAND_*` bits, `SpeculaFeed.h` kind 12 group 33554432.
+    /// The hook's `COMMAND_*` bits, `SpeculaFeed.cpp` kind 12 group bit 25.
     pub flags: u16,
     /// String record index of AlertRaiser's target classes.
     pub alert_classes: Option<u32>,
@@ -1917,10 +1917,10 @@ fn decode_groups(cursor: &mut Cursor, mask: u32) -> io::Result<EntityDetails> {
             formation_controller: cursor.u32()?,
         });
     }
-    if mask & DETAIL_TRAINABLE != 0 {
+    if mask & DETAIL_TRAINABLE_V1 != 0 {
         details.trainable = Some(cursor.u32()?);
     }
-    if mask & DETAIL_RESEARCHABLE != 0 {
+    if mask & DETAIL_RESEARCHABLE_V1 != 0 {
         details.researchable = Some(cursor.u32()?);
     }
     if mask & DETAIL_PROGRESS != 0 {
@@ -1963,10 +1963,10 @@ fn decode_groups(cursor: &mut Cursor, mask: u32) -> io::Result<EntityDetails> {
     }
     // A hook sends these or the older bits above, never both, so they share
     // the fields and the list numbering.
-    if mask & DETAIL_TRAINABLE_ITEMS != 0 {
+    if mask & DETAIL_TRAINABLE != 0 {
         details.trainable = Some(cursor.u32()?);
     }
-    if mask & DETAIL_RESEARCHABLE_ITEMS != 0 {
+    if mask & DETAIL_RESEARCHABLE != 0 {
         details.researchable = Some(cursor.u32()?);
     }
     if mask & DETAIL_RALLY != 0 {
