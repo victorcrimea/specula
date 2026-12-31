@@ -599,8 +599,6 @@ impl Renderer {
         self.outline_count = segments.len() as u32;
     }
 
-    /// Uploads the dots once per turn; frames in between only move them
-    /// with the progress uniform. `palette` is the colour of each player id.
     /// The perspective whose LOS and entities it shows.
     pub fn set_perspective(&mut self, perspective: Perspective) {
         self.perspective = perspective;
@@ -631,6 +629,8 @@ impl Renderer {
             });
     }
 
+    /// Uploads the dots once per turn; frames in between only move them
+    /// with the progress uniform. `palette` is the colour of each player id.
     pub fn set_scene(&mut self, scene: &Scene, palette: &[u32]) {
         self.map_size = scene.map_size as f32;
         self.set_territory(&scene.territory, scene.territory_generation, palette);
