@@ -2671,7 +2671,7 @@ impl Registry {
         Some((wall, found.game_limit(&self.config)))
     }
 
-    /// Never returns; one thread for every hosted match.
+    /// Never returns; the one thread that ticks every hosted match.
     pub fn watch_matches(self: &Arc<Self>) {
         loop {
             let running: Vec<(MatchId, Arc<Match>)> = {
