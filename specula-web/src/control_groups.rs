@@ -1,7 +1,7 @@
-//! `/play`'s control groups, as vanilla's `EntityGroupsContainer` and its
-//! panel. The server owns the groups (`specula-server/src/groups.rs`): this
-//! only reads what it pushes, so a recall sends nothing, and sends a
-//! group's contents when a save makes it.
+//! The control groups on a seated visitor's page, as vanilla's
+//! `EntityGroupsContainer` and its panel. The server owns the groups
+//! (`specula-server/src/groups.rs`): this only reads what it pushes, so a
+//! recall sends nothing, and sends a group's contents when a save makes it.
 
 use specula_assets::command::GROUP_COUNT;
 use specula_assets::command::GroupContents;

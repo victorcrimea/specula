@@ -75,7 +75,7 @@ pub struct Settings {
 pub struct Context<'a> {
     /// The seat's player; none for an observer.
     pub own: Option<u8>,
-    /// `g_IsObserver`: the `/` page and an unseated `/play`.
+    /// `g_IsObserver`: a page without a seat (observer view or `?watch`).
     pub observer: bool,
     /// By player index, gaia first.
     pub names: Vec<&'a str>,

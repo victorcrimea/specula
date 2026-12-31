@@ -1,4 +1,4 @@
-//! What the player of `/play` ordered and the stream has not reported yet.
+//! What a seated player ordered and the stream has not reported yet.
 //! An order makes a round trip through the server and an engine turn
 //! before its effect is streamed back, so the panels draw a toggle's new
 //! state at once, marked as predicted, until the stream agrees or the

@@ -1,4 +1,4 @@
-//! The started technologies of the player of `/play`, a port of
+//! The started technologies of a seated player, a port of
 //! gui/session/ResearchProgress.js, drawn into the page's `#research` under
 //! the clock as the engine stacks them under its overlay counters.
 //!

@@ -2,8 +2,8 @@
 //! the page's `#message-box`, as `DeleteSelectionConfirmation`,
 //! `ResignConfirmation` and `QuitConfirmationMenu` open it: a title, No and
 //! Yes. The engine pauses a single player game under it
-//! (`implicitPause`); the game of `/play` is a network game, which it does
-//! not pause either.
+//! (`implicitPause`); a seated visitor's game is a network game, which it
+//! does not pause either.
 
 use web_sys::Document;
 use web_sys::HtmlElement;

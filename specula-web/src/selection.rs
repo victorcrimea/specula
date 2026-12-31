@@ -149,7 +149,7 @@ pub struct Selection {
     overlays: HashMap<u32, Overlay>,
     /// `g_ViewedPlayer`, `None` for an observer.
     viewed: Option<i32>,
-    /// Not `g_IsObserver`: the `/play` player.
+    /// Not `g_IsObserver`: a seated visitor.
     controls: bool,
 }
 
@@ -280,8 +280,8 @@ impl Selection {
     /// building stays selected under its new id, and what no longer exists
     /// leaves the selection, as does what the shown perspective no longer
     /// sees (there are no mirages to keep) and, in a selection of several
-    /// on `/play`, what changed owner. After a seek this drops what does
-    /// not exist at the new time.
+    /// on a seated page, what changed owner. After a seek this drops what
+    /// does not exist at the new time.
     pub fn update(&mut self, renames: &[(u32, u32)], look: Lookup) {
         if renames
             .iter()

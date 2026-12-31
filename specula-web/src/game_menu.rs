@@ -1,7 +1,8 @@
 //! The session's Menu (`top_panel/MenuButton.xml`, `Menu.xml`,
-//! `MenuButtons.js`) on `/play`, for a visitor with a seat: its Summary,
-//! Pause, Resign, Claim victory, End game (the host's) and Exit; and the
-//! requests they and the match over popup's Rematch make of the server.
+//! `MenuButtons.js`) on the game page (`/g/<id>`) of a seated visitor: its
+//! Summary, Pause, Resign, Claim victory, End game (the host's) and Exit;
+//! and the requests they and the match over popup's Rematch make of the
+//! server.
 
 use std::cell::Cell;
 use std::cell::RefCell;
