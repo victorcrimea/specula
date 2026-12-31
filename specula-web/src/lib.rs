@@ -201,6 +201,13 @@ const MIN_PAUSE_LEFT_MS: f64 = 1000.0;
 /// How often a seat's growing terrain rebuilds the view: the terrain mesh
 /// and blends are made for the whole map at once.
 const TERRAIN_REBUILD_MS: f64 = 1000.0;
+/// WebGL2 guarantees textures at least this wide; the first frame resizes.
+const WEBGL2_MIN_TEXTURE_SIDE: u32 = 2048;
+/// The download chip's delay without the Cache API, where requests may still
+/// be HTTP cache hits.
+const UNCACHED_LOADING_DELAY_MS: f64 = 1000.0;
+/// Gaia white: an observer's flare has no player colour.
+const OBSERVER_FLARE_COLOR: u32 = 0xFFFF_FFFF;
 /// Low enough that network jitter does not make the pace wobble.
 const TURN_SMOOTHING: f64 = 0.1;
 /// Playback speeds in game time; the match's own speed is added if missing.
@@ -2021,7 +2028,7 @@ impl App {
             .palette
             .get(sender as usize)
             .copied()
-            .unwrap_or(0xFFFF_FFFF);
+            .unwrap_or(OBSERVER_FLARE_COLOR);
         if let Some(document) = web_sys::window().and_then(|window| window.document())
             && let Some(flares) = &mut self.flares
         {
@@ -3140,7 +3147,7 @@ async fn run(
         .ok_or("no <canvas id=\"view\">")?;
     // The real limit is known only once there is a device; start within the
     // WebGL2 minimum and let the first frame resize.
-    let (width, height, ratio) = canvas_size(&canvas, 2048);
+    let (width, height, ratio) = canvas_size(&canvas, WEBGL2_MIN_TEXTURE_SIDE);
     canvas.set_width(width);
     canvas.set_height(height);
     // Before the renderer, whose start can take seconds.
@@ -3162,7 +3169,11 @@ async fn run(
         Page::Observer => Some(LoadingBar {
             bar: element(&document, "loading")?,
             text: element(&document, "loading-text")?,
-            delay_ms: if stored::usable() { 0.0 } else { 1000.0 },
+            delay_ms: if stored::usable() {
+                0.0
+            } else {
+                UNCACHED_LOADING_DELAY_MS
+            },
             busy_since: None,
             idle_since: None,
             base: 0,
@@ -3847,9 +3858,10 @@ fn boot_while_hidden(app: &Rc<RefCell<App>>) {
             app.boot_frame(page_now());
         }
     });
-    if let Ok(handle) = window
-        .set_interval_with_callback_and_timeout_and_arguments_0(tick.as_ref().unchecked_ref(), 250)
-    {
+    if let Ok(handle) = window.set_interval_with_callback_and_timeout_and_arguments_0(
+        tick.as_ref().unchecked_ref(),
+        HIDDEN_BOOT_TICK_MS,
+    ) {
         id.set(Some(handle));
     }
     tick.forget();
@@ -3924,6 +3936,9 @@ fn set_notice(id: &str, shown: bool) {
 /// A hidden observer page checks every 10 s: often enough to reopen soon
 /// after the match ends without much load.
 const HIDDEN_POLL_MS: i32 = 10_000;
+/// Browsers run a hidden tab's timers about once a second; this keeps its
+/// boot moving between those ticks.
+const HIDDEN_BOOT_TICK_MS: i32 = 250;
 
 /// The host hid the match until it ends (D56): the page says so and asks
 /// `<base>/info` (404 while the match is hidden) until it is no longer live,
