@@ -26,6 +26,7 @@ use crate::panel::string;
 use crate::panel::template_details;
 use crate::pick;
 use crate::stream::Economy;
+use crate::stream::FRACTION_SCALE;
 use crate::stream::PlayerState;
 use crate::stream::Scene;
 use crate::tooltip;
@@ -55,6 +56,12 @@ const FADE_BLINKING_INTERVAL: u32 = 5;
 const FADE_GB_RATE: f64 = 3.0;
 const FADE_OUT_START: i32 = 100;
 const FADE_OPACITY_RATE: i32 = 3;
+/// `getInitColorFadeRGB`'s "o".
+const FADE_INITIAL_OPACITY: i32 = 100;
+/// `colorFade_attackUnit`'s initial red.
+const FADE_RED: i32 = 175;
+/// A full alpha or colour channel, of 255.
+const COLOR_MAX: i32 = 255;
 
 /// One `resource[n]` counter: its count and gatherers.
 struct Counter {
@@ -375,7 +382,7 @@ impl Fade {
             ticks: 0,
             r: 0,
             g: 0,
-            o: 100,
+            o: FADE_INITIAL_OPACITY,
             next: now,
         }
     }
@@ -389,22 +396,22 @@ impl Fade {
             self.ticks = 0;
             self.r = 0;
             self.g = 0;
-            self.o = 100;
+            self.o = FADE_INITIAL_OPACITY;
         }
     }
 
     /// One `fadeColorTick`; false once the fade is over.
     fn step(&mut self) -> bool {
         if self.ticks == 0 {
-            self.r = 175;
+            self.r = FADE_RED;
         }
         if self.ticks < FADE_BLINKING_TICKS {
             if self.ticks.is_multiple_of(FADE_BLINKING_INTERVAL) {
-                self.g = if self.g == 0 { 255 } else { 0 };
+                self.g = if self.g == 0 { COLOR_MAX } else { 0 };
             }
         } else if self.ticks >= FADE_BLINKING_TICKS + FADE_BLINKING_INTERVAL {
             let since = f64::from(self.ticks - FADE_BLINKING_TICKS);
-            self.g = (self.g + (FADE_GB_RATE * since.sqrt()).round() as i32).min(255);
+            self.g = (self.g + (FADE_GB_RATE * since.sqrt()).round() as i32).min(COLOR_MAX);
             if self.g > FADE_OUT_START {
                 self.o = if self.o > FADE_OPACITY_RATE {
                     self.o - FADE_OPACITY_RATE
@@ -426,7 +433,7 @@ impl Fade {
             self.r,
             self.g,
             self.g,
-            f64::from(self.o) / 255.0
+            f64::from(self.o) / f64::from(COLOR_MAX)
         )
     }
 }
@@ -724,7 +731,7 @@ fn show_hero(view: &View, hero: &Hero, button: &mut HeroButton) {
     if has_health {
         button.health_bar.style(format!(
             "width: {}%",
-            100.0 * f64::from(hero.hitpoints) / 255.0
+            100.0 * f64::from(hero.hitpoints) / FRACTION_SCALE
         ));
     }
     button.capture.hidden(hero.capture.is_none());
@@ -747,7 +754,9 @@ fn show_hero(view: &View, hero: &Hero, button: &mut HeroButton) {
                 .filter(|(player, _)| Some(*player) != owner)
                 .map(|(player, share)| (player, f64::from(*share))),
         );
-        button.capture_bar.show(&parts, 255.0, view.palette, false);
+        button
+            .capture_bar
+            .show(&parts, FRACTION_SCALE, view.palette, false);
     }
     if hero.fade.is_none() {
         button.hit.hidden(true);
