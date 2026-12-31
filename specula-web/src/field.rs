@@ -332,7 +332,7 @@ struct PlacedDecal {
     place: [f32; 8],
 }
 
-/// A texture on the GPU: its view, its bind group for the decal and blend
+/// A texture on the GPU: its view, its bind group for the decal and particle
 /// passes, what it was uploaded from, and which upload it was, which the
 /// materials made from it compare.
 struct GpuTexture {
@@ -977,6 +977,15 @@ struct SoundClock {
     time: f32,
     /// The sweep generation this clock was last seen in.
     frame: u32,
+}
+
+struct SoundClockNow {
+    key: (u32, u32, u32, u64),
+    time: f32,
+    start: f32,
+    point: f32,
+    duration: f32,
+    once: bool,
 }
 
 /// What the `#fps` box shows, as on the unit page, and the debug panes
@@ -2361,10 +2370,9 @@ impl Field {
     }
 
     /// `PickSimilarEntities` for a double click, or with `exact` a triple
-    /// one: on screen, of the clicked entity's owner only, as the
-    /// engine does,
-    /// of its selection group, or of its template when it has none or
-    /// `exact`.
+    /// one: on screen, of the clicked entity's owner only, as the engine
+    /// does, of its selection group, or of its template when it has none
+    /// or `exact`.
     fn similar(&self, clicked: u32, exact: bool, view_proj: &[[f32; 4]; 4]) -> Vec<u32> {
         let Some((dot, details)) = self.dot_details(clicked) else {
             return vec![clicked];
@@ -2580,8 +2588,14 @@ impl Field {
             if dot.sound_group == 0 {
                 continue;
             }
-            let Some((key, time, start, point, duration, once)) =
-                self.sound_clock(*id, dot, progress)
+            let Some(SoundClockNow {
+                key,
+                time,
+                start,
+                point,
+                duration,
+                once,
+            }) = self.sound_clock(*id, dot, progress)
             else {
                 continue;
             };
@@ -2630,13 +2644,7 @@ impl Field {
     /// animation's start (unwrapped, ms), the sound point and duration in
     /// ms, and whether it plays once. `None` while pieces load or when the
     /// animation has no point.
-    #[allow(clippy::type_complexity)]
-    fn sound_clock(
-        &mut self,
-        id: u32,
-        dot: &Dot,
-        progress: f32,
-    ) -> Option<((u32, u32, u32, u64), f32, f32, f32, f32, bool)> {
+    fn sound_clock(&mut self, id: u32, dot: &Dot, progress: f32) -> Option<SoundClockNow> {
         let model = self.entity_model(dot)?;
         let Shape::Mesh(root_file) = model.shape else {
             return None;
@@ -2694,7 +2702,14 @@ impl Field {
         } else {
             time
         };
-        Some((key, time, start, fraction * duration, duration, dot.once))
+        Some(SoundClockNow {
+            key,
+            time,
+            start,
+            point: fraction * duration,
+            duration,
+            once: dot.once,
+        })
     }
 
     /// Draws the entity as its look's impostor; false while the atlas is
