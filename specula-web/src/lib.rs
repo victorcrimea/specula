@@ -1906,9 +1906,8 @@ impl App {
         }
     }
 
-    /// On `/play`: turns the right clicks into the seat's orders, and shows
-    /// the match from the seat once it is known. Elsewhere the clicks are
-    /// dropped.
+    /// Closes Match Settings unless the call is closing the dialog, as
+    /// `closeOpenDialogs` closes other dialogs.
     fn toggle_trade(&mut self, open: Option<bool>) {
         if open != Some(false)
             && let Some(match_settings) = &mut self.match_settings
@@ -2225,6 +2224,9 @@ impl App {
         }
     }
 
+    /// On `/play`: turns the right clicks into the seat's orders, and shows
+    /// the match from the seat once it is known. Elsewhere the clicks are
+    /// dropped.
     fn give_orders(&mut self) {
         let targets = self.renderer.take_order_targets();
         let Some(seat) = self.uplink.as_ref().and_then(Uplink::seat) else {
@@ -2445,7 +2447,6 @@ impl App {
         }
     }
 
-    /// Asks for the detail stream while something is selected.
     /// Follows `pending_follow` once the scene has the unit.
     fn follow_pending(&mut self) {
         let Some((id, until)) = self.pending_follow else {
@@ -2459,6 +2460,7 @@ impl App {
         }
     }
 
+    /// Asks for the detail stream while something is selected.
     fn follow_selection(&mut self) {
         let selected = self.renderer.selected();
         // The player's idle units are counted and found from it. Not before
