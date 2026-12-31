@@ -2,7 +2,6 @@
 //! status bars. The format is in the server's `detail.rs`; its keyframes
 //! and deltas are messages of kind 1 and 2 as the visual stream's, carried
 //! in segments and envelopes the same way, so `stream.rs` splits them.
-#![allow(dead_code)]
 
 use std::collections::BTreeMap;
 
@@ -25,6 +24,8 @@ pub const CONTROL_ABSENT: u8 = 4;
 pub const CONTROL_BANNED: u8 = 8;
 /// A human whose player has no live /play socket.
 pub const CONTROL_OFFLINE: u8 = 16;
+// Every version stays named, so these constants record each step of the
+// format; the decoder checks only some of them.
 /// Archived matches keep it; it has no status effects, turret counts,
 /// entity limits or shared dropsite flag, which version 15 has.
 const DETAIL_VERSION_NO_STATUS: u8 = 14;
@@ -35,8 +36,10 @@ const DETAIL_VERSION_NO_SPY: u8 = 13;
 /// from version 13.
 const DETAIL_VERSION_NO_CONTROL: u8 = 12;
 /// Archived matches keep it; it has no market or trade garrison group.
+#[allow(dead_code)]
 const DETAIL_VERSION_NO_TRADE_GAIN: u8 = 11;
 /// Archived matches keep it; it also has no trade route group.
+#[allow(dead_code)]
 const DETAIL_VERSION_NO_TRADE_ROUTE: u8 = 10;
 /// Archived matches keep it; its player table also has no trade state.
 const DETAIL_VERSION_NO_TRADE: u8 = 9;
@@ -46,14 +49,17 @@ const DETAIL_VERSION_NO_CLEARED: u8 = 8;
 /// upgrades or player table.
 const DETAIL_VERSION_NO_COMMANDS: u8 = 7;
 /// Archived matches keep it; it also has no buildable lists.
+#[allow(dead_code)]
 const DETAIL_VERSION_NO_BUILDABLE: u8 = 6;
 /// Archived matches keep it; it also has no stats.
 const DETAIL_VERSION_NO_STATS: u8 = 5;
 /// Archived matches keep it; it also has no data table.
+#[allow(dead_code)]
 const DETAIL_VERSION_NO_DATA: u8 = 4;
 /// Archived matches keep it; it also has no rally points.
 const DETAIL_VERSION_NO_RALLY: u8 = 3;
 /// Archived matches keep it; its lists are also of names only.
+#[allow(dead_code)]
 const DETAIL_VERSION_NAME_LISTS: u8 = 2;
 /// Archived matches keep it; it also has no garrison owners.
 const DETAIL_VERSION_NO_OWNERS: u8 = 1;
