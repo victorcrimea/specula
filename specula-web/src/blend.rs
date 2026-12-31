@@ -57,12 +57,48 @@ pub struct GroundMesh {
     pub blends: Vec<Splat>,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 struct TileBlend {
     texture: u16,
     priority: u32,
     /// Bit n: the neighbour at `BLEND_OFFSETS[n]` has this texture.
     mask: u16,
+}
+
+/// A tile's blends fit in the nine `BLEND_OFFSETS` slots, so keep them inline.
+#[derive(Default)]
+struct BlendStack {
+    items: [TileBlend; 9],
+    len: usize,
+}
+
+impl BlendStack {
+    fn push(&mut self, blend: TileBlend) {
+        self.items[self.len] = blend;
+        self.len += 1;
+    }
+}
+
+impl std::ops::Deref for BlendStack {
+    type Target = [TileBlend];
+
+    fn deref(&self) -> &[TileBlend] {
+        &self.items[..self.len]
+    }
+}
+
+impl std::ops::DerefMut for BlendStack {
+    fn deref_mut(&mut self) -> &mut [TileBlend] {
+        &mut self.items[..self.len]
+    }
+}
+
+impl FromIterator<TileBlend> for BlendStack {
+    fn from_iter<I: IntoIterator<Item = TileBlend>>(iter: I) -> Self {
+        let mut stack = Self::default();
+        iter.into_iter().for_each(|blend| stack.push(blend));
+        stack
+    }
 }
 
 pub fn build(image: &TerrainImage) -> GroundMesh {
@@ -124,10 +160,10 @@ pub fn build(image: &TerrainImage) -> GroundMesh {
     // BuildBlends: each tile's stack of blends, highest priority first,
     // down to but not including its own texture.
     let name = |texture: u16| image.names.get(usize::from(texture));
-    let mut stacks: Vec<(usize, Vec<TileBlend>)> = Vec::new();
+    let mut stacks: Vec<(usize, BlendStack)> = Vec::new();
     for gz in 0..tiles {
         for gx in 0..tiles {
-            let mut blends: Vec<TileBlend> = BLEND_OFFSETS
+            let mut blends = BLEND_OFFSETS
                 .iter()
                 .enumerate()
                 .filter_map(|(n, (dz, dx))| {
@@ -140,7 +176,7 @@ pub fn build(image: &TerrainImage) -> GroundMesh {
                         mask: 1 << n,
                     })
                 })
-                .collect();
+                .collect::<BlendStack>();
             // DecreasingPriority: ties go to the greater tag.
             blends.sort_by(|a, b| {
                 b.priority
@@ -150,8 +186,8 @@ pub fn build(image: &TerrainImage) -> GroundMesh {
                         _ => std::cmp::Ordering::Equal,
                     })
             });
-            let mut stack: Vec<TileBlend> = Vec::new();
-            for blend in blends {
+            let mut stack = BlendStack::default();
+            for blend in blends.iter().copied() {
                 match stack.last_mut() {
                     Some(last) if last.texture == blend.texture => last.mask |= blend.mask,
                     _ => stack.push(blend),
@@ -161,7 +197,7 @@ pub fn build(image: &TerrainImage) -> GroundMesh {
                 .iter()
                 .position(|blend| blend.mask & CURRENT_TILE != 0)
             {
-                stack.truncate(current);
+                stack.len = current;
             }
             if !stack.is_empty() {
                 stacks.push((gz * tiles + gx, stack));
@@ -173,10 +209,10 @@ pub fn build(image: &TerrainImage) -> GroundMesh {
     // layer takes the texture of the longest stack left.
     let mut blends: Vec<Splat> = Vec::new();
     // The first of the longest, as the engine's strict comparison keeps.
-    let longest = |stacks: &[(usize, Vec<TileBlend>)]| {
-        let mut best: Option<&Vec<TileBlend>> = None;
+    let longest = |stacks: &[(usize, BlendStack)]| {
+        let mut best: Option<&BlendStack> = None;
         for (_, stack) in stacks {
-            if stack.len() > best.map_or(0, Vec::len) {
+            if stack.len() > best.map_or(0, |best| best.len()) {
                 best = Some(stack);
             }
         }
@@ -188,7 +224,8 @@ pub fn build(image: &TerrainImage) -> GroundMesh {
             if stack.last().is_none_or(|blend| blend.texture != texture) {
                 continue;
             }
-            let blend = stack.pop().unwrap();
+            let blend = stack.items[stack.len - 1];
+            stack.len -= 1;
             add_blend(
                 &mut vertices,
                 &mut indices,
