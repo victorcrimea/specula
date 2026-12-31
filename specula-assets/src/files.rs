@@ -124,6 +124,8 @@ pub const VERSION: u8 = 14;
 pub const TEXTURE_TIER_SIDES: [u32; 3] = [256, 1024, u32::MAX];
 /// Bytes per mesh vertex.
 pub const VERTEX_SIZE: usize = 52;
+/// Bytes per animation key: f32x3 translation and f16x4 rotation.
+const BONE_STATE_SIZE: usize = 3 * 4 + 4 * 2;
 /// A prop that names no object only removes what was on its point.
 pub const NONE: u32 = u32::MAX;
 /// A prop point fixed to the model's origin rather than to a bone.
@@ -1128,7 +1130,9 @@ impl AnimationData {
         let count = (keys as usize)
             .checked_mul(frames as usize)
             .ok_or("asset count out of range")?;
-        let bytes = count.checked_mul(20).ok_or("asset count out of range")?;
+        let bytes = count
+            .checked_mul(BONE_STATE_SIZE)
+            .ok_or("asset count out of range")?;
         if bytes != input.0.len() {
             return Err("animation size does not match its keys");
         }
