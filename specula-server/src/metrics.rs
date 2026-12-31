@@ -146,10 +146,12 @@ pub static OBSERVER_SLOTS_OPEN: LazyLock<IntGauge> = LazyLock::new(|| {
     .unwrap()
 });
 
+const SETUP_KINDS: &[&str] = &["human", "rematch", "copy", "demo", "challenge"];
+
 static SETUPS_OPENED: LazyLock<IntCounterVec> = LazyLock::new(|| {
     register_int_counter_vec!(
         "specula_setups_opened_total",
-        "Setups opened, by kind (human, rematch, copy, demo)",
+        "Setups opened, by kind, see SETUP_KINDS",
         &["kind"]
     )
     .unwrap()
@@ -408,10 +410,18 @@ static ENGINES_RUNNING: LazyLock<IntGauge> = LazyLock::new(|| {
     register_int_gauge!("specula_engines_running", "Engine processes running").unwrap()
 });
 
+const ENGINE_OUTCOMES: &[&str] = &[
+    "clean",
+    "crashed",
+    "silent_killed",
+    "wait_failed",
+    "spawn_failed",
+];
+
 static ENGINE_EXITS: LazyLock<IntCounterVec> = LazyLock::new(|| {
     register_int_counter_vec!(
         "specula_engine_exits_total",
-        "Engine runs that ended, by outcome (clean, crashed, silent_killed, wait_failed, spawn_failed)",
+        "Engine runs that ended, by outcome, see ENGINE_OUTCOMES",
         &["outcome"]
     )
     .unwrap()
@@ -485,10 +495,12 @@ static HISTORY_MATCHES: LazyLock<IntGauge> = LazyLock::new(|| {
     register_int_gauge!("specula_history_matches", "Matches stored in the history").unwrap()
 });
 
+const HISTORY_KINDS: &[&str] = &["bot", "human"];
+
 static HISTORY_EVICTIONS: LazyLock<IntCounterVec> = LazyLock::new(|| {
     register_int_counter_vec!(
         "specula_history_evictions_total",
-        "Matches deleted to stay under the limit, by whether a human played (bot, human)",
+        "Matches deleted to stay under the limit, by whether a human played, see HISTORY_KINDS",
         &["kind"]
     )
     .unwrap()
@@ -541,10 +553,12 @@ static COMPRESS_QUEUE: LazyLock<IntGaugeVec> = LazyLock::new(|| {
     .unwrap()
 });
 
+const COMPRESS_OUTCOMES: &[&str] = &["ok", "gone", "error"];
+
 static COMPRESS_DONE: LazyLock<IntCounterVec> = LazyLock::new(|| {
     register_int_counter_vec!(
         "specula_compress_jobs_total",
-        "Recompression jobs finished, by outcome (ok, gone, error)",
+        "Recompression jobs finished, by outcome, see COMPRESS_OUTCOMES",
         &["outcome"]
     )
     .unwrap()
@@ -559,10 +573,13 @@ static COMPRESS_DURATION: LazyLock<Histogram> = LazyLock::new(|| {
     .unwrap()
 });
 
+const CACHE_NAMES: &[&str] = &["summary", "pack", "thumb"];
+const CACHE_RESULTS: &[&str] = &["hit", "miss"];
+
 static CACHE_REQUESTS: LazyLock<IntCounterVec> = LazyLock::new(|| {
     register_int_counter_vec!(
         "specula_cache_requests_total",
-        "Cache lookups, by cache (summary, pack, thumb) and result (hit, miss)",
+        "Cache lookups, by cache (see CACHE_NAMES) and result (see CACHE_RESULTS)",
         &["cache", "result"]
     )
     .unwrap()
@@ -730,7 +747,7 @@ pub fn init() {
     }
     LazyLock::force(&STOPPING);
     LazyLock::force(&OBSERVER_SLOTS_OPEN);
-    for kind in ["human", "rematch", "copy", "demo", "challenge"] {
+    for kind in SETUP_KINDS {
         SETUPS_OPENED.with_label_values(&[kind]);
     }
     LazyLock::force(&QUEUE_LENGTH);
@@ -767,7 +784,7 @@ pub fn init() {
     }
     LazyLock::force(&DOWNLOAD_SPEED);
     LazyLock::force(&ENGINES_RUNNING);
-    for outcome in ["clean", "crashed", "silent_killed"] {
+    for outcome in ENGINE_OUTCOMES {
         ENGINE_EXITS.with_label_values(&[outcome]);
     }
     LazyLock::force(&ENGINE_RSS);
@@ -781,7 +798,7 @@ pub fn init() {
     LazyLock::force(&HISTORY_BYTES);
     LazyLock::force(&HISTORY_LIMIT);
     LazyLock::force(&HISTORY_MATCHES);
-    for kind in ["bot", "human"] {
+    for kind in HISTORY_KINDS {
         HISTORY_EVICTIONS.with_label_values(&[kind]);
     }
     LazyLock::force(&HISTORY_EVICTED_BYTES);
@@ -794,12 +811,12 @@ pub fn init() {
     for state in ["queued", "running"] {
         COMPRESS_QUEUE.with_label_values(&[state]);
     }
-    for outcome in ["ok", "gone", "error"] {
+    for outcome in COMPRESS_OUTCOMES {
         COMPRESS_DONE.with_label_values(&[outcome]);
     }
     LazyLock::force(&COMPRESS_DURATION);
-    for cache in ["summary", "pack", "thumb"] {
-        for result in ["hit", "miss"] {
+    for cache in CACHE_NAMES {
+        for result in CACHE_RESULTS {
             CACHE_REQUESTS.with_label_values(&[cache, result]);
         }
     }
@@ -898,6 +915,7 @@ fn flag(value: bool) -> &'static str {
     if value { "true" } else { "false" }
 }
 
+/// `kind` is one of `SETUP_KINDS`.
 pub fn setup_opened(kind: &'static str) {
     SETUPS_OPENED.with_label_values(&[kind]).inc();
 }
@@ -1096,6 +1114,7 @@ impl Drop for EngineGuard {
     }
 }
 
+/// `outcome` is one of `ENGINE_OUTCOMES`.
 pub fn engine_exited(outcome: &'static str) {
     ENGINE_EXITS.with_label_values(&[outcome]).inc();
 }
@@ -1155,6 +1174,7 @@ pub fn compress_queue(queued: usize, running: usize) {
         .set(i64::try_from(running).unwrap_or(i64::MAX));
 }
 
+/// `outcome` is one of `COMPRESS_OUTCOMES`.
 pub fn compress_done(outcome: &'static str) {
     COMPRESS_DONE.with_label_values(&[outcome]).inc();
 }
@@ -1163,6 +1183,7 @@ pub fn compress_took(took: Duration) {
     COMPRESS_DURATION.observe(took.as_secs_f64());
 }
 
+/// `cache` is one of `CACHE_NAMES`.
 pub fn cache(cache: &'static str, hit: bool) {
     let result = if hit { "hit" } else { "miss" };
     CACHE_REQUESTS.with_label_values(&[cache, result]).inc();
