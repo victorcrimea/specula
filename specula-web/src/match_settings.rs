@@ -185,18 +185,9 @@ impl MatchSettings {
         let error = self.error.clone();
         self.error.set_text_content(None);
         wasm_bindgen_futures::spawn_local(async move {
-            match crate::game_menu::post_form(&path, &body).await {
-                Ok(id) => {
-                    if let Some(window) = web_sys::window() {
-                        let _ = window.location().set_href(&format!("/g/{id}"));
-                    }
-                }
-                Err(reason) => {
-                    error.set_text_content(Some(&lang::format(
-                        &lang::translate("Cannot start the game: %(error)s"),
-                        &[("error", &lang::translate(&reason))],
-                    )));
-                }
+            let result = crate::game_menu::post_form(&path, &body).await;
+            if let Some(text) = crate::game_menu::open_new_setup(result).await {
+                error.set_text_content(Some(&text));
             }
         });
     }

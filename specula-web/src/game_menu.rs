@@ -324,6 +324,21 @@ pub async fn status() -> Result<Status, String> {
     })
 }
 
+pub(crate) async fn open_new_setup(result: Result<String, String>) -> Option<String> {
+    match result {
+        Ok(id) => {
+            if let Some(window) = web_sys::window() {
+                let _ = window.location().set_href(&format!("/g/{id}"));
+            }
+            None
+        }
+        Err(reason) => Some(lang::format(
+            &lang::translate("Cannot start the game: %(error)s"),
+            &[("error", &lang::translate(&reason))],
+        )),
+    }
+}
+
 /// Starts a new game from the stored nickname and settings (M35) and opens
 /// its setup; a refusal goes into the match over popup, through `error`.
 pub fn new_match(error: Rc<RefCell<Option<String>>>) {
@@ -358,19 +373,8 @@ pub fn new_match(error: Rc<RefCell<Option<String>>>) {
     }
     *error.borrow_mut() = None;
     wasm_bindgen_futures::spawn_local(async move {
-        match post_form("/new", &body).await {
-            Ok(id) => {
-                if let Some(window) = web_sys::window() {
-                    let _ = window.location().set_href(&format!("/g/{id}"));
-                }
-            }
-            Err(reason) => {
-                let text = lang::format(
-                    &lang::translate("Cannot start the game: %(error)s"),
-                    &[("error", &lang::translate(&reason))],
-                );
-                *error.borrow_mut() = Some(text);
-            }
+        if let Some(text) = open_new_setup(post_form("/new", &body).await).await {
+            *error.borrow_mut() = Some(text);
         }
     });
 }
@@ -547,19 +551,8 @@ pub fn after_defeat_with_retry(retry: impl FnOnce() + 'static) {
 pub fn rematch(error: Rc<RefCell<Option<String>>>) {
     *error.borrow_mut() = None;
     wasm_bindgen_futures::spawn_local(async move {
-        match post_reason(&play_path("rematch")).await {
-            Ok(id) => {
-                if let Some(window) = web_sys::window() {
-                    let _ = window.location().set_href(&format!("/g/{id}"));
-                }
-            }
-            Err(reason) => {
-                let text = lang::format(
-                    &lang::translate("Cannot start the game: %(error)s"),
-                    &[("error", &lang::translate(&reason))],
-                );
-                *error.borrow_mut() = Some(text);
-            }
+        if let Some(text) = open_new_setup(post_reason(&play_path("rematch")).await).await {
+            *error.borrow_mut() = Some(text);
         }
     });
 }
