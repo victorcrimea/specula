@@ -372,6 +372,13 @@ struct Inner {
     uplink: Option<UnixStream>,
 }
 
+impl Inner {
+    /// Whether the game's engine is still running.
+    fn running(&self) -> bool {
+        self.game.as_ref().is_some_and(|game| game.running)
+    }
+}
+
 struct Game {
     running: bool,
     /// What the engine started with: the resolved settings and the attributes
@@ -723,15 +730,9 @@ impl Play {
         inputs
     }
 
-    /// The `inner.game.running` test of `status`, `running_seat` and
-    /// `decided`.
+    /// Whether the game's engine is still running.
     pub(crate) fn game_running(&self) -> bool {
-        self.inner
-            .lock()
-            .unwrap()
-            .game
-            .as_ref()
-            .is_some_and(|game| game.running)
+        self.inner.lock().unwrap().running()
     }
 
     /// Charges the ledger, applies `change`, and tells the engine and the
@@ -916,13 +917,7 @@ impl Play {
     }
 
     pub fn status(&self, visitor: Option<&str>) -> Status {
-        let running = self
-            .inner
-            .lock()
-            .unwrap()
-            .game
-            .as_ref()
-            .is_some_and(|game| game.running);
+        let running = self.inner.lock().unwrap().running();
         let seat = self.seat(visitor);
         Status {
             running,
@@ -1061,13 +1056,7 @@ impl Play {
 
     /// The seat `owner` holds in the running game.
     fn running_seat(&self, owner: &str) -> Result<u8, &'static str> {
-        let running = self
-            .inner
-            .lock()
-            .unwrap()
-            .game
-            .as_ref()
-            .is_some_and(|game| game.running);
+        let running = self.inner.lock().unwrap().running();
         match self.seats.player_of(owner) {
             Some(seat) if running => Ok(seat),
             _ => Err("no game of yours is running"),
@@ -1106,7 +1095,7 @@ impl Play {
     /// which nobody else can end. Returns whether it stopped one.
     pub fn end_abandoned(&self) -> bool {
         let mut inner = self.inner.lock().unwrap();
-        if !(self.ai_only() && inner.game.as_ref().is_some_and(|game| game.running)) {
+        if !(self.ai_only() && inner.running()) {
             return false;
         }
         println!(
@@ -1162,7 +1151,7 @@ impl Play {
             );
         }
         let mut inner = self.inner.lock().unwrap();
-        if !inner.game.as_ref().is_some_and(|game| game.running) {
+        if !inner.running() {
             return Err("no game of yours is running");
         }
         self.stop_engine(&mut inner, "host ended");
@@ -1755,7 +1744,7 @@ impl Play {
     /// slot.
     pub fn end_replaced(&self) {
         let mut inner = self.inner.lock().unwrap();
-        if inner.game.as_ref().is_some_and(|game| game.running) {
+        if inner.running() {
             self.stop_engine(&mut inner, "replaced");
         }
     }
@@ -1764,7 +1753,7 @@ impl Play {
     /// still running.
     pub fn end_at_limit(&self) -> bool {
         let mut inner = self.inner.lock().unwrap();
-        if !inner.game.as_ref().is_some_and(|game| game.running) {
+        if !inner.running() {
             return false;
         }
         self.stop_engine(&mut inner, "time limit");
@@ -1777,7 +1766,7 @@ impl Play {
     /// `may_end` says.
     pub fn admin_end(&self) -> Result<(), &'static str> {
         let mut inner = self.inner.lock().unwrap();
-        if !inner.game.as_ref().is_some_and(|game| game.running) {
+        if !inner.running() {
             return Err("no game is running");
         }
         self.hub.set_admin_ended();
@@ -1802,7 +1791,7 @@ impl Play {
 
     pub fn end_for_stop(&self) -> bool {
         let mut inner = self.inner.lock().unwrap();
-        if !inner.game.as_ref().is_some_and(|game| game.running) {
+        if !inner.running() {
             return false;
         }
         self.stop_engine(&mut inner, "server stop");
@@ -1815,7 +1804,7 @@ impl Play {
     pub fn end_decided(&self) -> bool {
         let out = self.humans_out();
         let mut inner = self.inner.lock().unwrap();
-        if !(out && inner.game.as_ref().is_some_and(|game| game.running)) {
+        if !(out && inner.running()) {
             return false;
         }
         println!(
@@ -1828,13 +1817,7 @@ impl Play {
 
     /// Whether the game runs on with no seat left to play it (D17).
     pub fn decided(&self) -> bool {
-        let running = self
-            .inner
-            .lock()
-            .unwrap()
-            .game
-            .as_ref()
-            .is_some_and(|game| game.running);
+        let running = self.inner.lock().unwrap().running();
         running && self.humans_out()
     }
 
