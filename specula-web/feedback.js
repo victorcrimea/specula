@@ -9,6 +9,9 @@
   const SHOT_QUALITY = 0.7;
   const MAX_TEXT = 2000;
   const MAX_CONTACT = 200;
+  const RESUME_POLL_MS = 100;
+  const RESUME_POLL_TRIES = 30;
+  const LIBRARY_IDLE_FALLBACK_MS = 3000;
 
   const style = document.createElement("style");
   style.textContent = `
@@ -143,8 +146,8 @@
       const button = gameMenuPause();
       if (button && !button.disabled && button.dataset.i18nEn === "Resume") {
         button.click();
-      } else if (++tries < 30) {
-        setTimeout(attempt, 100);
+      } else if (++tries < RESUME_POLL_TRIES) {
+        setTimeout(attempt, RESUME_POLL_MS);
       }
     };
     attempt();
@@ -307,7 +310,7 @@
 
   const start = () => {
     place();
-    (window.requestIdleCallback || ((callback) => setTimeout(callback, 3000)))(loadLibrary);
+    (window.requestIdleCallback || ((callback) => setTimeout(callback, LIBRARY_IDLE_FALLBACK_MS)))(loadLibrary);
   };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();
