@@ -994,32 +994,32 @@ fn report(text: &str, now: u64, live_now: usize, since: Option<&str>) -> String 
         "", "today", "7 days", "total"
     );
     let periods = [&today, &week, &total];
-    let mut row = |label: &str, value: &dyn Fn(&Period) -> String| {
+    let row = |out: &mut String, label: &str, value: &dyn Fn(&Period) -> String| {
         let _ = write!(out, "{label:<28}");
         for period in periods {
             let _ = write!(out, "{:>10}", value(period));
         }
         let _ = writeln!(out);
     };
-    row("page loads", &|period| period.page_loads.to_string());
-    row("visitors (page loaded)", &|period| {
+    row(&mut out, "page loads", &|p| p.page_loads.to_string());
+    row(&mut out, "visitors (page loaded)", &|period| {
         period.page_visitors.len().to_string()
     });
-    row("viewers (watched)", &|period| {
+    row(&mut out, "viewers (watched)", &|period| {
         period.viewers.len().to_string()
     });
-    row("new viewers", &|period| period.new_viewers.to_string());
-    row("minutes watched (shown)", &|period| {
+    row(&mut out, "new viewers", &|p| p.new_viewers.to_string());
+    row(&mut out, "minutes watched (shown)", &|period| {
         minutes(period.beat_secs).to_string()
     });
-    row("minutes of live streams", &|period| {
+    row(&mut out, "minutes of live streams", &|period| {
         minutes(period.live_secs).to_string()
     });
-    row("stored matches opened", &|period| {
+    row(&mut out, "stored matches opened", &|period| {
         period.replays.to_string()
     });
-    row("renderer failed", &|period| period.fails.to_string());
-    row("peak live streams", &|period| period.peak().0.to_string());
+    row(&mut out, "renderer failed", &|p| p.fails.to_string());
+    row(&mut out, "peak live streams", &|p| p.peak().0.to_string());
     let _ = writeln!(
         out,
         "  (minutes shown: the page visible; live streams: open, also in background tabs)"
@@ -1030,27 +1030,20 @@ fn report(text: &str, now: u64, live_now: usize, since: Option<&str>) -> String 
     }
 
     let _ = writeln!(out, "\nplaying (a player is a visitor with a seat)");
-    let mut row = |label: &str, value: &dyn Fn(&Period) -> String| {
-        let _ = write!(out, "{label:<28}");
-        for period in periods {
-            let _ = write!(out, "{:>10}", value(period));
-        }
-        let _ = writeln!(out);
-    };
-    row("opened a setup (hosts)", &|period| {
+    row(&mut out, "opened a setup (hosts)", &|period| {
         period.setup_hosts.len().to_string()
     });
-    row("joined a setup (guests)", &|period| {
+    row(&mut out, "joined a setup (guests)", &|period| {
         period.guests.len().to_string()
     });
-    row("games started", &|period| period.started.len().to_string());
-    row("players", &|period| players(period, 0).to_string());
+    row(&mut out, "games started", &|p| p.started.len().to_string());
+    row(&mut out, "players", &|p| players(p, 0).to_string());
     for minutes in [1, 2, 5, 30, 60] {
-        row(&format!("  played {minutes}+ min"), &|period| {
+        row(&mut out, &format!("  played {minutes}+ min"), &|period| {
             players(period, minutes * 60).to_string()
         });
     }
-    row("  still there at the end", &|period| {
+    row(&mut out, "  still there at the end", &|period| {
         period
             .stayed
             .iter()
@@ -1059,17 +1052,17 @@ fn report(text: &str, now: u64, live_now: usize, since: Option<&str>) -> String 
             .len()
             .to_string()
     });
-    row("disconnects", &|period| period.drops.to_string());
-    row("  came back", &|period| period.backs.to_string());
-    row("  never came back", &|period| {
+    row(&mut out, "disconnects", &|p| p.drops.to_string());
+    row(&mut out, "  came back", &|p| p.backs.to_string());
+    row(&mut out, "  never came back", &|period| {
         period.drops.saturating_sub(period.backs).to_string()
     });
     let reasons: BTreeSet<&String> = total.ended.keys().collect();
-    row("games ended", &|period| {
+    row(&mut out, "games ended", &|period| {
         period.ended.values().sum::<u64>().to_string()
     });
     for reason in reasons {
-        row(&format!("  {reason}"), &|period| {
+        row(&mut out, &format!("  {reason}"), &|period| {
             period.ended.get(reason).copied().unwrap_or(0).to_string()
         });
     }
