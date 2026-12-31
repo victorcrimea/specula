@@ -246,21 +246,11 @@ impl ChatWindow {
         };
         let received_ms = js_sys::Date::now();
         let line = self.attack_line(domestic, &attacker, color, None);
-        let _ = line.set_attribute(
-            FOCUS_ATTRIBUTE,
-            &format!(
-                "{} {} {} {}",
-                attack.target,
-                u8::from(attack.unit),
-                attack.x,
-                attack.z
-            ),
-        );
-        let _ = line.set_attribute(
-            crate::tooltip::ATTRIBUTE,
+        make_focusable(
+            &line,
+            &attack,
             &lang::translate("Click to focus on the attacked unit."),
         );
-        let _ = line.set_attribute("class", "focus");
         self.push_overlay(now, line);
         self.items.push(Item::Attack {
             domestic,
@@ -304,21 +294,11 @@ impl ChatWindow {
     fn overlay_notice(&mut self, now: f64, notice: &Notice) {
         let line = self.notice_line(notice, None);
         if let Some(focus) = notice.focus {
-            let _ = line.set_attribute(
-                FOCUS_ATTRIBUTE,
-                &format!(
-                    "{} {} {} {}",
-                    focus.target,
-                    u8::from(focus.unit),
-                    focus.x,
-                    focus.z
-                ),
-            );
-            let _ = line.set_attribute(
-                crate::tooltip::ATTRIBUTE,
+            make_focusable(
+                &line,
+                &focus,
                 &lang::translate("Click to focus on the flare's location."),
             );
-            let _ = line.set_attribute("class", "focus");
         }
         self.push_overlay(now, line);
     }
@@ -978,6 +958,18 @@ impl ChatWindow {
     }
 }
 
+impl Attack {
+    fn to_attribute(self) -> String {
+        format!(
+            "{} {} {} {}",
+            self.target,
+            u8::from(self.unit),
+            self.x,
+            self.z
+        )
+    }
+}
+
 fn parse_attack(value: &str) -> Option<Attack> {
     let mut parts = value.split(' ');
     let attack = Attack {
@@ -987,6 +979,12 @@ fn parse_attack(value: &str) -> Option<Attack> {
         z: parts.next()?.parse().ok()?,
     };
     Some(attack)
+}
+
+fn make_focusable(line: &HtmlElement, attack: &Attack, tooltip: &str) {
+    let _ = line.set_attribute(FOCUS_ATTRIBUTE, &attack.to_attribute());
+    let _ = line.set_attribute(crate::tooltip::ATTRIBUTE, tooltip);
+    let _ = line.set_attribute("class", "focus");
 }
 
 /// `colorizePlayernameByID`: the player's colour, white for gaia and
