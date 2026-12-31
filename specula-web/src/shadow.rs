@@ -339,7 +339,7 @@ impl Shadow {
             ),
             _ => None,
         };
-        let mut uniform: Vec<f32> = Vec::with_capacity((LIGHT_SIZE / 4) as usize);
+        let mut uniform = StackF32::<{ (LIGHT_SIZE / 4) as usize }>::new();
         uniform.extend_from_slice(&[
             light.sun_color[0],
             light.sun_color[1],
@@ -384,10 +384,10 @@ impl Shadow {
                 .as_ref()
                 .map_or([0.0; CASCADES], |fitted| fitted.ends),
         );
-        let bytes: Vec<u8> = uniform
-            .iter()
-            .flat_map(|value| value.to_le_bytes())
-            .collect();
+        let mut bytes = [0u8; LIGHT_SIZE as usize];
+        for (slot, value) in bytes.chunks_exact_mut(4).zip(uniform.iter()) {
+            slot.copy_from_slice(&value.to_le_bytes());
+        }
         queue.write_buffer(&self.buffer, 0, &bytes);
 
         let fitted = fitted?;
@@ -395,13 +395,13 @@ impl Shadow {
             // The matrix, and the wind after the sun's slot, so that the
             // shadows sway with the leaves; the shadow pass's shaders read
             // nothing else.
-            let mut matrix = Vec::with_capacity(24);
+            let mut matrix = StackF32::<24>::new();
             push_matrix(&mut matrix, &cascade.view_proj);
             matrix.extend_from_slice(&[0.0, 0.0, 0.0, 0.0, wind[0], wind[1], 0.0, 0.0]);
-            let bytes: Vec<u8> = matrix
-                .iter()
-                .flat_map(|value| value.to_le_bytes())
-                .collect();
+            let mut bytes = [0u8; 96];
+            for (slot, value) in bytes.chunks_exact_mut(4).zip(matrix.iter()) {
+                slot.copy_from_slice(&value.to_le_bytes());
+            }
             queue.write_buffer(buffer, 0, &bytes);
         }
         Some(
@@ -685,8 +685,37 @@ fn to_texels(view_proj: &[[f32; 4]; 4], origin: [f32; 2], side: f32) -> [[f32; 4
     multiply(&texels, view_proj)
 }
 
+/// Fixed-size float scratch for the constant-size per-frame uniforms.
+struct StackF32<const N: usize> {
+    values: [f32; N],
+    len: usize,
+}
+
+impl<const N: usize> StackF32<N> {
+    fn new() -> Self {
+        Self {
+            values: [0.0; N],
+            len: 0,
+        }
+    }
+
+    fn push(&mut self, value: f32) {
+        self.values[self.len] = value;
+        self.len += 1;
+    }
+
+    fn extend_from_slice(&mut self, values: &[f32]) {
+        self.values[self.len..self.len + values.len()].copy_from_slice(values);
+        self.len += values.len();
+    }
+
+    fn iter(&self) -> std::slice::Iter<'_, f32> {
+        self.values[..self.len].iter()
+    }
+}
+
 /// WGSL matrices are column-major.
-fn push_matrix(out: &mut Vec<f32>, matrix: &[[f32; 4]; 4]) {
+fn push_matrix<const N: usize>(out: &mut StackF32<N>, matrix: &[[f32; 4]; 4]) {
     for column in 0..4 {
         for row in matrix {
             out.push(row[column]);
