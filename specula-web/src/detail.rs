@@ -386,6 +386,9 @@ pub struct QueueItem {
     pub total: u32,
 }
 
+/// A queue item's time unit, in milliseconds.
+pub const QUEUE_UNIT_MS: f64 = 100.0;
+
 impl Queue {
     /// Item `index`'s time remaining at `turn`, in ms: only the first item
     /// runs. `turn` is fractional so the panel can tick between turns, and
@@ -395,7 +398,7 @@ impl Queue {
         let Some(item) = self.items.get(index) else {
             return 0.0;
         };
-        let sent = f64::from(item.remaining) * 100.0;
+        let sent = f64::from(item.remaining) * QUEUE_UNIT_MS;
         if index > 0 || item.paused {
             return sent;
         }

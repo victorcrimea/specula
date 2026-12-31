@@ -12,6 +12,7 @@ use std::cell::RefCell;
 use web_sys::Document;
 use web_sys::HtmlElement;
 
+use crate::TURN_MS;
 use crate::detail;
 use crate::detail::Group;
 use crate::lang;
@@ -21,7 +22,6 @@ use crate::panel::SLIDER_INSET;
 use crate::panel::SLIDER_SIDE;
 use crate::panel::View;
 use crate::panel::create;
-use crate::panel::entity_groups;
 use crate::panel::minutes_seconds;
 use crate::panel::string;
 use crate::tips;
@@ -77,7 +77,10 @@ struct Started {
     name: u32,
     producer: u32,
     index: usize,
-    queue: detail::Queue,
+    paused: bool,
+    remaining: u32,
+    total: u32,
+    turn: u32,
 }
 
 pub struct ResearchProgress {
@@ -151,7 +154,7 @@ impl ResearchProgress {
                 cell.cell.hidden(true);
                 continue;
             };
-            let paused = item.queue.items[item.index].paused;
+            let paused = item.paused;
             let name = string(scene, item.name).unwrap_or_default();
             cell.icon.src((view.technology_portrait)(name));
             cell.cell.class(if paused {
@@ -179,8 +182,13 @@ impl ResearchProgress {
     /// frame shows.
     pub fn tick(&mut self, turn: f64) {
         for (item, cell) in self.shown.iter().zip(&mut self.cells) {
-            let remaining = item.queue.remaining_ms(item.index, turn);
-            let total = f64::from(item.queue.items[item.index].total) * 100.0;
+            let sent = f64::from(item.remaining) * detail::QUEUE_UNIT_MS;
+            let remaining = if item.index > 0 || item.paused {
+                sent
+            } else {
+                (sent - TURN_MS * (turn - f64::from(item.turn))).max(0.0)
+            };
+            let total = f64::from(item.total) * detail::QUEUE_UNIT_MS;
             let progress = if total > 0.0 {
                 (1.0 - remaining / total).clamp(0.0, 1.0)
             } else {
@@ -204,11 +212,14 @@ fn started(view: &View, player: i32) -> Vec<Started> {
         return Vec::new();
     }
     let mut started = Vec::new();
-    for (&id, dot) in &scene.dots {
-        if dot.owner != player || !scene.details.entities.contains_key(&id) {
+    for &id in scene.details.entities.keys() {
+        let Some(dot) = scene.dots.get(&id) else {
+            continue;
+        };
+        if dot.owner != player {
             continue;
         }
-        let Some(Group::Queue(queue)) = &entity_groups(scene, id, dot.template)[detail::QUEUE]
+        let Some(Group::Queue(queue)) = scene.details.group(id, Some(dot.template), detail::QUEUE)
         else {
             continue;
         };
@@ -218,7 +229,10 @@ fn started(view: &View, player: i32) -> Vec<Started> {
                     name: item.name,
                     producer: id,
                     index,
-                    queue: queue.clone(),
+                    paused: item.paused,
+                    remaining: item.remaining,
+                    total: item.total,
+                    turn: queue.turn,
                 });
             }
         }
