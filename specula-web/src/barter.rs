@@ -31,9 +31,9 @@ struct Item {
 
 pub(crate) struct BarterButtons {
     items: Vec<Item>,
-    /// `selectedResource`, an index of `CODES`, and whether the page
-    /// should fill the buttons again.
+    /// `selectedResource`, an index of `CODES`.
     selected: Cell<usize>,
+    /// Whether the page should fill the buttons again.
     redraw: Cell<bool>,
     /// `controlsPlayer(viewedPlayer)` at the last update, so a buy press
     /// orders.

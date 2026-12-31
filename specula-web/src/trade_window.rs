@@ -72,8 +72,7 @@ struct TradeItem {
 /// `#trade-window`.
 pub struct TradeWindow {
     panel: Out,
-    /// `tradeButton` in the top bar, which an older page lacks.
-    button: Option<Out>,
+    button: Out,
     title: HtmlElement,
     close: HtmlElement,
     /// The fixed captions and the English each shows.
@@ -229,7 +228,7 @@ impl TradeWindow {
 
         let mut window = TradeWindow {
             panel,
-            button: Out::find(document, "top-trade").ok(),
+            button: Out::find(document, "top-trade")?,
             title: crate::element(document, "trade-title")?,
             close: crate::element(document, "trade-close")?,
             labels,
@@ -348,14 +347,13 @@ impl TradeWindow {
         }
         self.last = Some(inputs);
         // `TradeDialogButton.onViewedPlayerChange` and `onHotkeyChange`.
-        if let Some(button) = &mut self.button {
-            button.hidden(!matches!(view.perspective, Perspective::Player(id) if id >= 1));
-            button.tooltip(&format!(
-                "{}{}",
-                command_row::hotkey_prefix("session.gui.barter.toggle"),
-                lang::translate("Barter & Trade")
-            ));
-        }
+        self.button
+            .hidden(!matches!(view.perspective, Perspective::Player(id) if id >= 1));
+        self.button.tooltip(&format!(
+            "{}{}",
+            command_row::hotkey_prefix("session.gui.barter.toggle"),
+            lang::translate("Barter & Trade")
+        ));
         if !self.is_open() {
             return;
         }
