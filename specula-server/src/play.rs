@@ -1109,7 +1109,7 @@ impl Play {
     /// (`ResignConfirmation.js`); the others play on.
     pub fn resign(&self, owner: &str) -> Result<(), &'static str> {
         let seat = self.running_seat(owner)?;
-        self.send_json(seat, r#"{"type":"resign"}"#);
+        self.send_json(seat, RESIGN_JSON);
         Ok(())
     }
 
@@ -1655,7 +1655,7 @@ impl Play {
     /// The players still active in the engine when a time limit scores: the
     /// capture's own players, or 1 to 15 while it has none.
     fn active_players(&self, captured: Option<usize>) -> Vec<u8> {
-        let count = captured.unwrap_or(15);
+        let count = captured.unwrap_or(crate::settings::MAX_PLAYERS);
         (1..=count)
             .filter_map(|index| u8::try_from(index).ok())
             .filter(|player| self.hub.player_state(u32::from(*player)) == Some(PLAYER_ACTIVE))
