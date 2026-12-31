@@ -19,6 +19,7 @@ use specula_assets::math::Vec3;
 
 /// Texels per row; model.wgsl has the same.
 pub const WIDTH: u32 = 2048;
+/// Initial texture height; the atlas doubles it as it fills.
 const FIRST_ROWS: u32 = 64;
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
 
@@ -109,10 +110,10 @@ impl Atlas {
         };
         self.data
             .resize(end.div_ceil(WIDTH) as usize * WIDTH as usize * 16, 0);
-        let inverse: Vec<(Quat, Vec3)> = skeleton.bones.iter().map(rigid).collect();
+        let bind: Vec<(Quat, Vec3)> = skeleton.bones.iter().map(rigid).collect();
         for (index, state) in animation.states.iter().enumerate() {
             let (rotation, translation) = rigid(state);
-            let (bind_rotation, bind_translation) = inverse[index % bones as usize];
+            let (bind_rotation, bind_translation) = bind[index % bones as usize];
             // key * bind^-1: rotate by both, and move the bind pose's origin
             // to the key's.
             let rotation = rotation.product(bind_rotation.inverse());
