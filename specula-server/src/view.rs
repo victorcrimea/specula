@@ -2090,6 +2090,8 @@ struct State {
     actors: Actors,
     /// Oldest first, each with when it is due.
     pending: VecDeque<(Instant, Release)>,
+    /// The queued match ends' terrain and files, without scanning `pending`.
+    queued_ends: Vec<(Option<(u64, TerrainFile)>, DataFiles)>,
     shown: Shown,
     /// `shown` as it will be once the delay has passed (`View::Live`).
     live: Shown,
@@ -2493,6 +2495,7 @@ impl Hub {
                 seat_water: None,
                 actors: Actors::new(),
                 pending: VecDeque::new(),
+                queued_ends: Vec::new(),
                 shown: Shown::new(),
                 live: Shown::live(),
                 admin_ended: false,
@@ -2966,8 +2969,11 @@ impl Hub {
             if event.get("type").and_then(serde_json::Value::as_str) == Some("spy-response")
                 && let Some(entity) = entity.filter(|entity| *entity != 0)
             {
+                let Ok(entity) = u32::try_from(entity) else {
+                    continue;
+                };
                 for index in seats {
-                    let handle = state.seats[index].handle_of(entity as u32);
+                    let handle = state.seats[index].handle_of(entity);
                     let mut copy = event.clone();
                     copy["entity"] = handle.into();
                     if let Err(error) = state.seats[index].event(turn, &copy.to_string()) {
@@ -3375,7 +3381,9 @@ impl Hub {
                 .previous
                 .as_ref()
                 .and_then(|archive| archive.data_files.get(&hash));
-            let ending = ending(&state.pending)
+            let ending = state
+                .queued_ends
+                .iter()
                 .find_map(|(_, data_files)| data_files.get(&hash))
                 .or(archived);
             if let Some(file) = state.data_files.get(&hash).or(ending) {
@@ -3437,7 +3445,12 @@ impl Hub {
                 .and_then(|archive| archive.terrain.as_ref());
             let known = [state.terrain.as_ref(), archived]
                 .into_iter()
-                .chain(ending(&state.pending).map(|(terrain, _)| terrain))
+                .chain(
+                    state
+                        .queued_ends
+                        .iter()
+                        .map(|(terrain, _)| terrain.as_ref()),
+                )
                 .flatten()
                 .find(|(known, _)| *known == id);
             if let Some((_, file)) = known {
@@ -3565,15 +3578,15 @@ impl Hub {
         // Before the envelope is built: a capture outside a match costs
         // nothing.
         let teams_held = {
-            let state = self.state.lock().unwrap();
+            let mut state = self.state.lock().unwrap();
             if !state.has_turn || state.ended {
                 return;
             }
+            if is_final {
+                state.final_seen = true;
+            }
             state.teams_held
         };
-        if is_final {
-            self.state.lock().unwrap().final_seen = true;
-        }
         let Some(raw) = summary_envelope(turn, is_final, teams_held, &full) else {
             return;
         };
@@ -3748,6 +3761,16 @@ impl Hub {
         }
         let encoding = state.match_id;
         state.live.apply(release.clone(), None, encoding);
+        if let Release::End {
+            terrain,
+            data_files,
+            ..
+        } = &release
+        {
+            state
+                .queued_ends
+                .push((terrain.clone(), data_files.clone()));
+        }
         state
             .pending
             .push_back((Instant::now() + state.delay, release));
@@ -3803,7 +3826,11 @@ impl Hub {
                     self.follow_reveal(&mut state, start.is_some(), explored.as_deref());
                 }
                 let encoding = state.match_id;
+                let ending = matches!(release, Release::End { .. });
                 state.shown.apply(release, self.history.as_ref(), encoding);
+                if ending {
+                    state.queued_ends.remove(0);
+                }
                 forget_stored_live(&mut state);
             }
             state = match state.pending.front() {
@@ -4287,25 +4314,6 @@ fn first_turn_due(pending: &VecDeque<(Instant, Release)>) -> Option<Instant> {
         .iter()
         .find(|(_, release)| matches!(release, Release::Turn { .. }))
         .map(|(due, _)| *due)
-}
-
-/// The terrain and files of each queued match end.
-fn ending(
-    pending: &VecDeque<(Instant, Release)>,
-) -> impl Iterator<Item = (Option<&(u64, TerrainFile)>, &DataFiles)> {
-    pending.iter().filter_map(|(_, release)| match release {
-        Release::End {
-            terrain,
-            data_files,
-            ..
-        } => Some((terrain.as_ref(), data_files)),
-        Release::Turn { .. }
-        | Release::Summary(_)
-        | Release::Thumb(_)
-        | Release::Pause(_)
-        | Release::Flare(_)
-        | Release::Detail(_) => None,
-    })
 }
 
 static LAST_MATCH_ID: AtomicU64 = AtomicU64::new(0);
