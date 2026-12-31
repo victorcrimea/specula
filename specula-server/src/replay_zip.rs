@@ -24,6 +24,11 @@ const METHOD_DEFLATE: u16 = 8;
 /// A plain file, rw-r--r--.
 const FILE_MODE: u32 = 0o100_644 << 16;
 const DAY: u64 = 86_400;
+const LOCAL_HEADER_LEN: usize = 30;
+const OFF_METHOD: usize = 8;
+const OFF_PACKED: usize = 18;
+const OFF_NAME_LEN: usize = 26;
+const OFF_EXTRA_LEN: usize = 28;
 
 /// The archive's folder name: the match's start date, then the start of its
 /// UUID, so two matches of a day stay apart in the replays dir.
@@ -89,24 +94,29 @@ pub fn build(folder: &str, files: &[(&str, Vec<u8>)], unix: u64) -> io::Result<V
 
 /// The first file whose name ends in `suffix`, from an archive `build`
 /// wrote: the local headers are walked in order, so no central directory
-/// is needed.
+/// is needed. Data-descriptor local headers are not handled.
 pub fn read_entry(zip: &[u8], suffix: &str) -> io::Result<Vec<u8>> {
     let mut at = 0usize;
-    while let Some(head) = zip.get(at..at + 30) {
+    while let Some(head) = zip.get(at..at + LOCAL_HEADER_LEN) {
         if u32::from_le_bytes([head[0], head[1], head[2], head[3]]) != LOCAL_HEADER {
             break;
         }
-        let u16_at = |i: usize| usize::from(u16::from_le_bytes([head[i], head[i + 1]]));
+        let u16_at = |i: usize| u16::from_le_bytes([head[i], head[i + 1]]);
         let u32_at = |i: usize| {
             u32::from_le_bytes([head[i], head[i + 1], head[i + 2], head[i + 3]]) as usize
         };
-        let method = u16::try_from(u16_at(8)).unwrap_or(u16::MAX);
-        let packed = u32_at(18);
-        let (name_len, extra_len) = (u16_at(26), u16_at(28));
-        let name_end = at + 30 + name_len;
+        let method = u16_at(OFF_METHOD);
+        let packed = u32_at(OFF_PACKED);
+        let (name_len, extra_len) = (
+            usize::from(u16_at(OFF_NAME_LEN)),
+            usize::from(u16_at(OFF_EXTRA_LEN)),
+        );
+        let name_end = at + LOCAL_HEADER_LEN + name_len;
         let data = name_end + extra_len;
         let body = zip.get(data..data + packed).ok_or_else(truncated)?;
-        let name = zip.get(at + 30..name_end).ok_or_else(truncated)?;
+        let name = zip
+            .get(at + LOCAL_HEADER_LEN..name_end)
+            .ok_or_else(truncated)?;
         if name.ends_with(suffix.as_bytes()) {
             return match method {
                 0 => Ok(body.to_vec()),
