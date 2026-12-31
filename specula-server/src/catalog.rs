@@ -226,8 +226,9 @@ pub struct VictoryCondition {
     pub disabled_when_checked: Vec<String>,
 }
 
-/// The public mod of the engine the server runs (`config::pyrogenesis`). The engine runs with the default mod list,
-/// and of it only `public` holds setup data.
+/// The public mod of the engine the server runs (`config::pyrogenesis`).
+/// The engine loads `public`, then `[engine] mods`; setup data other than
+/// the AIs (`read_ais`) is read from `public` only.
 pub fn data_dir() -> Result<PathBuf, String> {
     let engine = crate::config::pyrogenesis();
     // A symlinked binary would put the data next to the link otherwise.
