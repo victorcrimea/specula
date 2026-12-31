@@ -7471,12 +7471,12 @@ fn ledger_left(entry: &stream::LedgerEntry, elapsed_ms: f64) -> (f64, f64) {
     (budget.max(0.0), countdown.max(0.0))
 }
 
-/// Game time, `m:ss` or `h:mm:ss`.
 /// m:ss, as the engine's countdowns show a time left.
 pub(crate) fn format_minutes(seconds: u64) -> String {
     format!("{}:{:02}", seconds / 60, seconds % 60)
 }
 
+/// Game time, `m:ss` or `h:mm:ss`.
 fn format_clock(turn: u32) -> String {
     let seconds = (f64::from(turn) * TURN_MS / 1000.0) as u64;
     let (hours, minutes, seconds) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
