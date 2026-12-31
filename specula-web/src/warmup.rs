@@ -36,7 +36,7 @@ pub struct Warmup {
     run: Option<Crawl>,
     /// The (civs, terrains) the last run was for.
     ran_for: Option<(Vec<String>, Vec<String>)>,
-    shown: String,
+    shown: Option<(Phase, bool)>,
     /// Asked for before the button could start a run: the storage notice
     /// can be answered before the match's civs are known.
     requested: bool,
@@ -112,7 +112,7 @@ impl Warmup {
             terrains: Vec::new(),
             run: None,
             ran_for: None,
-            shown: String::new(),
+            shown: None,
             requested: false,
         }
     }
@@ -176,46 +176,43 @@ impl Warmup {
         let (label, enabled) = match &self.run {
             Some(run) if !run.finished() => {
                 let (done, total) = run.progress();
-                (
-                    lang::format(
-                        &lang::translate("Warming up %(done)s / %(total)s MB"),
-                        &[
-                            ("done", &format!("{:.1}", done as f64 / 1e6)),
-                            ("total", &format!("{:.1}", total as f64 / 1e6)),
-                        ],
-                    ),
-                    false,
-                )
+                (Phase::Warming(done, total), false)
             }
             Some(run) if ran_for_target => {
                 let failed = run.failed();
-                if failed == 0 {
-                    (lang::translate("Warmed up"), false)
-                } else {
-                    (
-                        lang::format(
-                            &lang::translate("Warm up (%(failed)s failed)"),
-                            &[("failed", &failed.to_string())],
-                        ),
-                        true,
-                    )
-                }
+                (Phase::Done(failed), failed > 0)
             }
-            _ => (
-                lang::translate("Warm up"),
-                index_loaded && !self.civs.is_empty(),
-            ),
+            _ => (Phase::Idle, index_loaded && !self.civs.is_empty()),
         };
-        let key = format!("{label}|{enabled}");
-        if key == self.shown {
+        if self.shown.replace((label, enabled)) == Some((label, enabled)) {
             return;
         }
-        self.shown = key;
+        let label = match label {
+            Phase::Warming(done, total) => lang::format(
+                &lang::translate("Warming up %(done)s / %(total)s MB"),
+                &[
+                    ("done", &format!("{:.1}", done as f64 / 1e6)),
+                    ("total", &format!("{:.1}", total as f64 / 1e6)),
+                ],
+            ),
+            Phase::Done(0) => lang::translate("Warmed up"),
+            Phase::Done(failed) => lang::format(
+                &lang::translate("Warm up (%(failed)s failed)"),
+                &[("failed", &failed.to_string())],
+            ),
+            Phase::Idle => lang::translate("Warm up"),
+        };
         self.button.set_text_content(Some(&label));
         self.button.set_disabled(!enabled);
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Phase {
+    Warming(u64, u64),
+    Done(u32),
+    Idle,
+}
 fn pump(run: &Rc<RefCell<Run>>) {
     let mut started = Vec::new();
     {
@@ -311,7 +308,7 @@ fn names(
         Kind::Texture => {
             let texture = Texture::decode(bytes)?;
             out.extend(
-                texture.details[..texture_tiers]
+                texture.details[..texture_tiers.min(texture.details.len())]
                     .iter()
                     .flatten()
                     .map(|file| (Kind::TextureDetail, *file)),
