@@ -2332,15 +2332,8 @@ impl CommandsPanel {
             }
             // `getBuildingsWhichCanTrainEntity`: not upgrading, having the
             // template, in selection order.
-            let producing = producers
-                .iter()
-                .filter(|producer| {
-                    !producer.upgrading
-                        && producer
-                            .trainable
-                            .iter()
-                            .any(|other| string(scene, other.name) == Some(name))
-                })
+            let producing = makers(&producers, item.name, |producer| producer.trainable)
+                .filter(|producer| !producer.upgrading)
                 .count() as u32;
             // `session.massbarter` and `session.batchtrain` are both Shift.
             let batch_for_this = batch
@@ -2380,18 +2373,11 @@ impl CommandsPanel {
             // plain click, and the batch data for a Shift-click; the engine
             // refuses what cannot be paid for.
             if controls && !matches!(modifier, Modifier::Grey) {
-                let buildings: Vec<u32> = producers
-                    .iter()
-                    .filter(|producer| {
-                        producer.owner == player
-                            && !producer.upgrading
-                            && producer
-                                .trainable
-                                .iter()
-                                .any(|other| string(scene, other.name) == Some(name))
-                    })
-                    .map(|producer| producer.id)
-                    .collect();
+                let buildings: Vec<u32> =
+                    makers(&producers, item.name, |producer| producer.trainable)
+                        .filter(|producer| producer.owner == player && !producer.upgrading)
+                        .map(|producer| producer.id)
+                        .collect();
                 self.training_orders[before + index] = Some(Request::Order(Command::Train {
                     entities: buildings.clone(),
                     template: name.to_string(),
@@ -2432,15 +2418,8 @@ impl CommandsPanel {
                 && !matches!(modifier, Modifier::Grey)
                 && let Some(data) = view.template_data(item.name, player)
             {
-                let builders = producers
-                    .iter()
-                    .filter(|producer| {
-                        producer.owner == player
-                            && producer
-                                .buildable
-                                .iter()
-                                .any(|other| string(scene, other.name) == Some(name))
-                    })
+                let builders = makers(&producers, item.name, |producer| producer.buildable)
+                    .filter(|producer| producer.owner == player)
                     .map(|producer| producer.id)
                     .collect();
                 let tower = tips::field(
@@ -2889,6 +2868,17 @@ fn list_items<'a>(
         .into_iter()
         .map(|(name, item, _)| (name, item))
         .collect()
+}
+
+/// The producers whose `list` can make `name`, in selection order.
+fn makers<'a>(
+    producers: &'a [Producer<'a>],
+    name: u32,
+    list: impl Fn(&Producer<'a>) -> &'a [ListItem] + 'a,
+) -> impl Iterator<Item = &'a Producer<'a>> {
+    producers
+        .iter()
+        .filter(move |producer| list(producer).iter().any(|other| other.name == name))
 }
 
 /// A list's slots: a pair is its top, flagged, then its bottom; an older
