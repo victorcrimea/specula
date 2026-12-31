@@ -27,6 +27,8 @@ const DEFAULT_PYROGENESIS: &str = "../0ad-specula/binaries/system/pyrogenesis";
 /// The scripts that start the engine read it from here too.
 const PYROGENESIS_ENV: &str = "PYROGENESIS";
 const MAX_BROTLI_QUALITY: u32 = 11;
+/// libwebp's limit on an image dimension; larger makes the encode fail.
+const WEBP_MAX_DIMENSION: usize = 16383;
 
 const GENERATED_HEADER: &str = "# specula-server configuration. Command line flags override these values.\n\
 # An empty string marks an optional setting as unset.\n\
@@ -849,6 +851,12 @@ impl FileConfig {
             if value == 0 {
                 return Err(format!("{name} must be at least 1"));
             }
+        }
+        if self.thumbnails.size > WEBP_MAX_DIMENSION {
+            return Err(format!(
+                "[thumbnails] size must be at most {WEBP_MAX_DIMENSION}, got {}",
+                self.thumbnails.size
+            ));
         }
         if !(0.0..=100.0).contains(&self.thumbnails.quality) {
             return Err(format!(

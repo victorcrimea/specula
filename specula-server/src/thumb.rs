@@ -162,7 +162,9 @@ pub fn render(thumb: &Thumb, terrain: &Terrain) -> Option<Vec<u8>> {
         }
     }
 
-    let encoded = webp::Encoder::from_rgb(&rgb, size as u32, size as u32).encode(thumbs.quality);
+    let encoded = webp::Encoder::from_rgb(&rgb, size as u32, size as u32)
+        .encode_simple(false, thumbs.quality)
+        .ok()?;
     Some(encoded.to_vec())
 }
 
