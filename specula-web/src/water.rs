@@ -18,6 +18,7 @@ use specula_assets::files::Texture;
 use specula_assets::shore;
 use specula_assets::wire::HEIGHT_UNITS_PER_METRE;
 
+use crate::gpu::ANISOTROPY;
 use crate::terrain::TILE_SIZE;
 use crate::terrain::TerrainImage;
 
@@ -30,6 +31,11 @@ pub const VERTEX_SIZE: usize = 20;
 /// water.wgsl's `Water`.
 const UNIFORM_SIZE: u64 = 288;
 pub use specula_assets::shore::WAVE_VERTEX_SIZE;
+
+/// `CPatchRData::BuildWater` lifts shore vertices this far over the ground.
+const SHORE_LIFT: f32 = 0.02;
+/// `CPatchRData::BuildWater`'s depth sentinel that water.wgsl reads as shore.
+const SHORE_DEPTH: f32 = -5.0;
 
 /// The water surface's vertices and indices, and with the fancy effects
 /// the shore tiles: the tiles partly over land, laid on the ground, which
@@ -112,8 +118,8 @@ pub fn surface(image: &TerrainImage) -> Surface {
             {
                 continue;
             }
-            // Just over the ground, carrying a depth of -5 that
-            // water_high reads as shore.
+            // Just over the ground, carrying the depth water_high reads as
+            // shore.
             let mut corner = |dx: isize, dz: isize| {
                 let (i, j) = ((x + dx) as usize, (z + dz) as usize);
                 let at = j * side + i;
@@ -121,10 +127,10 @@ pub fn surface(image: &TerrainImage) -> Surface {
                     shore_index_of[at] = (shore_vertices.len() / VERTEX_SIZE) as u32;
                     for value in [
                         i as f32 * TILE_SIZE,
-                        ground(image, i as isize, j as isize) + 0.02,
+                        ground(image, i as isize, j as isize) + SHORE_LIFT,
                         j as f32 * TILE_SIZE,
                         0.0,
-                        -5.0,
+                        SHORE_DEPTH,
                     ] {
                         shore_vertices.extend_from_slice(&value.to_le_bytes());
                     }
@@ -519,7 +525,7 @@ impl Water {
             mag_filter: wgpu::FilterMode::Linear,
             min_filter: wgpu::FilterMode::Linear,
             mipmap_filter: wgpu::MipmapFilterMode::Linear,
-            anisotropy_clamp: 16,
+            anisotropy_clamp: ANISOTROPY,
             ..Default::default()
         });
         // Linear and mirrored, as WaterManager makes the refraction and

@@ -15,6 +15,7 @@ use std::f32::consts::PI;
 
 use specula_assets::bytes::ByteReader;
 
+use crate::gpu::ANISOTROPY;
 use crate::terrain::TILE_SIZE;
 use crate::terrain::TerrainImage;
 use crate::territory;
@@ -132,7 +133,7 @@ impl Overlays {
             mag_filter: wgpu::FilterMode::Linear,
             min_filter: wgpu::FilterMode::Linear,
             mipmap_filter: wgpu::MipmapFilterMode::Linear,
-            anisotropy_clamp: territory::ANISOTROPY,
+            anisotropy_clamp: ANISOTROPY,
             ..Default::default()
         });
         let texture_entry = |binding: u32| wgpu::BindGroupLayoutEntry {

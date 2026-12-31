@@ -5,6 +5,10 @@ use std::sync::atomic::AtomicU32;
 use std::sync::atomic::Ordering;
 use web_sys::HtmlCanvasElement;
 
+/// The engine samples its border, selection, terrain and water normal
+/// textures anisotropically.
+pub const ANISOTROPY: u16 = 16;
+
 /// Errors logged in full before only the powers of ten are.
 const LOGGED_ERRORS: u32 = 10;
 

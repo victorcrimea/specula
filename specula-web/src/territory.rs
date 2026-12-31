@@ -10,6 +10,7 @@
 
 use std::collections::VecDeque;
 
+use crate::gpu::ANISOTROPY;
 use crate::stream::TERRITORY_UNKNOWN;
 use crate::stream::Territory;
 use crate::terrain::TerrainImage;
@@ -55,8 +56,6 @@ pub const VERTEX_ATTRIBUTES: [wgpu::VertexAttribute; 5] = wgpu::vertex_attr_arra
 /// Metres per pixel at depth 1, narrowest width in pixels, seconds, unused;
 /// borders.wgsl `Params`.
 const PARAMS_SIZE: u64 = 16;
-/// The engine samples the border and selection textures anisotropically.
-pub const ANISOTROPY: u16 = 16;
 /// territory-border.bin's format, built by specula-tools' territory-border
 /// (layout documented there).
 const BORDER_VERSION: u8 = 0;

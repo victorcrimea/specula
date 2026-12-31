@@ -90,6 +90,9 @@ override REFLECTION: bool = false;
 
 // WaterManager's m_RepeatPeriod.
 const REPEAT_SCALE: f32 = 1.0 / 16.0;
+// CPatchRData::BuildWater's depth sentinel for shore vertices; any negative
+// depth is over land and resets to none.
+const SHORE_DEPTH: f32 = -5.0;
 
 struct Varyings {
     @builtin(position) position: vec4<f32>,
