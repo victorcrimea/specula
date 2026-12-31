@@ -246,7 +246,8 @@
 //! known shooter, owner, actor, seed and variant set are the shooter's.
 //!
 //! A projectile is kept from its launch until it hits something or until
-//! it would have lain on the ground for 30 s.
+//! it would have lain on the ground for 30 s (`PROJECTILE_DECAY_TIME`) plus
+//! a margin.
 //!
 //! An icon table is varint count, count x {varint name length, UTF-8 name,
 //! f32 size in CSS pixels}; the name is an entry of `/icons.bin`. An
@@ -509,7 +510,8 @@ const RECKON_ROUNDS: usize = 3;
 /// `PROJECTILE_DECAY_TIME`, plus a margin for the client's launch point,
 /// which moves the landing a little from the one reckoned here.
 const PROJECTILE_KEEP_SECS: f64 = 35.0;
-/// About 50 s of turns; a viewer further behind is resent a keyframe.
+/// 256 messages: about 50 s of turns at normal speed, less with the
+/// per-second side messages; a viewer further behind is resent a keyframe.
 const BACKLOG_MESSAGES: usize = 256;
 /// 150 turns of 200 ms: a keyframe every 30 s of game time. Longer
 /// frames compress better, and a viewer joining replays at most this many
@@ -1306,8 +1308,9 @@ enum Release {
     Thumb(Arc<Thumb>),
     /// A pause or resume, a message in the visual frame.
     Pause(TrackOp),
-    /// A player's flare or notification, a message in the visual frame.
-    Flare(TrackOp),
+    /// A non-keyframed message in the visual frame: a flare, notification,
+    /// event or simulation-time update.
+    Message(TrackOp),
     /// A control message in the detail frame.
     Detail(TrackOp),
     End {
@@ -1394,7 +1397,7 @@ impl Shown {
                 let _ = self.visual.sender.send(visual);
                 let _ = self.detail.sender.send(detail);
             }
-            Release::Pause(op) | Release::Flare(op) => {
+            Release::Pause(op) | Release::Message(op) => {
                 // Before the match's first turn there is no frame to put it in.
                 if !self.has_turn || self.ended.is_some() {
                     return;
@@ -3179,7 +3182,7 @@ impl Hub {
             return;
         }
         match state.observer.event_message(turn, text) {
-            Ok(op) => self.queue(state, Release::Flare(op)),
+            Ok(op) => self.queue(state, Release::Message(op)),
             Err(error) => eprintln!("cannot encode an event: {error}"),
         }
     }
@@ -3223,7 +3226,7 @@ impl Hub {
             return;
         }
         match state.observer.sim_time_message(turn, microseconds) {
-            Ok(op) => self.queue(&mut state, Release::Flare(op)),
+            Ok(op) => self.queue(&mut state, Release::Message(op)),
             Err(error) => eprintln!("cannot encode a simulation time: {error}"),
         }
     }
@@ -3300,7 +3303,7 @@ impl Hub {
             return Ok(());
         }
         match state.observer.flare_message(turn, sender, x, z) {
-            Ok(op) => self.queue(&mut state, Release::Flare(op)),
+            Ok(op) => self.queue(&mut state, Release::Message(op)),
             Err(error) => eprintln!("cannot encode a flare: {error}"),
         }
         Ok(())

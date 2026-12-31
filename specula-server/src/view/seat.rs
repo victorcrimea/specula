@@ -2158,7 +2158,7 @@ impl Seat {
     pub fn flare(&mut self, turn: u32, sender: u8, x: f32, z: f32) -> io::Result<()> {
         let visual = self.stream.flare_message(turn, sender, x, z)?;
         let match_id = self.shown.match_id;
-        self.emit(Release::Flare(visual), match_id);
+        self.emit(Release::Message(visual), match_id);
         Ok(())
     }
 
@@ -2166,7 +2166,7 @@ impl Seat {
     pub fn notification(&mut self, turn: u32, note: &Note) -> io::Result<()> {
         let visual = self.stream.notification_message(turn, note)?;
         let match_id = self.shown.match_id;
-        self.emit(Release::Flare(visual), match_id);
+        self.emit(Release::Message(visual), match_id);
         Ok(())
     }
 
@@ -2174,7 +2174,7 @@ impl Seat {
     pub fn event(&mut self, turn: u32, json: &str) -> io::Result<()> {
         let visual = self.stream.event_message(turn, json)?;
         let match_id = self.shown.match_id;
-        self.emit(Release::Flare(visual), match_id);
+        self.emit(Release::Message(visual), match_id);
         Ok(())
     }
 
@@ -2183,7 +2183,7 @@ impl Seat {
     pub fn sim_time(&mut self, turn: u32, microseconds: u32) -> io::Result<()> {
         let visual = self.stream.sim_time_message(turn, microseconds)?;
         let match_id = self.shown.match_id;
-        self.emit(Release::Flare(visual), match_id);
+        self.emit(Release::Message(visual), match_id);
         Ok(())
     }
 
