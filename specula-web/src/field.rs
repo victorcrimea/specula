@@ -118,6 +118,10 @@ use crate::stream::LOS_EXPLORED;
 use crate::stream::LOS_TILE_SIZE;
 use crate::stream::LOS_VISIBLE;
 use crate::stream::Los;
+use crate::stream::RANGE_ATTACK;
+use crate::stream::RANGE_AURA;
+use crate::stream::RANGE_FUTURE_ATTACK;
+use crate::stream::RANGE_HEAL;
 use crate::stream::RangeSet;
 use crate::stream::Scene;
 use crate::stream::Shot;
@@ -7052,11 +7056,11 @@ fn overlay_marks<'a>(
         .iter()
         .find(|ghost| !ghost.ranges.is_empty())
         .map(|ghost| ghost.owner)
-        .filter(|_| ranges[0]);
+        .filter(|_| ranges[usize::from(RANGE_ATTACK)]);
     let future_owners: &[i32] = ghosts
         .iter()
         .find(|ghost| !ghost.ranges.is_empty())
-        .filter(|_| ranges[0])
+        .filter(|_| ranges[usize::from(RANGE_ATTACK)])
         .map_or(&[], |ghost| &ghost.range_allies);
     for pickable in pickables {
         let Some(dot) = entity_dot(entities, pickable.id) else {
@@ -7084,7 +7088,7 @@ fn overlay_marks<'a>(
             for circle in set {
                 // Not built yet: pulsing like a blinking territory border
                 // (V113). The toggle was checked through `future_owners`.
-                let future_circle = circle.kind == 3;
+                let future_circle = circle.kind == RANGE_FUTURE_ATTACK;
                 if future_circle && !future {
                     continue;
                 }
@@ -7102,7 +7106,7 @@ fn overlay_marks<'a>(
                 // Only the attack circles, for a structure shown for the
                 // placement.
                 if !shown
-                    || (!future_circle && placing && circle.kind != 0)
+                    || (!future_circle && placing && circle.kind != RANGE_ATTACK)
                     || (!future_circle && !selected && !placing)
                 {
                     continue;
@@ -7157,7 +7161,7 @@ fn overlay_marks<'a>(
             color: packed(rgb, overlay.alpha),
         });
     }
-    if ranges[0] {
+    if ranges[usize::from(RANGE_ATTACK)] {
         for ghost in ghosts {
             for range in &ghost.ranges {
                 // The owner's colour even where the spot is refused: vanilla
@@ -8156,9 +8160,9 @@ fn wire_camera(canvas: &HtmlCanvasElement, camera: &Rc<RefCell<Camera>>) -> Resu
             // togglehealrange.
             if !control && flag("altKey") && !flag("ctrlKey") && !flag("metaKey") {
                 let kind = match code.as_str() {
-                    "KeyC" => Some(0),
-                    "KeyV" => Some(1),
-                    "KeyB" => Some(2),
+                    "KeyC" => Some(usize::from(RANGE_ATTACK)),
+                    "KeyV" => Some(usize::from(RANGE_AURA)),
+                    "KeyB" => Some(usize::from(RANGE_HEAL)),
                     _ => None,
                 };
                 if let Some(kind) = kind {

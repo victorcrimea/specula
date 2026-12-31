@@ -585,12 +585,20 @@ pub type VariantSet = Vec<(u32, u32)>;
 /// variables particle emitters read.
 pub type VariableSet = Vec<(u32, f32)>;
 
+/// `RangeOverlay::kind` values: attack, aura, heal and a foundation's
+/// future attack.
+pub const RANGE_ATTACK: u8 = 0;
+pub const RANGE_AURA: u8 = 1;
+pub const RANGE_HEAL: u8 = 2;
+pub const RANGE_FUTURE_ATTACK: u8 = 3;
+
 /// A range circle the selection shows, as `RangeOverlayManager` hands it to
 /// the renderer. The strings are 1-based indices into `Scene::strings`, 0
 /// for none, relative to art/textures/selection/.
 #[derive(Clone, Copy)]
 pub struct RangeCircle {
-    /// 0 attack, 1 aura, 2 heal, 3 a foundation's future attack.
+    /// One of `RANGE_ATTACK`, `RANGE_AURA`, `RANGE_HEAL` or
+    /// `RANGE_FUTURE_ATTACK`.
     pub kind: u8,
     pub radius: f32,
     pub texture: u32,
