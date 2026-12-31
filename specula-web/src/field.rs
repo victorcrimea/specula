@@ -138,6 +138,7 @@ use crate::territory;
 use crate::territory::Borders;
 use crate::timing;
 use crate::timing::Timer;
+use crate::unit::DEFAULT_SUN;
 use crate::unit::DEPTH_FORMAT;
 use crate::unit::create_buffer;
 use crate::unit::cross;
@@ -1774,7 +1775,7 @@ impl Field {
         match &self.ground {
             Some(ground) => ground.image.light,
             None => {
-                let sun = Vec3::new(0.4, 0.8, -0.45).normalized();
+                let sun = Vec3::new(DEFAULT_SUN[0], DEFAULT_SUN[1], DEFAULT_SUN[2]).normalized();
                 Light::plain([sun.x, sun.y, sun.z], [SUN_STRENGTH; 3], [AMBIENT; 3])
             }
         }

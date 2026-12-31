@@ -39,10 +39,12 @@ pub const INSTANCE_SIZE: u64 = 32;
 const UV_ATTRIBUTES: [wgpu::VertexAttribute; 1] = wgpu::vertex_attr_array![0 => Float32x2];
 const INSTANCE_ATTRIBUTES: [wgpu::VertexAttribute; 2] =
     wgpu::vertex_attr_array![1 => Float32x4, 2 => Float32x4];
+/// An impostor is used below this fraction of its cell's diameter.
+const IMPOSTOR_CELL_FILL: f32 = 0.6;
 /// Bounding sphere diameters on screen, in pixels, from which each baked
 /// level of detail is used: the full mesh, then the coarser ones; below the
 /// last, an impostor.
-const LEVEL_PIXELS: [f32; 3] = [200.0, 90.0, impostor::CELL as f32 * 0.6];
+const LEVEL_PIXELS: [f32; 3] = [200.0, 90.0, impostor::CELL as f32 * IMPOSTOR_CELL_FILL];
 /// Part flags and alpha reference, padded to 16 bytes for WebGL2.
 const PART_SIZE: u64 = 16;
 const FLAG_PLAYER_COLOR: u8 = 1;
@@ -65,6 +67,12 @@ const SUN_STRENGTH: f32 = 0.75;
 /// The point the camera orbits, about chest height on infantry.
 const TARGET: [f32; 3] = [0.0, 2.2, 0.0];
 const FIELD_OF_VIEW: f32 = 0.7;
+/// Limits of the orbit's pitch, in radians.
+const MIN_PITCH: f32 = -0.1;
+const MAX_PITCH: f32 = 1.5;
+/// The camera's starting pose, looking at an actor from the front.
+const START_YAW: f32 = std::f32::consts::PI - 0.6;
+const START_DISTANCE: f32 = 330.0;
 const NEAR: f32 = 0.5;
 const FAR: f32 = 2000.0;
 const MIN_DISTANCE: f32 = 2.0;
@@ -73,6 +81,10 @@ const MAX_DISTANCE: f32 = 900.0;
 const FPS_INTERVAL_MS: f64 = 500.0;
 /// Radians per CSS pixel of drag.
 const DRAG_SPEED: f32 = 0.008;
+/// Exponential zoom per wheel pixel, so each notch feels the same.
+const WHEEL_ZOOM_PER_PIXEL: f64 = 0.001;
+/// The sun the unit page shares with the observer page.
+pub(crate) const DEFAULT_SUN: [f32; 3] = [0.4, 0.8, -0.45];
 
 struct UnitFile {
     vertex_count: u32,
@@ -192,7 +204,7 @@ pub async fn run() -> Result<(), String> {
     let document = window.document().ok_or("no document")?;
     let canvas: HtmlCanvasElement = crate::element(&document, "view")?;
     let fps: HtmlElement = crate::element(&document, "fps")?;
-    let (width, height, _) = crate::canvas_size(&canvas, 2048);
+    let (width, height, _) = crate::canvas_size(&canvas, crate::WEBGL2_MIN_TEXTURE_SIDE);
     canvas.set_width(width);
     canvas.set_height(height);
 
@@ -258,7 +270,7 @@ fn wire(viewer: &Rc<RefCell<Viewer>>) -> Result<(), String> {
         };
         let (dx, dy) = (event.client_x() - x, event.client_y() - y);
         viewer.yaw -= dx as f32 * DRAG_SPEED;
-        viewer.pitch = (viewer.pitch + dy as f32 * DRAG_SPEED).clamp(-0.1, 1.5);
+        viewer.pitch = (viewer.pitch + dy as f32 * DRAG_SPEED).clamp(MIN_PITCH, MAX_PITCH);
         viewer.drag = Some((event.client_x(), event.client_y()));
     });
     window.set_onmousemove(Some(on_move.as_ref().unchecked_ref()));
@@ -274,7 +286,7 @@ fn wire(viewer: &Rc<RefCell<Viewer>>) -> Result<(), String> {
     let target = Rc::clone(viewer);
     let on_wheel = Closure::<dyn FnMut(WheelEvent)>::new(move |event: WheelEvent| {
         let viewer = &mut *target.borrow_mut();
-        let factor = (event.delta_y() * 0.001).exp() as f32;
+        let factor = (event.delta_y() * WHEEL_ZOOM_PER_PIXEL).exp() as f32;
         viewer.distance = (viewer.distance * factor).clamp(MIN_DISTANCE, MAX_DISTANCE);
     });
     canvas.set_onwheel(Some(on_wheel.as_ref().unchecked_ref()));
@@ -626,9 +638,9 @@ impl Viewer {
             last_frame: None,
             vertex_count: file.vertex_count,
             texture_width: file.texture_width,
-            yaw: std::f32::consts::PI - 0.6,
+            yaw: START_YAW,
             pitch: impostor::ELEVATION,
-            distance: 330.0,
+            distance: START_DISTANCE,
             drag: None,
         })
     }
@@ -873,7 +885,7 @@ pub fn multiply(a: &[[f32; 4]; 4], b: &[[f32; 4]; 4]) -> [[f32; 4]; 4] {
 
 /// The `View` uniform's bytes; `VIEW_SIZE` long.
 pub fn view_bytes(params: &ViewParams) -> Vec<u8> {
-    let sun = normalize([0.4, 0.8, -0.45]);
+    let sun = normalize(DEFAULT_SUN);
     let mut uniform: Vec<f32> = Vec::with_capacity((VIEW_SIZE / 4) as usize);
     // WGSL matrices are column-major.
     for column in 0..4 {
