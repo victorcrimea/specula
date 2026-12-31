@@ -173,7 +173,7 @@ pub(super) struct Seat {
     /// seat's team proxy (`team_eyes`).
     eyes: u32,
     /// The seat's detail state as the detail encoder reads it: lists, data
-    /// and the player table only grow.
+    /// and the player table only grow, and its entities are last turn's.
     details: Details,
     /// The ids that had groups last turn.
     detailed: BTreeSet<u32>,
@@ -1124,6 +1124,9 @@ impl Seat {
         start: bool,
     ) -> io::Result<()> {
         let feed = input.feed;
+        if start {
+            self.details.entities.clear();
+        }
         let me = self.player as usize;
         let state = feed.players.players.get(me).map(|player| player.state);
         if state == Some(PLAYER_WON) && !self.won {
@@ -1308,6 +1311,7 @@ impl Seat {
         );
         self.details.lists = std::mem::take(&mut details.lists);
         self.details.data = std::mem::take(&mut details.data);
+        self.details.entities = std::mem::take(&mut details.entities);
         let (visual, detail) = encoded?;
         let growth = (self.explored
             && (!self.grown.is_empty() || !self.union_told && self.union_side != 0))
@@ -1620,9 +1624,13 @@ impl Seat {
                 },
             })
             .collect();
-        // Every group is compared with what the seat holds, so all count as
-        // changed; those gone are the ones that had groups last turn.
-        details.changed = details.entities.keys().copied().collect();
+        // Only entities whose groups differ from last turn's need encoding.
+        details.changed = details
+            .entities
+            .iter()
+            .filter(|(id, groups)| self.details.entities.get(*id) != Some(*groups))
+            .map(|(id, _)| *id)
+            .collect();
         details.gone = self
             .detailed
             .iter()

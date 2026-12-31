@@ -446,7 +446,7 @@ impl ProductionItem {
 
 /// An entity's kind 12 groups; `None` is a group it does not have, or, in
 /// a record, one that did not change.
-#[derive(Clone, Default)]
+#[derive(Clone, Default, PartialEq)]
 pub struct EntityDetails {
     /// Hitpoints, max.
     pub health: Option<(f32, f32)>,
@@ -534,14 +534,14 @@ impl EntityDetails {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub struct Capture {
     /// By player index.
     pub points: Vec<f32>,
     pub max: f32,
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub struct Carried {
     /// String record index.
     pub kind: Option<u32>,
@@ -549,13 +549,13 @@ pub struct Carried {
     pub capacity: f32,
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub struct Queue {
     pub autoqueue: bool,
     pub items: Vec<QueueItem>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub struct QueueItem {
     pub id: u32,
     pub technology: bool,
@@ -570,7 +570,7 @@ pub struct QueueItem {
     pub missing_population: u16,
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub struct Garrison {
     pub capacity: u16,
     pub occupied: u16,
@@ -579,19 +579,15 @@ pub struct Garrison {
 }
 
 /// A foundation or a repair.
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub struct Building {
     pub builders: u8,
     pub seconds_remaining: f32,
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub struct UnitAi {
     /// String record indices.
-    #[expect(
-        dead_code,
-        reason = "changes with every order step and no panel shows it, so the detail stream leaves it out"
-    )]
     pub state: Option<u32>,
     pub idle: bool,
     pub stance: Option<u32>,
@@ -634,7 +630,7 @@ pub struct StatusEffect {
     pub elapsed: f32,
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub struct Progress {
     /// -1 when not packing or upgrading.
     pub pack: f32,
@@ -643,7 +639,7 @@ pub struct Progress {
     pub upgrade_target: Option<u32>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub struct Trader {
     /// String record index.
     pub goods: Option<u32>,
@@ -652,7 +648,7 @@ pub struct Trader {
 
 /// A trader's `GetFirstMarket` and `GetSecondMarket`, 0 for none, and its
 /// `GetTraderGainMultiplier`.
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub struct TradeRoute {
     pub first: u32,
     pub second: u32,
@@ -661,7 +657,7 @@ pub struct TradeRoute {
 
 /// A range circle the selection shows, as `RangeOverlayManager` hands it to
 /// the renderer.
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub struct RangeOverlay {
     /// 0 attack, 1 aura, 2 heal, 3 a foundation's future attack.
     pub kind: u8,
@@ -673,14 +669,14 @@ pub struct RangeOverlay {
 }
 
 /// An entity's rally points, none when unset.
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub struct Rally {
     /// String record index of the flag's actor.
     pub marker: Option<u32>,
     pub points: Vec<RallyPoint>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub struct RallyPoint {
     /// In metres.
     pub x: f32,
