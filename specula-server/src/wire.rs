@@ -4,6 +4,8 @@ use std::collections::BTreeMap;
 
 /// 16.16 fixed point: 4096 raw units are 1/16 m.
 const POSITION_STEP: i32 = 4096;
+/// Position units per metre: 1/16 m.
+pub(crate) const POSITION_UNITS_PER_METRE: i64 = 16;
 pub const FIXED_ONE: f64 = 65536.0; // the engine's 16.16 fixed-point unit scale
 
 /// Raw 16.16 metres to 1/16 m, rounded to the nearest step.

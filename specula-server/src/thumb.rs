@@ -2,6 +2,9 @@
 //! terrain, territory and dots drawn on the CPU, because the server has no
 //! GPU, from a snapshot the hub released after the viewers' delay.
 
+use specula_assets::shore::TILE_SIZE;
+use specula_assets::wire::HEIGHT_UNITS_PER_METRE;
+
 use crate::feed::Terrain;
 use crate::terrain;
 use crate::view::Thumb;
@@ -9,13 +12,10 @@ use crate::view::Thumb;
 /// The same colours as the client's minimap terrain picture.
 const SHALLOW_WATER: [f32; 3] = [112.0, 152.0, 192.0];
 const DEEP_WATER: [f32; 3] = [80.0, 120.0, 160.0];
-const HEIGHT_UNITS_PER_METRE: f32 = 92.0;
 const OWNER_MASK: u8 = 0x1F;
 const TERRITORY_FILL: f32 = 0.30;
 const TERRITORY_BORDER: f32 = 0.60;
 const MISSING_TILE: u16 = 0xFFFF;
-/// Metres per tile, which the heightmap's slope is measured over.
-const TILE_METRES: f32 = 4.0;
 /// Toward the north-west and above, so ridges read as raised.
 const LIGHT: [f32; 3] = [-0.5, 0.7, 0.5];
 
@@ -75,9 +75,9 @@ pub fn render(thumb: &Thumb, terrain: &Terrain) -> Option<Vec<u8>> {
                         .unwrap_or(0xFF_FF_FF)
                 };
                 let slope_x =
-                    (height(i + 1, j) - height(i.saturating_sub(1), j)) / (2.0 * TILE_METRES);
+                    (height(i + 1, j) - height(i.saturating_sub(1), j)) / (2.0 * TILE_SIZE);
                 let slope_z =
-                    (height(i, j + 1) - height(i, j.saturating_sub(1))) / (2.0 * TILE_METRES);
+                    (height(i, j + 1) - height(i, j.saturating_sub(1))) / (2.0 * TILE_SIZE);
                 let normal_length = (slope_x * slope_x + 1.0 + slope_z * slope_z).sqrt();
                 let lit =
                     (-slope_x * LIGHT[0] + LIGHT[1] - slope_z * LIGHT[2]) / normal_length / length;
@@ -126,8 +126,10 @@ pub fn render(thumb: &Thumb, terrain: &Terrain) -> Option<Vec<u8>> {
     if thumb.map_size > 0 {
         for dot in &thumb.dots {
             // Positions are in 1/16 m.
-            let u = dot.x as f32 / 16.0 / thumb.map_size as f32;
-            let v = dot.z as f32 / 16.0 / thumb.map_size as f32;
+            let u =
+                dot.x as f32 / crate::wire::POSITION_UNITS_PER_METRE as f32 / thumb.map_size as f32;
+            let v =
+                dot.z as f32 / crate::wire::POSITION_UNITS_PER_METRE as f32 / thumb.map_size as f32;
             if !(0.0..1.0).contains(&u) || !(0.0..1.0).contains(&v) {
                 continue;
             }
