@@ -747,12 +747,15 @@ fn wire_static(page: &Shared) {
 
     let shared = Rc::clone(page);
     listen(&ready, "click", move |_| {
-        let state = my_ready(&shared);
+        let state = {
+            let page = shared.borrow();
+            my_ready(&View::new(&page))
+        };
         send(
             &shared,
             &object(&[
                 ("type", "ready".into()),
-                ("state", f64::from((state + 1) % 3).into()),
+                ("state", (((state + 1) % READY_STATES) as f64).into()),
             ]),
         );
     });
@@ -970,13 +973,14 @@ fn wire_ai_config(page: &Shared) {
     });
 }
 
-fn my_ready(page: &Shared) -> u8 {
-    let page = page.borrow();
-    let you = get(&page.state, "you").as_f64();
-    list(&page.state, "members")
-        .iter()
-        .find(|member| Some(number(member, "index")) == you)
-        .map_or(0, |member| number(member, "ready") as u8)
+fn my_ready(view: &View) -> usize {
+    view.you
+        .and_then(|you| {
+            view.members
+                .iter()
+                .find(|member| number(member, "index") as usize == you)
+        })
+        .map_or(0, |member| number(member, "ready") as usize)
 }
 
 fn send(page: &Shared, message: &JsValue) {
@@ -2190,24 +2194,20 @@ fn render_chrome(page: &mut Page, view: &View) {
         &dom.step_down,
         view.seated.is_some() && !view.challenge.is_object(),
     );
-    let my_ready = view
-        .you
-        .and_then(|you| {
-            view.members
-                .iter()
-                .find(|member| number(member, "index") as usize == you)
-        })
-        .map_or(0, |member| number(member, "ready") as usize);
+    let my_ready = my_ready(view);
     show(&dom.ready, view.seated.is_some() && !view.host);
-    const CAPTIONS: [&str; 3] = ["I'm ready", "Stay ready", "I'm not ready!"];
-    const TOOLTIPS: [&str; 3] = [
+    const CAPTIONS: [&str; READY_STATES] = ["I'm ready", "Stay ready", "I'm not ready!"];
+    const TOOLTIPS: [&str; READY_STATES] = [
         "State that you are ready to play.",
         "Stay ready even when the game settings change.",
         "State that you are not ready to play.",
     ];
     dom.ready
-        .set_text_content(Some(&translate(CAPTIONS[my_ready.min(2)])));
-    tip(&dom.ready, &translate(TOOLTIPS[my_ready.min(2)]));
+        .set_text_content(Some(&translate(CAPTIONS[my_ready.min(READY_STATES - 1)])));
+    tip(
+        &dom.ready,
+        &translate(TOOLTIPS[my_ready.min(READY_STATES - 1)]),
+    );
     show(&dom.start, view.host);
     let queued = page.queue.is_some();
     lang::set_text(
@@ -3081,10 +3081,12 @@ fn render_controls(page: &Page, view: &View) {
     }
 }
 
+/// The server's `Ready` states: no, yes and stay ready.
+const READY_STATES: usize = 3;
 /// `PlayerName.ReadyTags`: a seat's name in white until its player is
 /// ready, green when ready, and blue when they stay ready or nobody holds
 /// the seat.
-const READY_COLORS: [&str; 3] = ["white", "green", "rgb(150, 150, 250)"];
+const READY_COLORS: [&str; READY_STATES] = ["white", "green", "rgb(150, 150, 250)"];
 /// `PlayerColor`'s row background: the player's color at alpha 100.
 const ROW_ALPHA: f64 = 100.0 / 255.0;
 
