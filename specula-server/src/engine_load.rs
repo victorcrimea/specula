@@ -9,6 +9,12 @@ use std::time::Instant;
 
 const SAMPLE_INTERVAL: Duration = Duration::from_secs(5);
 const WINDOWS: [f64; 3] = [60.0, 300.0, 900.0];
+/// USER_HZ is fixed at 100 in the Linux userspace ABI, whatever the
+/// kernel's own tick rate, so no sysconf call is needed.
+const USER_HZ: u64 = 100;
+/// utime is field 14 of /proc/pid/stat, and the first field after comm is
+/// field 3 (state), so skip 11 fields to reach utime.
+const UTIME_AFTER_STATE: usize = 11;
 
 struct Averages {
     cpu: Duration,
@@ -29,11 +35,9 @@ pub fn cpu(pid: u32) -> Option<Duration> {
     // closing one; the first token after it is field 3 (state).
     let rest = &text[text.rfind(')')? + 1..];
     let mut fields = rest.split_whitespace();
-    let utime: u64 = fields.nth(11)?.parse().ok()?;
+    let utime: u64 = fields.nth(UTIME_AFTER_STATE)?.parse().ok()?;
     let stime: u64 = fields.next()?.parse().ok()?;
-    // USER_HZ is fixed at 100 in the Linux userspace ABI, whatever the
-    // kernel's own tick rate, so no sysconf call is needed.
-    Some(Duration::from_millis((utime + stime) * 10))
+    Some(Duration::from_millis((utime + stime) * 1000 / USER_HZ))
 }
 
 pub fn rss(pid: u32) -> Option<i64> {
