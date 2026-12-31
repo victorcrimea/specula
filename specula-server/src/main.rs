@@ -2397,7 +2397,7 @@ async fn feedback(
     }
     let bytes = body
         // The header's length prefix and the most the header and the
-        // screenshot may take, rounded up.
+        // screenshot may take.
         .open(rocket::data::ToByteUnit::bytes(
             (usage::FEEDBACK_LENGTH_PREFIX
                 + usage::FEEDBACK_HEADER_MAX

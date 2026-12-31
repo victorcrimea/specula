@@ -451,7 +451,7 @@ impl Usage {
         if text.trim().is_empty() {
             return Err("empty feedback");
         }
-        let image = &body[4 + length..];
+        let image = &body[FEEDBACK_LENGTH_PREFIX + length..];
         let limits = &crate::config::tuning().feedback;
         let log_path = self.dir.join(FEEDBACK_LOG);
         let at = unix_now();
