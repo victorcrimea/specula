@@ -1748,7 +1748,7 @@ impl DetailsPanel {
 
         let count = entities.len().to_string();
         self.count.text(&count);
-        self.count.tooltip(&units_tooltip(scene, entities));
+        self.count.tooltip(&units_tooltip(view, entities));
         self.strip_name.text(&count);
 
         let grouped = crate::selection::groups(entities, |id| {
@@ -3445,18 +3445,41 @@ fn group_tooltip(scene: &Scene, template: u32, owner: i32, ids: &[u32]) -> Strin
     tooltip
 }
 
-/// `displayMultiple`'s `numberOfUnits` tooltip. Garrisonable sizes and
-/// loot are not sent, so only holders count to the garrison size and the
-/// loot line has the carried resources alone.
-fn units_tooltip(scene: &Scene, entities: &[u32]) -> String {
+/// `displayMultiple`'s `numberOfUnits` tooltip. The garrisonable size and
+/// loot come from an entity's stats, so an entity whose stats have not
+/// arrived yet counts only its occupants and what it carries.
+fn units_tooltip(view: &View, entities: &[u32]) -> String {
+    let scene = view.scene;
     let mut garrison_size = 0;
     let mut carried = Vec::new();
+    let mut loot: Vec<(String, u32)> = Vec::new();
     for &id in entities {
         let Some(dot) = scene.dots.get(&id) else {
             continue;
         };
         let groups = entity_groups(scene, id, dot.template);
-        add_carried(scene, &groups, &mut carried);
+        let stats = match &groups[detail::STATS] {
+            Some(Group::Stats(hash)) => view.data.get(*hash),
+            _ => None,
+        };
+        // Vanilla's `totalLoot`: the entity's loot first, then what it
+        // carries, which the killer takes too.
+        if let Some(stats) = &stats {
+            let own = tips::field(stats, "loot");
+            for code in tooltip::RESOURCE_CODES.iter().chain(&["xp"]) {
+                let value = tips::field(&own, code);
+                if let Some(amount) = value.as_f64() {
+                    add_amount(&mut loot, code, amount as u32);
+                }
+            }
+            garrison_size += tips::number_field(&tips::field(stats, "garrisonable"), "size") as u32;
+        }
+        let mut own_carried = Vec::new();
+        add_carried(scene, &groups, &mut own_carried);
+        for (code, amount) in own_carried {
+            add_amount(&mut loot, &code, amount);
+            add_amount(&mut carried, &code, amount);
+        }
         if let Some(Group::Garrison { occupied, .. }) = &groups[detail::GARRISON] {
             garrison_size += occupied;
         }
@@ -3494,13 +3517,26 @@ fn units_tooltip(scene: &Scene, entities: &[u32]) -> String {
             &lang::translate("%(label)s %(details)s\n"),
             &[("label", &label), ("details", &details)],
         ));
+    }
+    // Not vanilla's: an all-zero loot would leave a bare label.
+    if loot.iter().any(|(_, amount)| *amount != 0) {
         let label = tooltip::header_font(&lang::translate("Loot:"));
+        let details = tooltip::body_font(&list(&loot));
         tooltip.push_str(&lang::format(
             &lang::translate("%(label)s %(details)s"),
             &[("label", &label), ("details", &details)],
         ));
     }
     tooltip
+}
+
+/// Adds `amount` of `code` to `list`, which keeps the order codes are first
+/// met in, as a JavaScript object's keys do.
+fn add_amount(list: &mut Vec<(String, u32)>, code: &str, amount: u32) {
+    match list.iter_mut().find(|(kind, _)| kind == code) {
+        Some((_, sum)) => *sum += amount,
+        None => list.push((code.to_string(), amount)),
+    }
 }
 
 /// `g_SelectionPanels.Queue.setupButton`'s tooltip, without the template
