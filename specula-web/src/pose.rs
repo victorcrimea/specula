@@ -42,7 +42,7 @@ pub struct Atlas {
     rows: u32,
     max_rows: u32,
     /// The texture's content, RGBA per texel, so it can be regrown.
-    data: Vec<f32>,
+    data: Vec<u8>,
     used: u32,
     /// Rows written since the last upload.
     dirty: Option<(u32, u32)>,
@@ -108,7 +108,7 @@ impl Atlas {
             bones,
         };
         self.data
-            .resize(end.div_ceil(WIDTH) as usize * WIDTH as usize * 4, 0.0);
+            .resize(end.div_ceil(WIDTH) as usize * WIDTH as usize * 16, 0);
         let inverse: Vec<(Quat, Vec3)> = skeleton.bones.iter().map(rigid).collect();
         for (index, state) in animation.states.iter().enumerate() {
             let (rotation, translation) = rigid(state);
@@ -117,15 +117,21 @@ impl Atlas {
             // to the key's.
             let rotation = rotation.product(bind_rotation.inverse());
             let translation = translation + -rotation.rotate(bind_translation);
-            let at = (self.used as usize + index * 2) * 4;
-            self.data[at..at + 4]
-                .copy_from_slice(&[rotation.x, rotation.y, rotation.z, rotation.w]);
-            self.data[at + 4..at + 8].copy_from_slice(&[
+            let at = (self.used as usize + index * 2) * 16;
+            let values = [
+                rotation.x,
+                rotation.y,
+                rotation.z,
+                rotation.w,
                 translation.x,
                 translation.y,
                 translation.z,
                 0.0,
-            ]);
+            ];
+            for (offset, value) in values.into_iter().enumerate() {
+                let at = at + offset * 4;
+                self.data[at..at + 4].copy_from_slice(&value.to_le_bytes());
+            }
         }
         let first_row = self.used / WIDTH;
         let last_row = (end - 1) / WIDTH;
@@ -153,12 +159,8 @@ impl Atlas {
             self.generation += 1;
             first = 0;
         }
-        let start = first as usize * WIDTH as usize * 4;
-        let end = (last as usize + 1) * WIDTH as usize * 4;
-        let bytes: Vec<u8> = self.data[start..end]
-            .iter()
-            .flat_map(|value| value.to_le_bytes())
-            .collect();
+        let start = first as usize * WIDTH as usize * 16;
+        let end = (last as usize + 1) * WIDTH as usize * 16;
         queue.write_texture(
             wgpu::TexelCopyTextureInfo {
                 texture: &self.texture,
@@ -170,7 +172,7 @@ impl Atlas {
                 },
                 aspect: wgpu::TextureAspect::All,
             },
-            &bytes,
+            &self.data[start..end],
             wgpu::TexelCopyBufferLayout {
                 offset: 0,
                 bytes_per_row: Some(WIDTH * 16),
