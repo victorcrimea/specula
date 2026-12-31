@@ -187,6 +187,9 @@ pub(super) struct Seat {
     sent_shots: HashSet<u32>,
     /// The choices last worked out for an entity, by the feed's id.
     choices: HashMap<u32, (ChoiceIndices, u32)>,
+    /// The same for a shooter's launch pose, kept apart so that a unit
+    /// which is both drawn and shooting does not evict its own entry.
+    shot_choices: HashMap<u32, (ChoiceIndices, u32)>,
     /// Last turn's mirages and their parents, by the feed's ids.
     held_mirages: HashMap<u32, u32>,
     /// The observers' stream under D56's "explored" mode: not a player's
@@ -917,6 +920,7 @@ impl Seat {
             pending: BTreeMap::new(),
             sent_shots: HashSet::new(),
             choices: HashMap::new(),
+            shot_choices: HashMap::new(),
             held_mirages: HashMap::new(),
             explored: false,
             union: Vec::new(),
@@ -1373,7 +1377,12 @@ impl Seat {
             shooting,
             visual.seed,
         );
-        if let Some((last, chosen)) = self.choices.get(&id)
+        let cache = if shooting {
+            &self.shot_choices
+        } else {
+            &self.choices
+        };
+        if let Some((last, chosen)) = cache.get(&id)
             && *last == indices
         {
             return *chosen;
@@ -1390,7 +1399,12 @@ impl Seat {
             seed: visual.seed,
         };
         let chosen = self.choice_index(actors, &key);
-        self.choices.insert(id, (indices, chosen));
+        let cache = if shooting {
+            &mut self.shot_choices
+        } else {
+            &mut self.choices
+        };
+        cache.insert(id, (indices, chosen));
         chosen
     }
 
