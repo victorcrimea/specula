@@ -18,7 +18,7 @@ use crate::detail::DataKey;
 use crate::detail::Group;
 use crate::lang;
 use crate::left::matches_class_list;
-use crate::panel::entity_groups;
+use crate::panel::entity_group;
 use crate::panel::mutual_allies;
 use crate::panel::shared_dropsites;
 use crate::panel::string;
@@ -572,7 +572,7 @@ fn rally_trade_gain(
     }
     let dot = scene.dots.get(&market)?;
     let lists = &scene.details.lists;
-    let trainable = match &entity_groups(scene, market, dot.template)[detail::TRAINABLE] {
+    let trainable = match entity_group(scene, market, dot.template, detail::TRAINABLE) {
         Some(Group::List(index)) => lists.get(*index as usize)?,
         _ => return None,
     };
@@ -626,7 +626,7 @@ impl Actions<'_> {
         let Some(dot) = self.scene.dots.get(&id) else {
             return 0;
         };
-        match &entity_groups(self.scene, id, dot.template)[detail::COMMANDS] {
+        match entity_group(self.scene, id, dot.template, detail::COMMANDS) {
             Some(Group::Commands(commands)) => commands.flags,
             _ => 0,
         }
@@ -780,7 +780,7 @@ impl Actions<'_> {
         {
             return None;
         }
-        let injured = match &entity_groups(self.scene, id, dot.template)[detail::HEALTH] {
+        let injured = match entity_group(self.scene, id, dot.template, detail::HEALTH) {
             Some(Group::Health { hitpoints, max }) => *hitpoints > 0 && hitpoints < max,
             _ => dot.hitpoints > 0 && dot.hitpoints < u8::MAX,
         };
@@ -816,7 +816,7 @@ impl Actions<'_> {
         if !self.able.contains(&id)
             || self.has(id, COMPONENT_UNIT_AI)
             || !matches!(
-                &entity_groups(self.scene, id, dot.template)[detail::RALLY],
+                entity_group(self.scene, id, dot.template, detail::RALLY),
                 Some(Group::Rally { points, .. }) if !points.is_empty()
             )
         {
@@ -1101,7 +1101,7 @@ fn position(dot: &Dot) -> [f32; 2] {
 /// The type the first resource `id` carries, as `resourceCarrying[0]`.
 fn carried(scene: &Scene, id: u32) -> Option<&str> {
     let dot = scene.dots.get(&id)?;
-    match &entity_groups(scene, id, dot.template)[detail::CARRYING] {
+    match entity_group(scene, id, dot.template, detail::CARRYING) {
         Some(Group::Carrying(carried)) => carried
             .iter()
             .find(|carried| carried.amount > 0)
@@ -1210,7 +1210,7 @@ fn trains_units(scene: &Scene, id: u32) -> bool {
     let Some(dot) = scene.dots.get(&id) else {
         return false;
     };
-    match &entity_groups(scene, id, dot.template)[detail::TRAINABLE] {
+    match entity_group(scene, id, dot.template, detail::TRAINABLE) {
         Some(Group::List(index)) => scene
             .details
             .lists
@@ -1225,7 +1225,7 @@ fn trains_units(scene: &Scene, id: u32) -> bool {
 fn garrison_line(scene: &Scene, id: u32, template: u32) -> Option<(String, u32, u32)> {
     let Some(Group::Garrison {
         capacity, occupied, ..
-    }) = &entity_groups(scene, id, template)[detail::GARRISON]
+    }) = entity_group(scene, id, template, detail::GARRISON)
     else {
         return None;
     };
@@ -1242,7 +1242,7 @@ fn garrison_line(scene: &Scene, id: u32, template: u32) -> Option<(String, u32, 
 /// The "Current turrets" line, with the points taken and all of them; none
 /// without the commands group.
 fn turret_line(scene: &Scene, id: u32, template: u32) -> Option<(String, u32, u32)> {
-    let Some(Group::Commands(commands)) = &entity_groups(scene, id, template)[detail::COMMANDS]
+    let Some(Group::Commands(commands)) = entity_group(scene, id, template, detail::COMMANDS)
     else {
         return None;
     };

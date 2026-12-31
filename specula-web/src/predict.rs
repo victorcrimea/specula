@@ -10,6 +10,7 @@ use specula_assets::command::Command;
 use crate::detail;
 use crate::detail::Commands;
 use crate::detail::Group;
+use crate::panel::entity_group;
 use crate::panel::entity_groups;
 use crate::panel::string;
 use crate::panel::template_details;
@@ -198,7 +199,7 @@ fn can_use_formation(scene: &Scene, entity: u32, name: &str) -> bool {
         return false;
     };
     matches!(
-        &entity_groups(scene, entity, dot.template)[detail::FORMATIONS],
+        entity_group(scene, entity, dot.template, detail::FORMATIONS),
         Some(Group::Formations { list, .. })
             if list.iter().any(|item| string(scene, *item) == Some(name))
     )

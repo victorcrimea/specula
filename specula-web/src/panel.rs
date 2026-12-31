@@ -1887,7 +1887,7 @@ impl GarrisonPanel {
         if first_holds && !grouped.is_empty() {
             for &(id, template, _) in &held {
                 if let Some(Group::Health { hitpoints, max }) =
-                    &entity_groups(scene, id, template)[detail::HEALTH]
+                    entity_group(scene, id, template, detail::HEALTH)
                 {
                     health += f64::from(*hitpoints);
                     max_health += f64::from(*max);
@@ -1948,7 +1948,7 @@ impl QueuePanel {
             .iter()
             .filter_map(|&id| {
                 let dot = scene.dots.get(&id)?;
-                match &entity_groups(scene, id, dot.template)[detail::QUEUE] {
+                match entity_group(scene, id, dot.template, detail::QUEUE) {
                     Some(Group::Queue(queue)) => {
                         let mut queue = queue.clone();
                         // The ghosts come and go with the autoqueue button.
@@ -3553,6 +3553,12 @@ pub(crate) fn entity_groups(scene: &Scene, id: u32, template: u32) -> Groups {
     } else {
         std::array::from_fn(|_| None)
     }
+}
+
+/// The entity's detail group in `slot`, by reference, none before the
+/// detail stream has a state.
+pub(crate) fn entity_group(scene: &Scene, id: u32, template: u32, slot: usize) -> Option<&Group> {
+    scene.details.group(id, Some(template), slot)
 }
 
 /// Each player's capture points and the max, from the detail stream, else

@@ -20,6 +20,7 @@ use crate::panel::Out;
 use crate::panel::Request;
 use crate::panel::View;
 use crate::panel::create;
+use crate::panel::entity_group;
 use crate::panel::entity_groups;
 use crate::panel::shared_dropsites;
 use crate::panel::template_details;
@@ -259,7 +260,7 @@ impl Context<'_> {
             })
             .filter(|&(&id, dot)| {
                 matches!(
-                    &entity_groups(self.scene, id, dot.template)[detail::HOLDER],
+                    entity_group(self.scene, id, dot.template, detail::HOLDER),
                     Some(Group::Holder(on)) if *on == holder
                 )
             })
