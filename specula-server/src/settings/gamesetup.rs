@@ -80,8 +80,6 @@ pub const RELIC_DURATION_MAX: f64 = 60.0;
 pub const WONDER_DURATION_MAX: f64 = 60.0;
 /// `Sliders/SeaLevelRiseTime.js`.
 pub const SEA_LEVEL_RISE_MAX: f64 = 60.0;
-/// `GameSpeed.init` does not read the catalog's default.
-const FALLBACK_GAME_SPEED: f64 = 1.0;
 
 /// `MatchesClassList` (`globalscripts/Templates.js:84`).
 fn matches_class_list(keywords: &[String], matches: &[&str]) -> bool {
@@ -807,16 +805,24 @@ impl Settings {
         }
         self.gui.allow_fast_forward = Some(allow);
         let speed = self.game_speed;
-        let offered = catalog
+        if !catalog
             .game_speeds
             .iter()
-            .any(|entry| entry.speed == speed && (!entry.fast_forward || allow));
-        if !offered {
-            self.game_speed = catalog
+            .filter(|entry| allow || !entry.fast_forward)
+            .any(|entry| entry.speed == speed)
+        {
+            let fallback = catalog
                 .game_speeds
                 .iter()
+                .filter(|entry| allow || !entry.fast_forward)
                 .find(|entry| entry.default)
-                .map_or(FALLBACK_GAME_SPEED, |entry| entry.speed);
+                .or_else(|| {
+                    catalog
+                        .game_speeds
+                        .iter()
+                        .find(|entry| allow || !entry.fast_forward)
+                });
+            self.game_speed = fallback.map_or(super::DEFAULT_GAME_SPEED, |entry| entry.speed);
         }
     }
 
