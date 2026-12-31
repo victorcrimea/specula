@@ -549,6 +549,12 @@ const LOADING_LINGER_MS: f64 = 500.0;
 /// How long a bribed unit is waited for: a few turns, as the spy-response
 /// comes before the turn that shows it.
 const PENDING_FOLLOW_MS: f64 = 5000.0;
+/// How often a follower asks whether the host's rematch opened.
+const REMATCH_POLL_MS: f64 = 3000.0;
+/// How often the match-over panel retries fetching its replay.
+const REPLAY_POLL_MS: f64 = 10_000.0;
+/// Vanilla's own screens were laid out for this many players.
+const VANILLA_MAX_PLAYERS: usize = 8;
 
 /// The observer page's download chip, `#loading` with `#loading-text`.
 struct LoadingBar {
@@ -1047,7 +1053,7 @@ impl MatchOver {
             && now >= self.poll_at
             && !self.polling.get()
         {
-            self.poll_at = now + 3000.0;
+            self.poll_at = now + REMATCH_POLL_MS;
             self.polling.set(true);
             let next = Rc::clone(&owner.next);
             let polling = Rc::clone(&self.polling);
@@ -1072,7 +1078,7 @@ impl MatchOver {
         }
         if let Some(replay) = &mut self.replay {
             if self.ended && !replay.ready.get() && !replay.asking.get() && now >= replay.ask_at {
-                replay.ask_at = now + 10_000.0;
+                replay.ask_at = now + REPLAY_POLL_MS;
                 replay.asking.set(true);
                 let (ready, asking) = (Rc::clone(&replay.ready), Rc::clone(&replay.asking));
                 wasm_bindgen_futures::spawn_local(async move {
@@ -1086,7 +1092,7 @@ impl MatchOver {
             }
             // Vanilla's own screens were laid out for 8 players, so a
             // downloader of a bigger game is told what to expect.
-            let noted = players > 8;
+            let noted = players > VANILLA_MAX_PLAYERS;
             if noted != replay.noted {
                 replay.noted = noted;
                 let mut title =
