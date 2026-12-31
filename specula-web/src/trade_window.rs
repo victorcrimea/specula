@@ -477,8 +477,10 @@ fn trading_goods(goods: &[u8; TRADE_CODES.len()]) -> Command {
 }
 
 /// `TraderStatusTextLand.getText`.
-fn land_text(traders: [u16; 5]) -> String {
-    let [total, active, garrisoned, _, _] = traders.map(f64::from);
+fn land_text(traders: crate::detail::TraderCounts) -> String {
+    let total = f64::from(traders.land_total);
+    let active = f64::from(traders.land_trading);
+    let garrisoned = f64::from(traders.land_garrisoned);
     let inactive = (total - active - garrisoned).max(0.0);
     let count = |value: f64| (value as u32).to_string();
     let active_string = lang::format(
@@ -556,8 +558,9 @@ fn land_text(traders: [u16; 5]) -> String {
 }
 
 /// `TraderStatusTextShip.getText`.
-fn ship_text(traders: [u16; 5]) -> String {
-    let [_, _, _, total, active] = traders.map(f64::from);
+fn ship_text(traders: crate::detail::TraderCounts) -> String {
+    let total = f64::from(traders.ship_total);
+    let active = f64::from(traders.ship_trading);
     let inactive = (total - active).max(0.0);
     let count = |value: f64| (value as u32).to_string();
     let active_string = lang::format(

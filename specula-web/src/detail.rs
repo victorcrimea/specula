@@ -2,6 +2,7 @@
 //! status bars. The format is in the server's `detail.rs`; its keyframes
 //! and deltas are messages of kind 1 and 2 as the visual stream's, carried
 //! in segments and envelopes the same way, so `stream.rs` splits them.
+#![allow(dead_code)]
 
 use std::collections::BTreeMap;
 
@@ -237,6 +238,12 @@ impl Commands {
     pub const SHARED: u32 = 128;
     pub const EJECTABLE: u32 = 256;
 }
+#[rustfmt::skip]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct TraderCounts {
+    pub land_total: u16, pub land_trading: u16, pub land_garrisoned: u16,
+    pub ship_total: u16, pub ship_trading: u16,
+}
 
 /// What a player's panels read that is not an entity's.
 #[derive(Clone, Debug, PartialEq)]
@@ -252,7 +259,7 @@ pub struct PlayerGui {
     pub trading_goods: Vec<(u32, u8)>,
     /// `GetTraderNumber`: land total, trading, garrisoned; ship total,
     /// trading.
-    pub traders: [u16; 5],
+    pub traders: TraderCounts,
     /// `GetSpyCostMultiplier`.
     pub spy_multiplier: f32,
     /// `SPY_REQUIREMENTS_MET` and `SPY_DISABLED` of the spy template.
@@ -297,7 +304,7 @@ impl Default for PlayerGui {
             prices: Vec::new(),
             can_barter: false,
             trading_goods: Vec::new(),
-            traders: [0; 5],
+            traders: TraderCounts::default(),
             spy_multiplier: 1.0,
             spy_flags: 0,
             spy_failure_ratio: 0.0,
@@ -421,7 +428,7 @@ pub struct Building {
 impl Building {
     /// At `turn`; it goes down only while someone builds.
     pub fn seconds_remaining(&self, turn: u32) -> f64 {
-        let sent = f64::from(self.remaining) / 10.0;
+        let sent = f64::from(self.remaining) * QUEUE_UNIT_MS / 1000.0;
         if self.builders == 0 {
             return sent;
         }
@@ -568,24 +575,7 @@ impl Details {
     fn apply_keyframe(&mut self, cursor: &mut ByteReader) -> Result<(), &'static str> {
         let turn = cursor.varint_u32()?;
         let version = cursor.u8()?;
-        if !matches!(
-            version,
-            DETAIL_VERSION
-                | DETAIL_VERSION_NO_STATUS
-                | DETAIL_VERSION_NO_SPY
-                | DETAIL_VERSION_NO_CONTROL
-                | DETAIL_VERSION_NO_TRADE_GAIN
-                | DETAIL_VERSION_NO_TRADE_ROUTE
-                | DETAIL_VERSION_NO_TRADE
-                | DETAIL_VERSION_NO_CLEARED
-                | DETAIL_VERSION_NO_COMMANDS
-                | DETAIL_VERSION_NO_BUILDABLE
-                | DETAIL_VERSION_NO_STATS
-                | DETAIL_VERSION_NO_DATA
-                | DETAIL_VERSION_NO_RALLY
-                | DETAIL_VERSION_NAME_LISTS
-                | DETAIL_VERSION_NO_OWNERS
-        ) {
+        if !(DETAIL_VERSION_NO_OWNERS..=DETAIL_VERSION).contains(&version) {
             return Err("unknown detail version, reload the page");
         }
         let owners = Format::of(version);
@@ -728,9 +718,12 @@ impl Details {
                     player.trading_goods = (0..cursor.varint()?)
                         .map(|_| Ok((cursor.varint_u32()?, cursor.u8()?)))
                         .collect::<Result<_, &'static str>>()?;
-                    for count in &mut player.traders {
-                        *count = u16::try_from(cursor.varint()?).unwrap_or(u16::MAX);
-                    }
+                    let mut read = || cursor.varint().map(|v| v.min(u64::from(u16::MAX)) as u16);
+                    player.traders.land_total = read()?;
+                    player.traders.land_trading = read()?;
+                    player.traders.land_garrisoned = read()?;
+                    player.traders.ship_total = read()?;
+                    player.traders.ship_trading = read()?;
                 }
                 if self.version > DETAIL_VERSION_NO_SPY {
                     player.spy_multiplier = cursor.f32()?;
@@ -865,9 +858,11 @@ impl Details {
                         out.varint(u64::from(*resource));
                         out.u8(*percent);
                     }
-                    for count in player.traders {
-                        out.varint(u64::from(count));
-                    }
+                    out.varint(u64::from(player.traders.land_total));
+                    out.varint(u64::from(player.traders.land_trading));
+                    out.varint(u64::from(player.traders.land_garrisoned));
+                    out.varint(u64::from(player.traders.ship_total));
+                    out.varint(u64::from(player.traders.ship_trading));
                 }
                 if self.version > DETAIL_VERSION_NO_SPY {
                     out.f32(player.spy_multiplier);
