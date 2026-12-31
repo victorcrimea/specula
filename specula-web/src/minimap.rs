@@ -42,7 +42,7 @@ pub struct Minimap {
 
 impl Minimap {
     pub async fn new(canvas: HtmlCanvasElement) -> Result<Self, String> {
-        let (width, height, ratio) = crate::canvas_size(&canvas, 2048);
+        let (width, height, ratio) = crate::canvas_size(&canvas, crate::WEBGL2_MIN_TEXTURE_SIDE);
         canvas.set_width(width);
         canvas.set_height(height);
         let renderer = Renderer::new(canvas.clone(), ratio).await?;
