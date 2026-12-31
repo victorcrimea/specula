@@ -24,6 +24,7 @@ const RESOURCES: [&str; 4] = ["food", "wood", "stone", "metal"];
 const MARK_BASE: u32 = 0xE010;
 const WHITE: u32 = 0xFFFF_FFFF;
 
+#[derive(Clone)]
 pub enum Piece {
     Text(String),
     Name {
@@ -121,16 +122,17 @@ fn shown_number(value: f64) -> String {
 /// replaced by that argument's pieces. A private-use character stands for
 /// the argument while `lang::format` runs, so a name that holds `%(` cannot
 /// be read as a placeholder.
-fn format(template: &str, args: &[(&str, Vec<Piece>)]) -> Vec<Piece> {
-    let marks: Vec<String> = (0..args.len() as u32)
+fn format<K: AsRef<str>>(template: &str, args: &[(K, Vec<Piece>)]) -> Vec<Piece> {
+    let marks: String = (0..args.len() as u32)
         .filter_map(|index| char::from_u32(MARK_BASE + index))
-        .map(String::from)
         .collect();
-    let values: Vec<(&str, &str)> = args
-        .iter()
-        .zip(&marks)
-        .map(|((key, _), mark)| (*key, mark.as_str()))
-        .collect();
+    let mut values: Vec<(&str, &str)> = Vec::with_capacity(args.len());
+    let mut offset = 0;
+    for ((key, _), mark) in args.iter().zip(marks.chars()) {
+        let end = offset + mark.len_utf8();
+        values.push((key.as_ref(), &marks[offset..end]));
+        offset = end;
+    }
     let shown = lang::format(template, &values);
     let mut out = Vec::new();
     let mut pending = String::new();
@@ -148,21 +150,10 @@ fn format(template: &str, args: &[(&str, Vec<Piece>)]) -> Vec<Piece> {
             continue;
         };
         flush(&mut pending, &mut out);
-        out.extend(arg.1.iter().map(copy));
+        out.extend(arg.1.iter().cloned());
     }
     flush(&mut pending, &mut out);
     out
-}
-
-fn copy(piece: &Piece) -> Piece {
-    match piece {
-        Piece::Text(text) => Piece::Text(text.clone()),
-        Piece::Name { text, color } => Piece::Name {
-            text: text.clone(),
-            color: color.clone(),
-        },
-        Piece::Icon(name) => Piece::Icon(name),
-    }
 }
 
 fn plain(text: impl Into<String>) -> Vec<Piece> {
@@ -268,15 +259,6 @@ fn parameters(
             (key, pieces)
         })
         .collect()
-}
-
-/// `format` with arguments that own their keys.
-fn format_owned(template: &str, args: &[(String, Vec<Piece>)]) -> Vec<Piece> {
-    let borrowed: Vec<(&str, Vec<Piece>)> = args
-        .iter()
-        .map(|(key, pieces)| (key.as_str(), pieces.iter().map(copy).collect()))
-        .collect();
-    format(template, &borrowed)
 }
 
 fn game(pieces: Vec<Piece>) -> Option<Notice> {
@@ -458,7 +440,7 @@ fn aichat(json: &JsValue, sender: i64, ctx: &Context) -> Option<Notice> {
     let body = if get(json, "translateParameters").is_undefined() {
         plain(shown)
     } else {
-        format_owned(
+        format(
             &shown,
             &parameters(
                 &get(json, "parameters"),
@@ -603,5 +585,5 @@ pub fn time_line(note: &JsValue, remaining_ms: f64, ctx: &Context) -> Vec<Piece>
     );
     args.retain(|(key, _)| key != "time");
     args.push(("time".to_string(), plain(time_to_string(remaining_ms))));
-    format_owned(&message, &args)
+    format(&message, &args)
 }
