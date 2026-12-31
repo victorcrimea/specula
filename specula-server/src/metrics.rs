@@ -716,9 +716,12 @@ static CHALLENGE_ENTRIES: LazyLock<IntGaugeVec> = LazyLock::new(|| {
 });
 
 /// The statics register on first use, so without this a scrape before the
-/// first event would be missing families rather than showing 0, and a
-/// labelled family would have no series to graph at all.
+/// first event would be missing plain families rather than showing 0, and
+/// a labelled family with a fixed label set would have no series to graph
+/// at all.
 pub fn init() {
+    // A Vec whose labels come from call sites is not forced: prometheus
+    // prunes an empty family, so it appears with its first event.
     for state in SLOT_STATES {
         SLOTS.with_label_values(&[state]);
     }
@@ -730,8 +733,6 @@ pub fn init() {
     for kind in ["human", "rematch", "copy", "demo", "challenge"] {
         SETUPS_OPENED.with_label_values(&[kind]);
     }
-    LazyLock::force(&SETUPS_REFUSED);
-    LazyLock::force(&SETUPS_CLOSED);
     LazyLock::force(&QUEUE_LENGTH);
     LazyLock::force(&MATCH_MEMBERS);
     LazyLock::force(&QUEUE_WAIT);
@@ -746,14 +747,10 @@ pub fn init() {
         GAME_DURATION.with_label_values(&[demo]);
         GAME_TIME.with_label_values(&[demo]);
     }
-    LazyLock::force(&GAME_START_FAILED);
-    LazyLock::force(&GAMES_ENDED);
     for kind in SOCKET_KINDS {
         WEBSOCKETS.with_label_values(&[kind]);
         WEBSOCKET_SENT.with_label_values(&[kind]);
     }
-    LazyLock::force(&WEBSOCKET_REFUSED);
-    LazyLock::force(&PAGE_VIEWS);
     LazyLock::force(&SEAT_DISCONNECTS);
     LazyLock::force(&SEAT_RECONNECTS);
     for renderer in RENDERERS {
@@ -769,8 +766,6 @@ pub fn init() {
         }
     }
     LazyLock::force(&DOWNLOAD_SPEED);
-    LazyLock::force(&HTTP_REQUESTS);
-    LazyLock::force(&HTTP_DURATION);
     LazyLock::force(&ENGINES_RUNNING);
     for outcome in ["clean", "crashed", "silent_killed"] {
         ENGINE_EXITS.with_label_values(&[outcome]);
@@ -814,7 +809,6 @@ pub fn init() {
     for outcome in ["ok", "new_account", "failed"] {
         SIGNINS.with_label_values(&[outcome]);
     }
-    LazyLock::force(&SIGNUPS);
     for outcome in PASSWORD_SIGNUPS {
         PASSWORD_SIGNUPS_TOTAL.with_label_values(&[outcome]);
     }
@@ -822,7 +816,6 @@ pub fn init() {
         PASSWORD_SIGNINS_TOTAL.with_label_values(&[outcome]);
     }
     LazyLock::force(&SESSIONS_CREATED);
-    LazyLock::force(&FEEDBACK);
     for switch in ADMIN_SWITCHES {
         ADMIN_SWITCH.with_label_values(&[switch]);
     }
@@ -835,9 +828,6 @@ pub fn init() {
     for action in ADMIN_ACTIONS {
         ADMIN_ACTIONS_TOTAL.with_label_values(&[action]);
     }
-    LazyLock::force(&CHALLENGE_GAMES);
-    LazyLock::force(&CHALLENGE_CLAIMS);
-    LazyLock::force(&CHALLENGE_ENTRIES);
 }
 
 /// The configured challenges' series, so each shows 0 before its first
