@@ -1148,6 +1148,19 @@ fn join_alerts(previous: &mut Option<HashMap<usize, bool>>, state: &JsValue) -> 
     joined
 }
 
+/// The teardown shared by the setup's closed and kicked states.
+fn end_page(page: &mut Page) {
+    page.done = true;
+    page.ai_slot = None;
+    show(&page.dom.ai_config, false);
+    map_browser::close(page);
+    show(&page.dom.room, false);
+    show(&page.dom.join, false);
+    show(&page.dom.connection, false);
+    show(&page.dom.countdown, false);
+    show(&page.dom.signin_offer, false);
+}
+
 fn on_message_value(page: &Shared, message: JsValue) {
     match text(&message, "type").as_str() {
         "catalog" => {
@@ -1192,14 +1205,7 @@ fn on_message_value(page: &Shared, message: JsValue) {
         }
         "closed" => {
             let mut page = page.borrow_mut();
-            page.done = true;
-            page.ai_slot = None;
-            show(&page.dom.ai_config, false);
-            map_browser::close(&mut page);
-            show(&page.dom.room, false);
-            show(&page.dom.join, false);
-            show(&page.dom.connection, false);
-            show(&page.dom.countdown, false);
+            end_page(&mut page);
             show(&page.dom.closed, true);
             let reason = match text(&message, "reason").as_str() {
                 "empty" => "Everyone left it.",
@@ -1211,14 +1217,7 @@ fn on_message_value(page: &Shared, message: JsValue) {
         }
         "kicked" => {
             let mut page = page.borrow_mut();
-            page.done = true;
-            page.ai_slot = None;
-            show(&page.dom.ai_config, false);
-            map_browser::close(&mut page);
-            show(&page.dom.room, false);
-            show(&page.dom.join, false);
-            show(&page.dom.connection, false);
-            show(&page.dom.countdown, false);
+            end_page(&mut page);
             show(&page.dom.closed, false);
             show(&page.dom.kicked, true);
             let ban = flag(&message, "ban");
