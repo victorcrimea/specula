@@ -58,11 +58,12 @@ pub const RANK_SURVIVAL: &str = "survival_then_economy";
 const EDITABLE: [&str; 2] = ["civ", "color"];
 /// The site's own first path segments, which a slug would shadow or be
 /// shadowed by.
-const RESERVED: [&str; 24] = [
+const RESERVED: [&str; 25] = [
     "g",
     "new",
     "me",
     "signup",
+    "signin",
     "signout",
     "account",
     "auth",
