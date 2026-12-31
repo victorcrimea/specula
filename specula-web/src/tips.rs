@@ -3,7 +3,7 @@
 //! detail stream's data table names (`detail::DataKey`), fetched from
 //! `/data/<hash>` when first needed, and a port of the parts of
 //! gui/common/tooltips.js and gui/session/selection_panels.js that turn it
-//! into the engine's markup. English only: `translate` is the identity.
+//! into the engine's markup.
 
 use std::cell::Cell;
 use std::cell::RefCell;
