@@ -5689,7 +5689,6 @@ fn wire_controls(app: &Rc<RefCell<App>>) {
     app.borrow().show_controls();
 }
 
-/// The button and the P key, which the game itself leaves free.
 /// The projectiles list, kept across visits; on unless turned off, as the
 /// game draws them.
 fn wire_projectiles(app: &Rc<RefCell<App>>, select: HtmlSelectElement) {
