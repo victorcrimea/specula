@@ -1101,7 +1101,7 @@ impl MatchOver {
             let seconds = (left / 1000.0).ceil() as u64;
             lang::format(
                 &lang::translate("Match over. Next match in %(time)s"),
-                &[("time", &format!("{}:{:02}", seconds / 60, seconds % 60))],
+                &[("time", &format_minutes(seconds))],
             )
         } else {
             lang::translate("Match over. Waiting for the next match")
@@ -1473,7 +1473,7 @@ impl StreamStart {
             let seconds = ((at - now).max(0.0) / 1000.0).ceil() as u64;
             lang::format(
                 &lang::translate("Live stream starts in %(time)s"),
-                &[("time", &format!("{}:{:02}", seconds / 60, seconds % 60))],
+                &[("time", &format_minutes(seconds))],
             )
         });
         if text != self.shown {

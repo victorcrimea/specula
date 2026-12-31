@@ -3637,8 +3637,7 @@ fn build_time_tooltip(building: &detail::Building, turn: u32, noun: &str, kind: 
 /// `FormatMillisecondsIntoDateStringGMT` with "m:ss", which drops the
 /// fraction.
 pub(crate) fn minutes_seconds(seconds: f64) -> String {
-    let seconds = seconds.max(0.0) as u64;
-    format!("{}:{:02}", seconds / 60, seconds % 60)
+    crate::format_minutes(seconds.max(0.0) as u64)
 }
 
 /// `Math.max(0, Math.min(1, value / max))`.
