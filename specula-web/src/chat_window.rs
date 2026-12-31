@@ -37,6 +37,10 @@ use crate::panel::css_color;
 pub const NICK_SOUND: &str = "interface/ui/chat_alert.ogg";
 /// `ChatOverlay.chatLinesNumber`.
 const OVERLAY_LINES: usize = 20;
+/// Gaia white, when a player has no colour.
+const NO_PLAYER_COLOR: u32 = 0xFFFF_FFFF;
+/// The engine's coloured player box (V94).
+const PLAYER_BOX: char = '\u{25A0}';
 /// `ChatOverlay.chatTimeout`.
 const OVERLAY_MS: f64 = 30_000.0;
 /// `ChatHistory.Filters` that the server has messages for, in their order.
@@ -316,7 +320,7 @@ impl ChatWindow {
     ) {
         if overlay && let Some(line) = chat::game_line(&entry, timestamps) {
             let color = name_color(palette, entry.from_player);
-            let element = chat::render(&self.document, &line, color);
+            let element = chat::render(&self.document, &line, Some(&color));
             self.push_overlay(now, element);
         }
         if history {
@@ -696,7 +700,7 @@ impl ChatWindow {
                 && let Some(line) = chat::game_line(&entry, timestamps)
             {
                 let color = name_color(palette, entry.from_player);
-                let element = chat::render(&self.document, &line, color);
+                let element = chat::render(&self.document, &line, Some(&color));
                 self.push_overlay(now, element);
             }
             self.items.push(Item::Message { entry, player });
@@ -824,8 +828,8 @@ impl ChatWindow {
             // colour rather than the engine's box alone (V94).
             let (text, color) = match (member.observer, member.player) {
                 (false, Some(player)) => (
-                    format!("\u{25A0} {}", member.name),
-                    name_color(palette, Some(player)),
+                    format!("{PLAYER_BOX} {}", member.name),
+                    Some(name_color(palette, Some(player))),
                 ),
                 _ => (member.name.clone(), None),
             };
@@ -902,7 +906,7 @@ impl ChatWindow {
                     }
                     if let Some(line) = chat::game_line(entry, timestamps) {
                         let color = name_color(palette, entry.from_player);
-                        let element = chat::render(&self.document, &line, color);
+                        let element = chat::render(&self.document, &line, Some(&color));
                         let _ = self.history.append_child(&element);
                     }
                 }
@@ -986,11 +990,11 @@ fn make_focusable(line: &HtmlElement, attack: &Attack, tooltip: &str) {
 
 /// `colorizePlayernameByID`: the player's colour, white for gaia and
 /// observers.
-fn name_color(palette: &[u32], player: Option<u8>) -> Option<String> {
+fn name_color(palette: &[u32], player: Option<u8>) -> String {
     let color = player
         .filter(|player| *player != 0)
         .and_then(|player| palette.get(usize::from(player)))
         .copied()
-        .unwrap_or(0xFFFF_FFFF);
-    Some(css_color(color, 1.0))
+        .unwrap_or(NO_PLAYER_COLOR);
+    css_color(color, 1.0)
 }

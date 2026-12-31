@@ -606,7 +606,7 @@ pub fn is_nick_mention(entry: &Entry, you: Option<usize>, my_name: &str) -> bool
 
 /// A line as a `<div>` of text and spans, so the name can have its colour and
 /// no user text is ever parsed as markup (vanilla's `escapeText`).
-pub fn render(document: &Document, line: &Line, color: Option<String>) -> HtmlElement {
+pub fn render(document: &Document, line: &Line, color: Option<&str>) -> HtmlElement {
     let root: HtmlElement = element(document, "div");
     let mut shown = if line.setup {
         lang::format(
@@ -642,10 +642,10 @@ pub fn render(document: &Document, line: &Line, color: Option<String>) -> HtmlEl
             &[("time", &TIME_MARK.to_string()), ("message", &shown)],
         );
     }
-    let name_span = |color: &Option<String>| {
+    let name_span = |color: &Option<&str>| {
         let span: HtmlElement = element(document, "span");
         span.set_text_content(Some(&line.name));
-        if let Some(color) = color {
+        if let Some(color) = *color {
             let _ = span.style().set_property("color", color);
         }
         span

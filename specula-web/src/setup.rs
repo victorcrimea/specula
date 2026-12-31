@@ -708,7 +708,7 @@ fn render_chat(shared: &Shared) {
             .from_player
             .and_then(|player| chat_color(&page, player))
             .or_else(|| Some("white".to_string()));
-        let _ = lines.append_child(&chat::render(&page.dom.document, &line, color));
+        let _ = lines.append_child(&chat::render(&page.dom.document, &line, color.as_deref()));
     }
     if at_bottom {
         lines.set_scroll_top(lines.scroll_height());
