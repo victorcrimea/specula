@@ -134,8 +134,9 @@ pub struct ChatWindow {
     members_dirty: bool,
     history_dirty: bool,
     /// What the history was last drawn for.
-    drawn: String,
+    drawn: Option<(bool, bool)>,
     can_send: Option<bool>,
+    ban_dirty: bool,
     /// An attack line clicked since the last `take_focus`.
     focus: Rc<Cell<Option<Attack>>>,
     /// A stored match: the socket says `closed`, but the history of the
@@ -181,8 +182,9 @@ impl ChatWindow {
             labelled: false,
             members_dirty: true,
             history_dirty: true,
-            drawn: String::new(),
+            drawn: None,
             can_send: None,
+            ban_dirty: true,
             focus: Rc::new(Cell::new(None)),
             replay: false,
         };
@@ -646,8 +648,10 @@ impl ChatWindow {
     ) -> bool {
         let mut ring = false;
         // The broadcast's chat is closed, yet its notification lines show.
-        self.overlay
-            .set_hidden(self.chat.closed() && !self.overlay_busy());
+        let overlay_hidden = self.chat.closed() && !self.overlay_busy();
+        if self.overlay.hidden() != overlay_hidden {
+            self.overlay.set_hidden(overlay_hidden);
+        }
         while let Some((expires, line)) = self.overlay_lines.front() {
             if *expires > now {
                 break;
@@ -659,8 +663,22 @@ impl ChatWindow {
             self.write_labels();
         }
         let host = self.chat.you().is_some() && self.chat.host() == self.chat.you();
-        self.ban.set_hidden(!host || self.replay);
-        self.ban.set_disabled(self.ban_target().is_none());
+        let ban_hidden = !host || self.replay;
+        if self.ban.hidden() != ban_hidden {
+            self.ban.set_hidden(ban_hidden);
+            self.ban_dirty = true;
+        }
+        if self.chat.take_members_changed() {
+            self.members_dirty = true;
+            self.ban_dirty = true;
+        }
+        if self.ban_dirty {
+            self.ban_dirty = false;
+            let disabled = self.ban_target().is_none();
+            if self.ban.disabled() != disabled {
+                self.ban.set_disabled(disabled);
+            }
+        }
         let locked = self.chat.observer_chat_locked() && !seated;
         if self.note.hidden() == locked {
             self.note.set_hidden(!locked);
@@ -674,20 +692,21 @@ impl ChatWindow {
                 self.input.set_max_length(self.chat.max_length() as i32);
             }
         }
-        if self.chat.take_members_changed() {
-            self.members_dirty = true;
-        }
         if self.members_dirty && self.is_open() {
             self.members_dirty = false;
             self.rebuild_addressees(palette, None);
         }
 
         let you = self.chat.you();
-        let my_name = self.chat.my_name().unwrap_or_default();
+        let fresh = self.chat.take_fresh();
+        let my_name = fresh
+            .is_empty()
+            .then(String::new)
+            .unwrap_or_else(|| self.chat.my_name().unwrap_or_default());
         let hidden = |entry: &Entry| {
             seated && hide_observers && entry.from_observer && Some(entry.from_member) != you
         };
-        for entry in self.chat.take_fresh() {
+        for entry in fresh {
             let player = entry.from_player.is_some() && !entry.from_observer;
             let live = entry.live;
             let shown = !hidden(&entry);
@@ -717,9 +736,9 @@ impl ChatWindow {
             self.history_dirty = true;
         }
 
-        let key = format!("{timestamps}{}", seated && hide_observers);
-        if key != self.drawn {
-            self.drawn = key;
+        let key = (timestamps, seated && hide_observers);
+        if self.drawn != Some(key) {
+            self.drawn = Some(key);
             self.history_dirty = true;
         }
         if self.history_dirty && self.is_open() && self.extended.checked() {
@@ -868,6 +887,13 @@ impl ChatWindow {
             }
         }
         self.to.set_selected_index(selected as i32);
+        self.ban_dirty = true;
+    }
+
+    /// The addressee changed: Ban may now target another member.
+    pub fn addressee_changed(&mut self) {
+        self.ban_dirty = true;
+        self.refocus();
     }
 
     /// `ChatHistory.displayChatHistory`: the lines the filter keeps, drawn

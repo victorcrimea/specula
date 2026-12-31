@@ -4263,10 +4263,10 @@ fn wire_chat_window(app: &Rc<RefCell<App>>, window: &web_sys::Window) {
     });
     let target = Rc::clone(app);
     on_change(&controls.to, move || {
-        if let Ok(app) = target.try_borrow()
-            && let Some(chat_window) = &app.chat_window
+        if let Ok(mut app) = target.try_borrow_mut()
+            && let Some(chat_window) = &mut app.chat_window
         {
-            chat_window.refocus();
+            chat_window.addressee_changed();
         }
     });
     // The input is a text field, so the page's key handlers skip it: its
