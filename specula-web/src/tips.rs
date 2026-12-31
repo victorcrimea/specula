@@ -75,6 +75,7 @@ enum File {
 pub struct DataFiles {
     files: Rc<RefCell<HashMap<u64, File>>>,
     loaded: Rc<Cell<bool>>,
+    generation: Rc<Cell<u32>>,
 }
 
 impl DataFiles {
@@ -89,6 +90,7 @@ impl DataFiles {
         self.files.borrow_mut().insert(hash, File::Loading);
         let files = Rc::clone(&self.files);
         let loaded = Rc::clone(&self.loaded);
+        let generation = Rc::clone(&self.generation);
         wasm_bindgen_futures::spawn_local(async move {
             let file = match fetch_json(hash).await {
                 Some(value) => File::Ready(value),
@@ -96,6 +98,7 @@ impl DataFiles {
             };
             files.borrow_mut().insert(hash, file);
             loaded.set(true);
+            generation.set(generation.get().wrapping_add(1));
         });
         None
     }
@@ -104,6 +107,11 @@ impl DataFiles {
     /// waited for it are made again.
     pub fn take_loaded(&self) -> bool {
         self.loaded.replace(false)
+    }
+
+    /// Counts files that arrived, for callers caching what they read.
+    pub fn generation(&self) -> u32 {
+        self.generation.get()
     }
 }
 

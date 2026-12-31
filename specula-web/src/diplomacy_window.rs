@@ -103,6 +103,20 @@ struct SpyButton {
     tooltip: String,
 }
 
+/// What one update reads, so unchanged frames do no work.
+#[derive(PartialEq)]
+struct UpdateKey {
+    turn: u32,
+    details_turn: u32,
+    match_id: u64,
+    perspective: Perspective,
+    own: Option<u8>,
+    control: Option<Control>,
+    palette: Vec<u32>,
+    spy_pending: Vec<u8>,
+    data: u32,
+}
+
 /// `#diplomacy-window`.
 pub struct DiplomacyWindow {
     document: Document,
@@ -150,6 +164,8 @@ pub struct DiplomacyWindow {
     spy_buttons: Vec<SpyButton>,
     /// `controlsPlayer(g_ViewedPlayer)` at the last build.
     controls: bool,
+    /// The inputs of the last update.
+    last: Option<UpdateKey>,
 }
 
 impl DiplomacyWindow {
@@ -178,6 +194,7 @@ impl DiplomacyWindow {
             spy_match: 0,
             spy_buttons: Vec::new(),
             controls: false,
+            last: None,
         };
         window.panel.hidden(true);
         Ok(window)
@@ -198,6 +215,7 @@ impl DiplomacyWindow {
     /// The language changed, so every label is made again.
     pub fn invalidate(&mut self) {
         self.built = None;
+        self.last = None;
     }
 
     /// The player whose Kick was pressed since the last call.
@@ -284,6 +302,31 @@ impl DiplomacyWindow {
         if !self.is_open() {
             return;
         }
+        let unchanged = self.last.as_ref().is_some_and(|last| {
+            last.turn == view.scene.turn
+                && last.details_turn == view.scene.details.turn
+                && last.match_id == view.scene.match_id
+                && last.perspective == view.perspective
+                && last.own == view.own
+                && last.control.as_ref() == view.control
+                && last.palette.as_slice() == view.palette
+                && last.spy_pending == self.spy_pending
+                && last.data == view.data.generation()
+        });
+        if unchanged {
+            return;
+        }
+        self.last = Some(UpdateKey {
+            turn: view.scene.turn,
+            details_turn: view.scene.details.turn,
+            match_id: view.scene.match_id,
+            perspective: view.perspective,
+            own: view.own,
+            control: view.control.cloned(),
+            palette: view.palette.to_vec(),
+            spy_pending: self.spy_pending.clone(),
+            data: view.data.generation(),
+        });
         if self.spy_match != view.scene.match_id {
             self.spy_match = view.scene.match_id;
             self.spy_pending.clear();
