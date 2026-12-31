@@ -438,6 +438,8 @@ struct Page {
     /// The seats' colours the chat lines were drawn with; the lines are
     /// drawn again when one changes.
     chat_colors: String,
+    /// The game description lines the page last drew.
+    description: Option<Vec<(String, Details)>>,
     socket: Option<WebSocket>,
     catalog: JsValue,
     state: JsValue,
@@ -538,6 +540,7 @@ pub async fn run() -> Result<(), String> {
         dom,
         chat: None,
         chat_colors: String::new(),
+        description: None,
         socket: None,
         catalog: JsValue::UNDEFINED,
         state: JsValue::UNDEFINED,
@@ -2155,7 +2158,7 @@ fn render_queue(page: &Page) {
     page.dom.countdown.set_text_content(Some(&parts.join(" ")));
 }
 
-fn render_chrome(page: &Page, view: &View) {
+fn render_chrome(page: &mut Page, view: &View) {
     let dom = &page.dom;
     show(&dom.join, view.you.is_none());
     show(&dom.countdown, true);
@@ -2174,15 +2177,15 @@ fn render_chrome(page: &Page, view: &View) {
         &dom.maps_note,
         !strings(&view.offer, "hidden_maps").is_empty(),
     );
-    render_description(
-        &dom.document,
-        &dom.description,
-        &game_description(
-            &view.attributes,
-            &get(&view.state, "observers"),
-            &view.catalog,
-        ),
+    let lines = game_description(
+        &view.attributes,
+        &get(&view.state, "observers"),
+        &view.catalog,
     );
+    if page.description.as_ref() != Some(&lines) {
+        render_description(&page.dom.document, &page.dom.description, &lines);
+        page.description = Some(lines);
+    }
 
     show(
         &dom.step_down,
@@ -2282,6 +2285,7 @@ fn map_name(catalog: &JsValue, path: &str) -> String {
 
 /// A line's details in `getGameDescription`: a flag reads enabled or
 /// disabled, as does an empty text.
+#[derive(PartialEq)]
 pub(crate) enum Details {
     Text(String),
     Flag(bool),
