@@ -1242,8 +1242,6 @@ fn play_ban_member(
         .map_err(refuse)
 }
 
-/// Sent on a setup socket that closes as it opens, or for a match that is
-/// no setup any more.
 /// What a socket the page only listens on may receive: control frames, and
 /// a close reason of at most 123 bytes.
 const QUIET_SOCKET_MAX: usize = 4 * 1024;
@@ -1263,6 +1261,8 @@ fn capped(socket: WebSocket, max: usize) -> WebSocket {
     })
 }
 
+/// Sent on a setup socket that closes as it opens, or for a match that is
+/// no setup any more.
 fn done_channel(socket: WebSocket, text: String) -> Channel<'static> {
     capped(socket, QUIET_SOCKET_MAX).channel(move |mut stream| {
         Box::pin(async move {
