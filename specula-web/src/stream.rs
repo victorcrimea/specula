@@ -1,6 +1,6 @@
 //! Decoder for specula-server's viewer stream and match segments, wire
-//! format v25 (and v19 to v24 of stored matches); the layout is documented
-//! in `specula-server/src/view.rs`.
+//! format `WIRE_VERSION` (and `OLDEST_WIRE` and newer of stored matches);
+//! the layout is documented in `specula-server/src/view.rs`.
 
 use std::collections::BTreeMap;
 use std::collections::HashMap;
