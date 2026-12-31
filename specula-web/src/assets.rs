@@ -214,10 +214,27 @@ impl Store {
         self.network_bytes += bytes;
     }
 
+    /// `Missing` or `Pending` until the index answers, whichever way.
+    fn unloaded<T>(&self) -> Option<Get<T>> {
+        if self.index.is_some() {
+            return None;
+        }
+        Some(if self.index_failed {
+            Get::Missing
+        } else {
+            Get::Pending
+        })
+    }
+
+    /// Whether the index is still on its way.
+    fn index_pending(&self) -> bool {
+        self.index.is_none() && !self.index_failed
+    }
+
     pub fn downloads(&self) -> Downloads {
         Downloads {
-            busy: (self.index.is_none() && !self.index_failed) || self.queued_bytes != 0,
-            coarse_busy: (self.index.is_none() && !self.index_failed)
+            busy: self.index_pending() || self.queued_bytes != 0,
+            coarse_busy: self.index_pending()
                 || !self.queue.is_empty()
                 || self.in_flight > self.detail_in_flight,
             in_flight: self.network_in_flight,
@@ -229,12 +246,11 @@ impl Store {
 
     /// The manifest of an actor as the stream names it.
     pub fn actor(&mut self, name: &str) -> Get<Rc<Manifest>> {
+        if let Some(get) = self.unloaded() {
+            return get;
+        }
         let Some(index) = &self.index else {
-            return if self.index_failed {
-                Get::Missing
-            } else {
-                Get::Pending
-            };
+            return Get::Missing;
         };
         let Some(file) = index.get(name).copied() else {
             return Get::Missing;
@@ -250,12 +266,8 @@ impl Store {
 
     /// A terrain's texture and mapping, as the terrain resource names it.
     pub fn terrain(&self, name: &str) -> Get<TerrainTexture> {
-        if self.index.is_none() {
-            return if self.index_failed {
-                Get::Missing
-            } else {
-                Get::Pending
-            };
+        if let Some(get) = self.unloaded() {
+            return get;
         }
         match self.terrains.get(name) {
             Some(terrain) => Get::Ready(*terrain),
@@ -265,12 +277,8 @@ impl Store {
 
     /// The blend mask atlas's file.
     pub fn alpha_maps(&self) -> Get<FileRef> {
-        if self.index.is_none() {
-            return if self.index_failed {
-                Get::Missing
-            } else {
-                Get::Pending
-            };
+        if let Some(get) = self.unloaded() {
+            return get;
         }
         match self.alpha_maps {
             Some(file) => Get::Ready(file),
@@ -281,12 +289,8 @@ impl Store {
     /// A water type's normal map frames, as the terrain resource names
     /// the type.
     pub fn water(&self, kind: &str) -> Get<Vec<FileRef>> {
-        if self.index.is_none() {
-            return if self.index_failed {
-                Get::Missing
-            } else {
-                Get::Pending
-            };
+        if let Some(get) = self.unloaded() {
+            return get;
         }
         match self.waters.get(kind) {
             Some(frames) => Get::Ready(frames.clone()),
@@ -296,12 +300,8 @@ impl Store {
 
     /// The shore waves' textures: foam.png, then coastalWave.png.
     pub fn wave_textures(&self) -> Get<(FileRef, FileRef)> {
-        if self.index.is_none() {
-            return if self.index_failed {
-                Get::Missing
-            } else {
-                Get::Pending
-            };
+        if let Some(get) = self.unloaded() {
+            return get;
         }
         match (self.foam, self.coastal_wave) {
             (Some(foam), Some(coastal_wave)) => Get::Ready((foam, coastal_wave)),
@@ -311,12 +311,8 @@ impl Store {
 
     /// A sky set's cube layers.
     pub fn sky(&self, name: &str) -> Get<[FileRef; 6]> {
-        if self.index.is_none() {
-            return if self.index_failed {
-                Get::Missing
-            } else {
-                Get::Pending
-            };
+        if let Some(get) = self.unloaded() {
+            return get;
         }
         match self.skies.get(name) {
             Some(layers) => Get::Ready(*layers),
@@ -326,12 +322,8 @@ impl Store {
 
     /// A sound group as the stream names it, relative to audio/.
     pub fn sound_group(&mut self, name: &str) -> Get<Rc<SoundGroup>> {
-        if self.index.is_none() {
-            return if self.index_failed {
-                Get::Missing
-            } else {
-                Get::Pending
-            };
+        if let Some(get) = self.unloaded() {
+            return get;
         }
         let Some(file) = self.sound_groups.get(name).copied() else {
             return Get::Missing;
