@@ -58,6 +58,8 @@ const GROUP_STEP: usize = 39;
 const MAX_GARRISONED: usize = 12;
 /// `g_SelectionPanels.Queue.getMaxNumberOfItems`.
 const MAX_QUEUED: usize = 16;
+/// The count label's class, from `groupIconsText`.
+const COUNT_CLASS: &str = "text center sans-bold-stroke-14";
 /// `rowLength || 8` in `setupUnitPanel`.
 const QUEUE_ROW: usize = 8;
 /// `g_SelectionPanels.Training.getMaxNumberOfItems` with no other right
@@ -77,6 +79,8 @@ const STATUS_ICONS: usize = 5;
 /// `resourcesToAlphaMask`: the red's alpha, of 255.
 const NEEDED_ALPHA_BASE: f64 = 50.0;
 const NEEDED_ALPHA_MAX: f64 = 125.0;
+/// `resourcesToAlphaMask`'s cost step.
+const NEEDED_ALPHA_COST_STEP: f64 = 10.0;
 /// The slider's `3 3 35 35` in its button.
 pub(crate) const SLIDER_INSET: f64 = 3.0;
 pub(crate) const SLIDER_SIDE: f64 = 32.0;
@@ -264,7 +268,7 @@ impl GroupButton {
         let icon: HtmlElement = create(document, "img")?;
         let _ = icon.set_attribute("alt", "");
         let count: HtmlElement = create(document, "div")?;
-        let _ = count.set_attribute("class", "text center sans-bold-stroke-14");
+        let _ = count.set_attribute("class", COUNT_CLASS);
         for child in [&owner, &icon, &count] {
             button
                 .append_child(child)
@@ -399,6 +403,8 @@ struct QueueCell {
     slider: Out,
     paused: Out,
     count: Out,
+    /// The slider's last top, so an unmoved slider is not reformatted.
+    slider_top: Option<f64>,
 }
 
 /// `unitCommands`' training, construction and research buttons.
@@ -1929,7 +1935,7 @@ impl QueueCell {
         let _ = paused.set_attribute("class", "paused");
         // groupIconsText is z 20, over the paused icon.
         let count: HtmlElement = create(document, "div")?;
-        let _ = count.set_attribute("class", "text center sans-bold-stroke-14");
+        let _ = count.set_attribute("class", COUNT_CLASS);
         for child in [&icon, &slider, &paused, &count] {
             cell.append_child(child)
                 .map_err(|_| "cannot build a queue button")?;
@@ -1942,6 +1948,7 @@ impl QueueCell {
             slider: Out::new(slider),
             paused: Out::new(paused),
             count: Out::new(count),
+            slider_top: None,
         };
         cell.cell.hidden(true);
         Ok(cell)
@@ -1999,13 +2006,13 @@ impl QueuePanel {
                 ..*item
             })
             .collect();
-        if !repeat.is_empty() {
-            let mut i = 0;
-            while items.len() < MAX_QUEUED {
-                items.push(repeat[i % repeat.len()]);
-                i += 1;
-            }
-        }
+        items.extend(
+            repeat
+                .iter()
+                .copied()
+                .cycle()
+                .take(MAX_QUEUED.saturating_sub(items.len())),
+        );
         items.truncate(MAX_QUEUED);
 
         self.root.hidden(items.is_empty());
@@ -2057,6 +2064,7 @@ impl QueuePanel {
                 });
             if item.ghost {
                 cell.slider.style(format!("top: {SLIDER_INSET}px"));
+                cell.slider_top = Some(SLIDER_INSET);
             }
             cell.cell.hidden(false);
         }
@@ -2086,10 +2094,11 @@ impl QueuePanel {
             } else {
                 0.0
             };
-            cell.slider.style(format!(
-                "top: {}px",
-                SLIDER_INSET + (progress * SLIDER_SIDE).round()
-            ));
+            let top = SLIDER_INSET + (progress * SLIDER_SIDE).round();
+            if cell.slider_top != Some(top) {
+                cell.slider.style(format!("top: {top}px"));
+                cell.slider_top = Some(top);
+            }
             if i == 0 {
                 time = minutes_seconds(remaining / 1000.0);
                 undone = 1.0 - progress;
@@ -2119,7 +2128,7 @@ impl CommandCell {
         let marker = div("marker")?;
         let slider = div("slider")?;
         let selection = div("selection")?;
-        let count = div("text center sans-bold-stroke-14")?;
+        let count = div(COUNT_CLASS)?;
         for child in [&icon, &glyph, &tint, &marker, &slider, &selection, &count] {
             cell.append_child(child)
                 .map_err(|_| "cannot build a production button")?;
@@ -3036,7 +3045,10 @@ pub(crate) fn needed_alpha(short: &[(String, f64)]) -> Option<f64> {
         return None;
     }
     let total: f64 = short.iter().map(|(_, amount)| amount).sum();
-    Some(NEEDED_ALPHA_MAX.min((total / 10.0).round() + NEEDED_ALPHA_BASE) / 255.0)
+    Some(
+        NEEDED_ALPHA_MAX.min((total / NEEDED_ALPHA_COST_STEP).round() + NEEDED_ALPHA_BASE)
+            / FRACTION_SCALE,
+    )
 }
 
 /// `formatBatchTrainingString`: the batch line vanilla appends to training tooltips.
@@ -3601,7 +3613,7 @@ fn capture_points(scene: &Scene, id: u32, groups: &Groups) -> Option<(Vec<f64>, 
     Some((
         shares
             .iter()
-            .map(|share| f64::from(*share) / 255.0)
+            .map(|share| f64::from(*share) / FRACTION_SCALE)
             .collect(),
         1.0,
     ))
