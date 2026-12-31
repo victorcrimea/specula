@@ -508,6 +508,12 @@ const ENVELOPE_ENDED: u8 = 4;
 const ENVELOPE_STARTS: u8 = 5;
 const ENVELOPE_FLARE: u8 = 6;
 
+/// The wire's one-based index; zero means none.
+#[inline]
+fn one_based(index: Option<u32>) -> u32 {
+    index.map_or(0, |index| index + 1)
+}
+
 pub type Message = Arc<[u8]>;
 
 /// (key, selection) string indices, sorted by key.
@@ -603,7 +609,6 @@ impl Dot {
             Ok(owner) if player_color && owner > 0 && entity.color.is_some() => owner,
             _ => 0,
         };
-        let one_based = |index: Option<u32>| index.map_or(0, |index| index + 1);
         let visual = entity.visual;
         Dot {
             x: quantize_position(entity.x),
@@ -688,7 +693,6 @@ struct ShotOrigin {
 
 impl Shot {
     fn new(launch: &Launch, turn: u32, shooter: Option<&Dot>, extra: LaunchExtra) -> Self {
-        let one_based = |index: Option<u32>| index.map_or(0, |index| index + 1);
         let metres = |raw: i32| f64::from(raw) / 65536.0;
         let flight_secs = {
             let dx = metres(launch.target[0]) - metres(launch.launch[0]);
@@ -777,7 +781,6 @@ struct Funds {
 impl Funds {
     /// The top panel shows whole amounts, so the fraction is never sent.
     fn new(economy: &Economy) -> Self {
-        let one_based = |index: Option<u32>| index.map_or(0, |index| index + 1);
         Funds {
             population: economy.population,
             population_limit: economy.population_limit,
@@ -1709,7 +1712,6 @@ impl Stream {
                 if overlays.is_empty() {
                     return None;
                 }
-                let one_based = |index: Option<u32>| index.map_or(0, |index| index + 1);
                 let set: RangeSet = overlays
                     .iter()
                     .map(|overlay| RangeCircle {
@@ -5175,10 +5177,9 @@ fn write_templates(out: &mut Writer, templates: &[Template]) {
             continue;
         };
         out.u8(1);
-        let one_based = |index: Option<u32>| u64::from(index.map_or(0, |index| index + 1));
         out.varint(u64::from(details.flags));
-        out.varint(one_based(details.overlay_texture));
-        out.varint(one_based(details.overlay_mask));
+        out.varint(u64::from(one_based(details.overlay_texture)));
+        out.varint(u64::from(one_based(details.overlay_mask)));
         for value in [
             details.line_thickness,
             details.overlay_width,
@@ -5204,11 +5205,11 @@ fn write_templates(out: &mut Writer, templates: &[Template]) {
             details.lang,
             details.phenotypes,
         ] {
-            out.varint(one_based(string));
+            out.varint(u64::from(one_based(string)));
         }
         out.varint(u64::from(details.components));
-        out.varint(one_based(details.rally_texture));
-        out.varint(one_based(details.rally_mask));
+        out.varint(u64::from(one_based(details.rally_texture)));
+        out.varint(u64::from(one_based(details.rally_mask)));
         out.f32(details.rally_thickness);
         out.u8(details.rally_start_cap);
         out.u8(details.rally_end_cap);
@@ -5218,13 +5219,13 @@ fn write_templates(out: &mut Writer, templates: &[Template]) {
             details.dropsite_types,
             details.attack_types,
         ] {
-            out.varint(one_based(string));
+            out.varint(u64::from(one_based(string)));
         }
-        out.varint(one_based(details.order_sounds));
-        out.varint(one_based(details.garrison_classes));
-        out.varint(one_based(details.turret_classes));
-        out.varint(one_based(details.heal_classes));
-        out.varint(one_based(details.unhealable_classes));
+        out.varint(u64::from(one_based(details.order_sounds)));
+        out.varint(u64::from(one_based(details.garrison_classes)));
+        out.varint(u64::from(one_based(details.turret_classes)));
+        out.varint(u64::from(one_based(details.heal_classes)));
+        out.varint(u64::from(one_based(details.unhealable_classes)));
         out.varint(u64::from(details.garrison_size));
         write_obstruction(out, details);
     }
