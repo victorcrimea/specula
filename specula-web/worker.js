@@ -6,6 +6,8 @@
 const params = new URL(location.href).searchParams;
 const glue = params.get("glue") ?? "./pkg/specula_web.js";
 const wasm = params.get("wasm");
+// A slow phone may take this long to compile the module it posts to us.
+const MODULE_WAIT_MS = 10000;
 const handed = params.has("module")
   ? new Promise((resolve) => {
       const take = (event) => {
@@ -15,7 +17,10 @@ const handed = params.has("module")
         }
       };
       self.addEventListener("message", take);
-      setTimeout(() => resolve(null), 10000);
+      setTimeout(() => {
+        self.removeEventListener("message", take);
+        resolve(null);
+      }, MODULE_WAIT_MS);
     })
   : Promise.resolve(null);
 const { default: init, worker_main } = await import(new URL(glue, location.href).href);
