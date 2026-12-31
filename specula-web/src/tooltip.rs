@@ -24,6 +24,7 @@ use crate::lang::translate;
 pub const ATTRIBUTE: &str = "data-tooltip";
 /// A setup.xml tooltip name, `sessionToolTip` when absent.
 pub const STYLE_ATTRIBUTE: &str = "data-tooltip-style";
+const TARGET_SELECTOR: &str = "[data-tooltip]";
 /// The view's action tooltip, `informationTooltip`, with a sprite of its
 /// own.
 pub const INFORMATION: &str = "informationTooltip";
@@ -115,6 +116,10 @@ struct State {
     pending: Option<Pending>,
     /// The markup and style the box shows, `None` while hidden.
     shown: Option<(String, String)>,
+    /// The box's measured size while shown.
+    size: [f64; 2],
+    /// Where `place` last put the box.
+    at: Option<[f64; 2]>,
     /// A touch that may become a long press: where it started, and when.
     press: Option<([f64; 2], f64, Element)>,
     /// The box stays for a long press until the next touch.
@@ -135,6 +140,8 @@ impl Tooltips {
             tooltip,
             pending: None,
             shown: None,
+            size: [0.0; 2],
+            at: None,
             press: None,
             held: false,
             placed: String::new(),
@@ -189,7 +196,12 @@ impl Tooltips {
             return;
         }
         let at = pending.at;
-        if state.shown.as_ref() != Some(&(markup.clone(), name.clone())) {
+        let changed = !matches!(
+            &state.shown,
+            Some((shown_markup, shown_name))
+                if *shown_markup == markup && *shown_name == name
+        );
+        if changed {
             state.tooltip.set_inner_html(&to_html(&markup));
             state.tooltip.set_class_name(if name == INFORMATION {
                 "information"
@@ -200,9 +212,17 @@ impl Tooltips {
             state.placed = font_css(style.font);
             let _ = state.tooltip.set_attribute("style", &state.placed);
             state.tooltip.set_hidden(false);
+            state.size = [
+                f64::from(state.tooltip.offset_width()),
+                f64::from(state.tooltip.offset_height()),
+            ];
             state.shown = Some((markup, name));
+            state.at = None;
         }
-        place(state, &style, at);
+        if state.at != Some(at) {
+            place(state, &style, at);
+            state.at = Some(at);
+        }
     }
 }
 
@@ -219,8 +239,7 @@ fn place(state: &mut State, style: &Style, at: [f64; 2]) {
     let Some(window) = web_sys::window() else {
         return;
     };
-    let width = f64::from(state.tooltip.offset_width());
-    let height = f64::from(state.tooltip.offset_height());
+    let [width, height] = state.size;
     let window_width = window
         .inner_width()
         .ok()
@@ -263,7 +282,7 @@ fn target(event: &MouseEvent) -> Option<Element> {
         .target()?
         .dyn_into::<Element>()
         .ok()?
-        .closest(&format!("[{ATTRIBUTE}]"))
+        .closest(TARGET_SELECTOR)
         .ok()
         .flatten()
 }
