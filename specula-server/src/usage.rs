@@ -99,6 +99,21 @@ const FEEDBACK_SHARE_CHARS: usize = 200;
 pub const FEEDBACK_HEADER_MAX: usize = 8192;
 /// The u32 LE length that starts a feedback body.
 pub const FEEDBACK_LENGTH_PREFIX: usize = std::mem::size_of::<u32>();
+const FEEDBACK_FIELDS: usize = 7; // time, visitor, page, match, contact, shot, text
+const JPEG_SOI: [u8; 3] = [0xff, 0xd8, 0xff]; // JPEG start-of-image marker
+const BEAT_SECONDS: usize = 0; // beat line fields, matching beat()
+const BEAT_MODE: usize = 1;
+const BEAT_RENDERER: usize = 2;
+const BEAT_FPS: usize = 3;
+const BEAT_CPU: usize = 4;
+const BEAT_GPU: usize = 5;
+const BEAT_SETTINGS: usize = 6;
+const PLAYED_OVER: usize = 2; // played line over flag field
+const PLAYED_MINUTES: [u64; 5] = [1, 2, 5, 30, 60]; // report played thresholds
+const STAYED_MINUTES: [u64; 4] = [1, 5, 15, 60]; // funnel stayed thresholds
+const SPREAD_PERCENTILES: [f64; 3] = [0.1, 0.5, 0.9]; // frame time spread
+const LABEL_WIDTH: usize = 28; // report table label column
+const COLUMN_WIDTH: usize = 10; // report table numeric columns
 
 /// The open log and its month, as year * 12 + month - 1.
 struct MonthLog {
@@ -441,7 +456,7 @@ impl Usage {
         let log_path = self.dir.join(FEEDBACK_LOG);
         let at = unix_now();
         let mut shot = "-".to_string();
-        let jpeg = image.len() <= limits.shot_max_bytes && image.starts_with(&[0xff, 0xd8, 0xff]);
+        let jpeg = image.len() <= limits.shot_max_bytes && image.starts_with(&JPEG_SOI);
         let dir = self.dir.join(SHOTS_DIR);
         if jpeg
             && fs::create_dir_all(&dir).is_ok()
@@ -485,7 +500,7 @@ impl Usage {
             .rev()
             .take(crate::config::tuning().feedback.shown)
         {
-            let parts: Vec<&str> = line.splitn(7, '\t').collect();
+            let parts: Vec<&str> = line.splitn(FEEDBACK_FIELDS, '\t').collect();
             let [at, visitor, page, match_id, contact, shot, text] = parts.as_slice() else {
                 continue;
             };
@@ -877,7 +892,7 @@ impl Period {
                     (visitor, event.fields.first(), number(event.fields.get(1)))
                 {
                     let key = (visitor.to_string(), (*id).to_string());
-                    if event.fields.get(2) == Some(&"1") {
+                    if event.fields.get(PLAYED_OVER) == Some(&"1") {
                         self.stayed.insert(key.clone());
                     }
                     *self.played.entry(key).or_default() += seconds as u64;
@@ -992,14 +1007,19 @@ fn report(text: &str, now: u64, live_now: usize, since: Option<&str>) -> String 
 
     let _ = writeln!(
         out,
-        "{:<28}{:>10}{:>10}{:>10}",
-        "", "today", "7 days", "total"
+        "{:<label_width$}{:>column_width$}{:>column_width$}{:>column_width$}",
+        "",
+        "today",
+        "7 days",
+        "total",
+        label_width = LABEL_WIDTH,
+        column_width = COLUMN_WIDTH
     );
     let periods = [&today, &week, &total];
     let row = |out: &mut String, label: &str, value: &dyn Fn(&Period) -> String| {
-        let _ = write!(out, "{label:<28}");
+        let _ = write!(out, "{label:<width$}", width = LABEL_WIDTH);
         for period in periods {
-            let _ = write!(out, "{:>10}", value(period));
+            let _ = write!(out, "{:>width$}", value(period), width = COLUMN_WIDTH);
         }
         let _ = writeln!(out);
     };
@@ -1040,7 +1060,7 @@ fn report(text: &str, now: u64, live_now: usize, since: Option<&str>) -> String 
     });
     row(&mut out, "games started", &|p| p.started.len().to_string());
     row(&mut out, "players", &|p| players(p, 0).to_string());
-    for minutes in [1, 2, 5, 30, 60] {
+    for minutes in PLAYED_MINUTES {
         row(&mut out, &format!("  played {minutes}+ min"), &|period| {
             players(period, minutes * 60).to_string()
         });
@@ -1143,7 +1163,7 @@ fn funnel(out: &mut String, events: &[&Event]) {
     heading(out, "funnel, by visitor");
     let _ = writeln!(out, "  loaded a page        {}", loaded.len());
     let _ = writeln!(out, "  watched              {}", seconds.len());
-    for minutes in [1, 5, 15, 60] {
+    for minutes in STAYED_MINUTES {
         let count = seconds
             .values()
             .filter(|seconds| **seconds >= minutes * 60)
@@ -1155,7 +1175,10 @@ fn funnel(out: &mut String, events: &[&Event]) {
 fn modes(out: &mut String, events: &[&Event]) {
     let mut by_mode: BTreeMap<&str, u64> = BTreeMap::new();
     for event in events.iter().filter(|event| event.kind == "beat") {
-        if let (Some(seconds), Some(mode)) = (number(event.fields.first()), event.fields.get(1)) {
+        if let (Some(seconds), Some(mode)) = (
+            number(event.fields.get(BEAT_SECONDS)),
+            event.fields.get(BEAT_MODE),
+        ) {
             *by_mode.entry(mode).or_default() += seconds as u64;
         }
     }
@@ -1197,7 +1220,11 @@ fn renderers(out: &mut String, events: &[&Event]) {
         };
         match event.kind {
             "beat" => {
-                if let Some(renderer) = event.fields.get(2).filter(|renderer| **renderer != "-") {
+                if let Some(renderer) = event
+                    .fields
+                    .get(BEAT_RENDERER)
+                    .filter(|renderer| **renderer != "-")
+                {
                     last.insert(visitor, renderer);
                 }
             }
@@ -1233,7 +1260,8 @@ fn frame_times(out: &mut String, events: &[&Event]) {
     type Samples = [Vec<f64>; 3];
     let mut by_renderer: BTreeMap<&str, HashMap<&str, Samples>> = BTreeMap::new();
     for event in events.iter().filter(|event| event.kind == "beat") {
-        let (Some(visitor), Some(renderer)) = (event.visitor, event.fields.get(2)) else {
+        let (Some(visitor), Some(renderer)) = (event.visitor, event.fields.get(BEAT_RENDERER))
+        else {
             continue;
         };
         let samples = by_renderer
@@ -1241,7 +1269,7 @@ fn frame_times(out: &mut String, events: &[&Event]) {
             .or_default()
             .entry(visitor)
             .or_default();
-        for (index, field) in [3, 4, 5].into_iter().enumerate() {
+        for (index, field) in [BEAT_FPS, BEAT_CPU, BEAT_GPU].into_iter().enumerate() {
             if let Some(value) = number(event.fields.get(field)) {
                 samples[index].push(value);
             }
@@ -1264,7 +1292,7 @@ fn frame_times(out: &mut String, events: &[&Event]) {
         let _ = writeln!(out, "  {renderer}, {} visitors", visitors.len());
         for (label, mut values) in ["fps", "CPU ms", "GPU ms"].into_iter().zip(medians) {
             values.sort_unstable_by(f64::total_cmp);
-            let spread = [0.1, 0.5, 0.9]
+            let spread = SPREAD_PERCENTILES
                 .map(|p| percentile(&values, p).map_or("-".into(), |v| format!("{v:.1}")));
             let _ = writeln!(
                 out,
@@ -1290,7 +1318,7 @@ fn percentile(sorted: &[f64], p: f64) -> Option<f64> {
 fn settings(out: &mut String, events: &[&Event]) {
     let mut last: HashMap<&str, &str> = HashMap::new();
     for event in events.iter().filter(|event| event.kind == "beat") {
-        if let (Some(visitor), Some(settings)) = (event.visitor, event.fields.get(6))
+        if let (Some(visitor), Some(settings)) = (event.visitor, event.fields.get(BEAT_SETTINGS))
             && !settings.is_empty()
         {
             last.insert(visitor, settings);
