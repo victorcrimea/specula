@@ -1617,7 +1617,10 @@ impl DetailsPanel {
             return Some((
                 format!("resource-{kind}"),
                 gain.to_string(),
-                format!("Gain: {gain}"),
+                lang::format(
+                    &lang::translate("Gain: %(gain)s"),
+                    &[("gain", &gain.to_string())],
+                ),
             ));
         }
         if let Some(Group::Building(building)) = &groups[detail::FOUNDATION] {
