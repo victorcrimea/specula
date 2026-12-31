@@ -789,6 +789,9 @@ pub struct Field {
     particle_pipelines: particles::Pipelines,
     reflection_particles: particles::Pipelines,
     particle_instances: wgpu::Buffer,
+    /// This frame's particle instance bytes and draws, reused.
+    particle_bytes: Vec<u8>,
+    particle_draws: Vec<particles::Draw>,
     /// What `place_model` places the particle props it meets for: the
     /// entity or projectile being drawn, not a caster or a capture.
     emitting: Option<Owner>,
@@ -1583,6 +1586,8 @@ impl Field {
             particle_pipelines,
             reflection_particles,
             particle_instances,
+            particle_bytes: Vec::new(),
+            particle_draws: Vec::new(),
             emitting: None,
             refraction: false,
             real_depth: false,
@@ -5448,23 +5453,26 @@ impl View for Field {
                 .write_buffer(&self.decal_indices, 0, &decal_index_bytes);
         }
 
-        let (particle_bytes, particle_draws) = if self.particles_visible {
-            self.particles.instances(eye)
+        let mut particle_bytes = std::mem::take(&mut self.particle_bytes);
+        let mut particle_draws = std::mem::take(&mut self.particle_draws);
+        if self.particles_visible {
+            self.particles
+                .instances(eye, &mut particle_bytes, &mut particle_draws);
         } else {
-            (Vec::new(), Vec::new())
-        };
+            particle_bytes.clear();
+            particle_draws.clear();
+        }
         for draw in &particle_draws {
             // Uploads it once it is in; until then the emitter is skipped.
             let _ = self.texture(draw.texture, true);
         }
         if particle_bytes.len() as u64 > self.particle_instances.size() {
-            self.particle_instances = create_buffer(
-                &self.device,
-                &self.queue,
-                "particle instances",
-                &vec![0; (particle_bytes.len() as u64).next_power_of_two() as usize],
-                wgpu::BufferUsages::VERTEX,
-            );
+            self.particle_instances = self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("particle instances"),
+                size: (particle_bytes.len() as u64).next_power_of_two(),
+                usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
         }
         if !particle_bytes.is_empty() {
             self.queue
@@ -5812,6 +5820,8 @@ impl View for Field {
             uploads: (self.far.from_storage as u64 + self.uploads - uploads) as u32,
         });
         self.show_stats(draws.len() + far_draws.len());
+        self.particle_bytes = particle_bytes;
+        self.particle_draws = particle_draws;
         true
     }
 }

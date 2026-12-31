@@ -297,6 +297,8 @@ pub struct Particles {
     rng: Mt19937,
     /// The sim time of the frame, in seconds.
     time: f64,
+    /// Reused back-to-front emitter order for `instances`.
+    drawn: Vec<(f32, Key)>,
 }
 
 impl Particles {
@@ -305,6 +307,7 @@ impl Particles {
             emitters: HashMap::new(),
             rng: Mt19937::new(RNG_SEED),
             time: 0.0,
+            drawn: Vec::new(),
         }
     }
 
@@ -379,21 +382,24 @@ impl Particles {
     /// The instances of every emitter drawn, back to front by emitter as
     /// `ParticleRenderer::PrepareForRendering` sorts them, and the draws
     /// into them.
-    pub fn instances(&self, eye: [f32; 3]) -> (Vec<u8>, Vec<Draw>) {
+    pub fn instances(&mut self, eye: [f32; 3], bytes: &mut Vec<u8>, draws: &mut Vec<Draw>) {
         let distance = |position: Vec3| {
             let [x, y, z] = eye;
             (position + -Vec3::new(x, y, z)).length()
         };
-        let mut drawn: Vec<(f32, &Instance)> = self
-            .emitters
-            .values()
-            .filter(|emitter| emitter.drawn && emitter.kind.texture.is_some())
-            .map(|emitter| (distance(emitter.position), emitter))
-            .collect();
+        bytes.clear();
+        draws.clear();
+        let mut drawn = std::mem::take(&mut self.drawn);
+        drawn.clear();
+        drawn.extend(
+            self.emitters
+                .iter()
+                .filter(|(_, emitter)| emitter.drawn && emitter.kind.texture.is_some())
+                .map(|(key, emitter)| (distance(emitter.position), *key)),
+        );
         drawn.sort_by(|a, b| b.0.total_cmp(&a.0));
-        let mut bytes = Vec::new();
-        let mut draws = Vec::new();
-        for (_, emitter) in drawn {
+        for (_, key) in &drawn {
+            let emitter = &self.emitters[key];
             let Some(texture) = emitter.kind.texture else {
                 continue;
             };
@@ -435,7 +441,7 @@ impl Particles {
                 });
             }
         }
-        (bytes, draws)
+        self.drawn = drawn;
     }
 }
 
