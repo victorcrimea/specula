@@ -40,6 +40,8 @@ use crate::admin::Admin;
 use crate::admin::AdminKey;
 use crate::catalog::Catalog;
 use crate::config::ChallengeSection;
+use crate::feed::PLAYER_DEFEATED;
+use crate::feed::PLAYER_WON;
 use crate::history::History;
 use crate::registry::MatchId;
 use crate::registry::Registry;
@@ -142,8 +144,9 @@ impl Outcome {
         cap: Duration,
     ) -> (Outcome, Duration) {
         let (outcome, at) = match settled {
-            Some((2, at)) if at + WIN_MARGIN < cap => (Outcome::Won, at),
-            Some((2, at)) => (Outcome::Survived, at),
+            Some((PLAYER_WON, at)) if at + WIN_MARGIN < cap => (Outcome::Won, at),
+            Some((PLAYER_WON, at)) => (Outcome::Survived, at),
+            Some((PLAYER_DEFEATED, at)) => (Outcome::Defeated, at),
             Some((_, at)) => (Outcome::Defeated, at),
             None => (Outcome::Stopped, stopped),
         };

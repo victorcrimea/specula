@@ -405,7 +405,9 @@ use crate::feed::Launch;
 use crate::feed::LosRun;
 use crate::feed::Note;
 use crate::feed::ObstructionKind;
+use crate::feed::PLAYER_ACTIVE;
 use crate::feed::Players;
+use crate::feed::STANCE_ENEMY;
 use crate::feed::Sound;
 use crate::feed::SoundTarget;
 use crate::feed::TemplateDetails;
@@ -2277,7 +2279,7 @@ fn route_event(state: &State, event: &mut serde_json::Value) -> Option<(Vec<usiz
                         .players
                         .get(first as usize)
                         .and_then(|player| player.stances.get(seat))
-                        == Some(&crate::chat::STANCE_ENEMY)
+                        == Some(&STANCE_ENEMY)
             };
             let (channel, text, seats, observers) = if let Some(rest) =
                 message.strip_prefix("/allies ")
@@ -2565,8 +2567,7 @@ impl Hub {
         let players = &state.observer.players;
         let active: Vec<usize> = (1..players.players.len())
             .filter(|&index| {
-                players.players[index].state == seat::PLAYER_ACTIVE
-                    && !left.contains(&(index as u32))
+                players.players[index].state == PLAYER_ACTIVE && !left.contains(&(index as u32))
             })
             .collect();
         active.iter().all(|&a| {
@@ -2704,7 +2705,7 @@ impl Hub {
             state.settled.resize(players.players.len(), None);
         }
         for (settled, player) in state.settled.iter_mut().zip(&players.players) {
-            if settled.is_none() && player.state != seat::PLAYER_ACTIVE {
+            if settled.is_none() && player.state != PLAYER_ACTIVE {
                 *settled = Some((player.state, turn));
             }
         }

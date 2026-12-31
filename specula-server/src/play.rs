@@ -55,6 +55,8 @@ use crate::detail::CONTROL_OFFLINE;
 use crate::engine;
 use crate::engine::EngineDirs;
 use crate::feed;
+use crate::feed::PLAYER_ACTIVE;
+use crate::feed::PLAYER_DEFEATED;
 use crate::feed::Summary;
 use crate::groups;
 use crate::history;
@@ -96,9 +98,6 @@ const GROUP_BACKLOG: usize = 256;
 /// `g_AutoFormation.getNull()` with `formationwalkonly`
 /// (`globalscripts/Formation.js`).
 const NULL_FORMATION: &str = "special/formations/null";
-/// `feed::Player::state`.
-const PLAYER_ACTIVE: u8 = 0;
-const PLAYER_DEFEATED: u8 = 1;
 /// How long a time limit waits for the capture its summary request asks for
 /// before scoring the newest it already holds (M30).
 const LIMIT_SUMMARY_WAIT: Duration = Duration::from_secs(5);

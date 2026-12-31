@@ -32,6 +32,9 @@ use rocket::tokio::sync::watch;
 use serde_json::Value;
 use serde_json::json;
 
+use crate::feed::PLAYER_ACTIVE;
+use crate::feed::STANCE_ALLY;
+use crate::feed::STANCE_ENEMY;
 use crate::limit::Limiter;
 use crate::nickname::Nickname;
 use crate::registry;
@@ -44,10 +47,6 @@ pub const MAX_LENGTH: usize = 1024;
 /// envelope, so a valid message always fits and a huge one is cut off
 /// before it is buffered and parsed.
 pub const MAX_FRAME: usize = 16 * 1024;
-/// As `feed::Player::state` and `feed::Player::stances`.
-const PLAYER_ACTIVE: u8 = 0;
-pub(crate) const STANCE_ENEMY: u8 = 0;
-const STANCE_ALLY: u8 = 1;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Channel {

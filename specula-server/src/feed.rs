@@ -303,6 +303,17 @@ pub struct TimeNote {
     pub json: String,
 }
 
+/// A player's state in the players record.
+pub const PLAYER_ACTIVE: u8 = 0;
+pub const PLAYER_DEFEATED: u8 = 1;
+pub const PLAYER_WON: u8 = 2;
+/// A player's stance towards another in the players record.
+pub const STANCE_ENEMY: u8 = 0;
+pub const STANCE_ALLY: u8 = 1;
+/// Neutral is part of the feed's stance codes; no consumer checks it yet.
+#[allow(dead_code)]
+pub const STANCE_NEUTRAL: u8 = 2;
+
 /// A player as `GuiInterface.GetSimulationState` reports it; index 0 is
 /// gaia.
 #[derive(Clone, PartialEq, Eq)]
@@ -312,9 +323,10 @@ pub struct Player {
     pub color: u32,
     /// -1 for none.
     pub team: i32,
-    /// 0 active, 1 defeated, 2 won.
+    /// `PLAYER_ACTIVE`, `PLAYER_DEFEATED` or `PLAYER_WON`.
     pub state: u8,
-    /// Towards each player by index: 0 enemy, 1 ally, 2 neutral.
+    /// Towards each player by index: `STANCE_ENEMY`, `STANCE_ALLY` or
+    /// `STANCE_NEUTRAL`.
     pub stances: Vec<u8>,
     /// Civ code, as in simulation/data/civs/<civ>.json.
     pub civ: String,

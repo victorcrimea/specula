@@ -60,9 +60,13 @@ use crate::feed::LOS_VISIBLE;
 use crate::feed::Launch;
 use crate::feed::Mirage;
 use crate::feed::Note;
+use crate::feed::PLAYER_ACTIVE;
+use crate::feed::PLAYER_DEFEATED;
+use crate::feed::PLAYER_WON;
 use crate::feed::PlayerGui;
 use crate::feed::Players;
 use crate::feed::ProductionItem;
+use crate::feed::STANCE_ALLY;
 use crate::feed::Sound;
 use crate::feed::SoundTarget;
 use crate::feed::TemplateDetails;
@@ -76,13 +80,8 @@ use crate::terrain;
 use crate::terrain::Ground;
 use crate::wire::Writer;
 
-/// The players record's stances.
-const STANCE_ALLY: u8 = 1;
 /// A stance between two other players, which the seat is not told.
 pub const STANCE_UNKNOWN: u8 = 255;
-pub(super) const PLAYER_ACTIVE: u8 = 0;
-const PLAYER_DEFEATED: u8 = 1;
-const PLAYER_WON: u8 = 2;
 /// A territory tile the seat has not been shown.
 pub const TERRITORY_UNKNOWN: u8 = 0x80;
 /// Territory tiles per side are this many terrain tiles.
