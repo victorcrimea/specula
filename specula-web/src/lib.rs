@@ -6834,9 +6834,7 @@ fn connect(app: &Rc<RefCell<App>>) {
             Some((&POST_STARTS, rest)) => {
                 if let Some(wait_ms) = rest.first_chunk::<4>() {
                     // The frame clock, which the countdown runs on.
-                    let now = web_sys::window()
-                        .and_then(|window| window.performance())
-                        .map_or(0.0, |performance| performance.now());
+                    let now = page_now();
                     let at = now + f64::from(u32::from_le_bytes(*wait_ms));
                     receiver.borrow_mut().stream_start.at = Some(at);
                 }
@@ -6868,9 +6866,7 @@ fn connect(app: &Rc<RefCell<App>>) {
                         .map(u64::from_le_bytes)
                 };
                 // The frame clock, which the popup's countdown runs on.
-                let now = web_sys::window()
-                    .and_then(|window| window.performance())
-                    .map_or(0.0, |performance| performance.now());
+                let now = page_now();
                 if let (
                     Some(live),
                     Some(segments),
