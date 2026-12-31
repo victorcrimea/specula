@@ -6,6 +6,7 @@
 
 use std::collections::BTreeSet;
 use std::collections::VecDeque;
+use std::mem::size_of;
 
 use crate::wire::HEIGHT_UNITS_PER_METRE;
 
@@ -18,9 +19,11 @@ pub const WAVE_POINTS: usize = 14;
 /// f32 x 3 base, apex, splash and retreat positions, f32 x 2 the coast's
 /// perpendicular, f32 x 2 uv, f32 the wave's time offset and f32 its
 /// width (waves.wgsl takes as attributes what the engine sets per wave).
-pub const WAVE_VERTEX_SIZE: usize = 72;
+pub const WAVE_VERTEX_SIZE: usize = WAVE_FLOATS * size_of::<f32>();
 /// The rows of a wave, from the outermost in.
 pub const WAVE_ROWS: usize = 9;
+/// The engine leaves the innermost row pair undrawn.
+const WAVE_QUAD_ROWS: u32 = WAVE_ROWS as u32 - 2;
 /// The floats of a wave vertex; the 15th is its column `a`.
 pub const WAVE_FLOATS: usize = 18;
 
@@ -109,9 +112,10 @@ pub fn wave_mesh(waves: &[Wave]) -> (Vec<u8>, Vec<u32>) {
                 vertices.extend_from_slice(&value.to_le_bytes());
             }
             if let Some(before) = previous {
-                for rect in 0..7 {
+                for rect in 0..WAVE_QUAD_ROWS {
                     let at = before + rect;
-                    indices.extend_from_slice(&[at, at + 9, at + 1, at + 9, at + 10, at + 1]);
+                    let next = at + WAVE_ROWS as u32;
+                    indices.extend_from_slice(&[at, next, at + 1, next, next + 1, at + 1]);
                 }
             }
             previous = Some(first);
@@ -315,14 +319,14 @@ pub fn waves(map: &Heightmap, level: f32, waviness: f32, kind: &str) -> Vec<Wave
         }
     };
     let dot = |a: [f32; 2], b: [f32; 2]| a[0] * b[0] + a[1] * b[1];
-    // Offsets along the normal, and heights, of each of a wave's 9 rows
-    // at its four stages.
-    const PERP_BASE: [f32; 9] = [6.0, 6.05, 6.1, 6.2, 6.3, 6.4, 6.5, 6.6, 9.7];
-    const PERP_APEX: [f32; 9] = [2.0, 2.1, 2.2, 2.3, 2.4, 3.0, 3.3, 3.6, 9.5];
-    const PERP_SPLASH: [f32; 9] = [1.1, 0.7, -0.2, 0.0, 0.6, 1.3, 2.2, 3.6, 9.0];
-    const PERP_RETREAT: [f32; 9] = [2.0, 2.1, 1.2, 1.5, 1.7, 1.9, 2.7, 3.8, 9.0];
-    const HEIGHT_BASE: [f32; 9] = [0.0, 0.2, 0.5, 0.8, 0.9, 0.85, 0.6, 0.2, 0.0];
-    const HEIGHT_SPLASH: [f32; 9] = [-0.8, -0.4, 0.0, 0.1, 0.1, 0.03, 0.0, 0.0, 0.0];
+    // Offsets along the normal, and heights, of each of a wave's
+    // `WAVE_ROWS` rows at its four stages.
+    const PERP_BASE: [f32; WAVE_ROWS] = [6.0, 6.05, 6.1, 6.2, 6.3, 6.4, 6.5, 6.6, 9.7];
+    const PERP_APEX: [f32; WAVE_ROWS] = [2.0, 2.1, 2.2, 2.3, 2.4, 3.0, 3.3, 3.6, 9.5];
+    const PERP_SPLASH: [f32; WAVE_ROWS] = [1.1, 0.7, -0.2, 0.0, 0.6, 1.3, 2.2, 3.6, 9.0];
+    const PERP_RETREAT: [f32; WAVE_ROWS] = [2.0, 2.1, 1.2, 1.5, 1.7, 1.9, 2.7, 3.8, 9.0];
+    const HEIGHT_BASE: [f32; WAVE_ROWS] = [0.0, 0.2, 0.5, 0.8, 0.9, 0.85, 0.6, 0.2, 0.0];
+    const HEIGHT_SPLASH: [f32; WAVE_ROWS] = [-0.8, -0.4, 0.0, 0.1, 0.1, 0.03, 0.0, 0.0, 0.0];
     const BASE_HEIGHT: f32 = 0.04;
     for chain in &chains {
         let mut j = 0;
@@ -384,7 +388,7 @@ pub fn waves(map: &Heightmap, level: f32, waviness: f32, kind: &str) -> Vec<Wave
 
             let wave_offset = time_offset;
             time_offset += (random.next() % 100) as f32 / 25.0 + 4.0;
-            let mut columns: Vec<[[f32; 18]; 9]> = Vec::with_capacity(width);
+            let mut columns: Vec<[[f32; WAVE_FLOATS]; WAVE_ROWS]> = Vec::with_capacity(width);
             for a in 0..width {
                 let perp = perpendicular(chain, j, a);
                 let pos = chain[j + a];
@@ -399,8 +403,8 @@ pub fn waves(map: &Heightmap, level: f32, waviness: f32, kind: &str) -> Vec<Wave
                     [x, BASE_HEIGHT + height * sideness + level.max(ground), z]
                 };
                 // Rows from the outermost, the engine's point[8], in.
-                let mut column = [[0.0; 18]; 9];
-                for (row, t) in (0..9).rev().enumerate() {
+                let mut column = [[0.0; WAVE_FLOATS]; WAVE_ROWS];
+                for (row, t) in (0..WAVE_ROWS).rev().enumerate() {
                     let base = at(PERP_BASE[t] + outmost, HEIGHT_BASE[t]);
                     let apex = at(PERP_APEX[t] + outmost, HEIGHT_BASE[t]);
                     let splash = at(PERP_SPLASH[t] + outmost * sideness, HEIGHT_SPLASH[t]);
@@ -421,7 +425,7 @@ pub fn waves(map: &Heightmap, level: f32, waviness: f32, kind: &str) -> Vec<Wave
                         perp[0],
                         perp[1],
                         a as f32,
-                        (8 - t) as f32,
+                        (WAVE_ROWS - 1 - t) as f32,
                         wave_offset,
                         width as f32,
                     ];
