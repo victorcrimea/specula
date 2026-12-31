@@ -107,8 +107,8 @@ use crate::view::View;
 const USAGE: &str = "usage: specula-server [SOCKET] [--config FILE] \
                      [--slots N] [--registered-slots N] [--port-base PORT] [--max-observers N] [--admin-key KEY] \
                      [--delay SECONDS] [--history DIR] [--history-limit SIZE] [--usage DIR] \
-                     [--engine-dir DIR] [--stats-key KEY] [--metrics-address IP] \
-                     [--metrics-port PORT] [--wall-limit MINUTES] \
+                     [--engine-dir DIR] [--mod DIR]... [--stats-key KEY] \
+                     [--metrics-address IP] [--metrics-port PORT] [--wall-limit MINUTES] \
                      [--game-limit MINUTES] [--allow-ai-only] [--demo] \
                      [--compress-workers N] [--accounts FILE] \
                      [--discord-client-id ID --public-url URL]\n       \
@@ -2572,14 +2572,7 @@ struct Flags {
     public_url: Option<String>,
 }
 
-/// `[SOCKET] [--config FILE] [--slots N]
-/// [--port-base PORT] [--max-observers N] [--admin-key KEY]
-/// [--delay SECONDS] [--history DIR] [--history-limit SIZE] [--usage DIR]
-/// [--engine-dir DIR] [--mod DIR]... [--stats-key KEY] [--metrics-address IP]
-/// [--metrics-port PORT] [--wall-limit MINUTES]
-/// [--game-limit MINUTES] [--compress-workers N] [--accounts FILE]
-/// [--discord-client-id ID --public-url URL]`, in any order, or
-/// `--write-example-config PATH`.
+/// Parses the flags `USAGE` lists, in any order.
 fn parse_flags() -> Result<Flags, String> {
     let mut flags = Flags::default();
     let mut args = std::env::args().skip(1);
