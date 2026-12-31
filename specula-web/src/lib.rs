@@ -4847,11 +4847,7 @@ fn toggle_pause(app: &Rc<RefCell<App>>) {
         return;
     }
     let action = if app.own_pause() { "resume" } else { "pause" };
-    wasm_bindgen_futures::spawn_local(async move {
-        if let Err(error) = game_menu::post(action).await {
-            web_sys::console::error_1(&error.into());
-        }
-    });
+    post_logged(action, || {});
 }
 
 /// The Pause and Shift+Space hotkeys, and a press on the veil, which
@@ -5048,6 +5044,17 @@ fn cancel_message_box(app: &Rc<RefCell<App>>, no_button: bool) {
     }
 }
 
+/// Posts an action to the seat's uplink and logs a refusal.
+fn post_logged(action: impl Into<String>, then: impl FnOnce() + 'static) {
+    let action = action.into();
+    wasm_bindgen_futures::spawn_local(async move {
+        if let Err(error) = game_menu::post(&action).await {
+            web_sys::console::error_1(&error.into());
+        }
+        then();
+    });
+}
+
 /// Play this setup, with the seeds the question chose.
 fn copy_setup(app: &App, same: bool) {
     if let Some(dialog) = &app.match_settings
@@ -5078,11 +5085,7 @@ fn wire_message_box(app: &Rc<RefCell<App>>, window: &web_sys::Window) {
             }
             // The stream reports the defeat, which moves the page on.
             Some(Pending::Resign) | Some(Pending::ReturnQuestion) => {
-                wasm_bindgen_futures::spawn_local(async {
-                    if let Err(error) = game_menu::post("resign").await {
-                        web_sys::console::error_1(&error.into());
-                    }
-                })
+                post_logged("resign", || {});
             }
             // Vanilla's quit: the question whether the seat returns.
             Some(Pending::Exit) => {
@@ -5092,42 +5095,16 @@ fn wire_message_box(app: &Rc<RefCell<App>>, window: &web_sys::Window) {
             }
             // Reloaded either way: a game that had already ended shows its
             // end on the seat's stream, sooner than the observers' delay.
-            Some(Pending::EndGame) => wasm_bindgen_futures::spawn_local(async {
-                if let Err(error) = game_menu::post("end").await {
-                    web_sys::console::error_1(&error.into());
-                }
-                game_menu::reload();
-            }),
+            Some(Pending::EndGame) => post_logged("end", game_menu::reload),
             Some(Pending::Claim) | Some(Pending::ClaimOffer) => {
-                wasm_bindgen_futures::spawn_local(async {
-                    if let Err(error) = game_menu::post("claim").await {
-                        web_sys::console::error_1(&error.into());
-                    }
-                })
+                post_logged("claim", || {});
             }
-            Some(Pending::Kick(player)) => {
-                let action = format!("kick/{player}");
-                wasm_bindgen_futures::spawn_local(async move {
-                    if let Err(error) = game_menu::post(&action).await {
-                        web_sys::console::error_1(&error.into());
-                    }
-                })
-            }
+            Some(Pending::Kick(player)) => post_logged(format!("kick/{player}"), || {}),
             Some(Pending::Ban(player)) => {
-                let action = format!("kick/{player}?ban=true");
-                wasm_bindgen_futures::spawn_local(async move {
-                    if let Err(error) = game_menu::post(&action).await {
-                        web_sys::console::error_1(&error.into());
-                    }
-                })
+                post_logged(format!("kick/{player}?ban=true"), || {});
             }
             Some(Pending::BanMember(member)) => {
-                let action = format!("ban_member/{member}");
-                wasm_bindgen_futures::spawn_local(async move {
-                    if let Err(error) = game_menu::post(&action).await {
-                        web_sys::console::error_1(&error.into());
-                    }
-                })
+                post_logged(format!("ban_member/{member}"), || {});
             }
             Some(Pending::Kicked | Pending::Displaced) => game_menu::reload(),
             Some(Pending::CopySeeds) => copy_setup(&app, true),
