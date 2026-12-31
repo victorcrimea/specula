@@ -3565,7 +3565,7 @@ impl Hub {
             history.write_replay_zip(match_id, &zip, protect)
         });
         if let Some(log) = commands_ai {
-            let packed = crate::compress::compress(log, 22);
+            let packed = crate::compress::compress(log, BROTLI_WINDOW_BITS);
             self.store(&state, move |history, protect| {
                 history.write_commands_ai(match_id, &packed, protect)
             });
@@ -3983,7 +3983,7 @@ impl Hub {
             }
             self.store_meta(state, false);
             if let Some(json) = state.init_attributes.take() {
-                let packed = crate::compress::compress(&json, 22);
+                let packed = crate::compress::compress(&json, BROTLI_WINDOW_BITS);
                 let match_id = state.match_id;
                 self.store(state, move |history, protect| {
                     history.write_attributes(match_id, &packed, protect)

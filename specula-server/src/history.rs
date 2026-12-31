@@ -77,6 +77,9 @@ const ATTRIBUTES_FILE: &str = "attributes.json.br";
 pub const REPLAY_COMMANDS_AI: &str = "commands-ai.txt";
 /// The allocation unit sizes are rounded to before a write.
 const BLOCK: u64 = 4096;
+/// Eviction leaves the store under this percentage of the limit so that
+/// deletions come in batches rather than on every write.
+const EVICT_TARGET_PERCENT: u64 = 90;
 /// Vanilla lists a replay folder only with this file in it.
 pub const REPLAY_COMMANDS: &str = "commands.txt";
 pub const REPLAY_METADATA: &str = "metadata.json";
@@ -1085,7 +1088,7 @@ impl History {
     /// rather than on every write. Matches a human played in go last: a
     /// bot-only match can be rerun at will, a human's game cannot.
     fn evict(&mut self, incoming: u64, writing: u64, protect: &[u64]) {
-        let target = self.limit / 10 * 9;
+        let target = self.limit / 100 * EVICT_TARGET_PERCENT;
         let mut oldest: Vec<u64> = self
             .matches
             .keys()

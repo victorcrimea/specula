@@ -38,6 +38,9 @@ use crate::view::BROTLI_BUFFER_BYTES;
 /// Segments are decoded in the browser, one decoder per stream; a larger
 /// window would cost each 4 MiB more for little gain on 30 s of turns.
 const SEGMENT_WINDOW: u32 = 22;
+/// Cap preallocation from an untrusted count so a corrupt header cannot ask
+/// for an enormous index.
+const MAX_INDEX_PREALLOC: u64 = 1 << 20;
 /// Only the server reads the pack, and its files repeat across the match.
 const PACK_WINDOW: u32 = 24;
 
@@ -478,7 +481,7 @@ fn compress_at(bytes: &[u8], quality: u32, window: u32) -> Vec<u8> {
 
 pub fn decompress(bytes: &[u8]) -> io::Result<Vec<u8>> {
     let mut out = Vec::new();
-    brotli::Decompressor::new(bytes, 4096).read_to_end(&mut out)?;
+    brotli::Decompressor::new(bytes, BROTLI_BUFFER_BYTES).read_to_end(&mut out)?;
     Ok(out)
 }
 
@@ -517,7 +520,7 @@ fn read_varint_from(reader: &mut impl Read) -> io::Result<u64> {
 
 /// The keys a pack holds, decoding only its index.
 pub fn pack_keys(path: &Path) -> io::Result<Vec<u64>> {
-    let mut reader = brotli::Decompressor::new(fs::File::open(path)?, 4096);
+    let mut reader = brotli::Decompressor::new(fs::File::open(path)?, BROTLI_BUFFER_BYTES);
     Ok(read_index(&mut reader)?
         .into_iter()
         .map(|(key, _)| key)
@@ -526,7 +529,7 @@ pub fn pack_keys(path: &Path) -> io::Result<Vec<u64>> {
 
 fn read_index(reader: &mut impl Read) -> io::Result<Vec<(u64, u64)>> {
     let count = read_varint_from(reader)?;
-    let mut index = Vec::with_capacity(count.min(1 << 20) as usize);
+    let mut index = Vec::with_capacity(count.min(MAX_INDEX_PREALLOC) as usize);
     for _ in 0..count {
         let mut key = [0u8; 8];
         reader.read_exact(&mut key)?;
@@ -561,7 +564,7 @@ pub fn summary_entry(path: &Path, turn: u32) -> Option<Arc<[u8]>> {
         }
     }
     crate::metrics::cache("summary", false);
-    let mut reader = brotli::Decompressor::new(fs::File::open(path).ok()?, 4096);
+    let mut reader = brotli::Decompressor::new(fs::File::open(path).ok()?, BROTLI_BUFFER_BYTES);
     let index = read_index(&mut reader).ok()?;
     let mut skip = 0u64;
     let mut length = None;
@@ -602,7 +605,7 @@ struct Pack {
 impl Pack {
     fn parse(raw: &[u8]) -> io::Result<Pack> {
         let (count, mut at) = read_varint(raw)?;
-        let mut lengths = Vec::with_capacity(count.min(1 << 20) as usize);
+        let mut lengths = Vec::with_capacity(count.min(MAX_INDEX_PREALLOC) as usize);
         for _ in 0..count {
             let hash = raw
                 .get(at..at + 8)
