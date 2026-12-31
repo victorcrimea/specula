@@ -51,7 +51,7 @@ const COPIED_MS: i32 = 2000;
 /// Population caps from here on read "Unlimited" (`PopulationCap.js`).
 const UNLIMITED_POPULATION: f64 = 10000.0;
 /// The sliders' lowest value for the durations (`Sliders/*Duration.js`).
-const RELIC_DURATION_MIN: f64 = 0.0;
+const DURATION_MIN: f64 = 0.0;
 
 mod alerts;
 mod map_browser;
@@ -2796,7 +2796,7 @@ fn render_controls(page: &Page, view: &View) {
     let rise_max = if present(&rise, "max") {
         number(&rise, "max")
     } else {
-        60.0
+        number(catalog, "sea_level_rise_max")
     };
     range(
         "sea_level_rise",
@@ -2975,7 +2975,7 @@ fn render_controls(page: &Page, view: &View) {
         "relic_duration",
         relic,
         free,
-        RELIC_DURATION_MIN,
+        DURATION_MIN,
         number(catalog, "relic_duration_max"),
         number(&view.settings, "RelicDuration"),
     );
@@ -2989,7 +2989,7 @@ fn render_controls(page: &Page, view: &View) {
         "wonder_duration",
         flag(offer, "wonder"),
         free,
-        RELIC_DURATION_MIN,
+        DURATION_MIN,
         number(catalog, "wonder_duration_max"),
         number(&view.settings, "WonderDuration"),
     );
