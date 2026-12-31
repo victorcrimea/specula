@@ -14,6 +14,8 @@ struct Averages {
     cpu: Duration,
     at: Instant,
     loads: [f64; 3],
+    /// CPU used since the last scrape.
+    unscraped: Duration,
 }
 
 static LOADS: LazyLock<Mutex<HashMap<u32, Averages>>> =
@@ -48,6 +50,7 @@ pub fn track(pid: u32) {
             cpu: cpu(pid).unwrap_or_default(),
             at: Instant::now(),
             loads: [0.0; 3],
+            unscraped: Duration::ZERO,
         },
     );
 }
@@ -66,12 +69,14 @@ fn sample() {
         if dt <= 0.0 {
             continue;
         }
-        let busy = used.saturating_sub(averages.cpu).as_secs_f64() / dt;
+        let delta = used.saturating_sub(averages.cpu);
+        let busy = delta.as_secs_f64() / dt;
         for (load, window) in averages.loads.iter_mut().zip(WINDOWS) {
             let decay = (-dt / window).exp();
             *load = *load * decay + busy * (1.0 - decay);
         }
         averages.cpu = used;
+        averages.unscraped += delta;
         averages.at = now;
     }
 }
@@ -85,4 +90,22 @@ pub fn sample_forever() -> ! {
 
 pub fn load(pid: u32) -> Option<[f64; 3]> {
     LOADS.lock().unwrap().get(&pid).map(|found| found.loads)
+}
+
+/// The CPU time used since the last call, and the summed and largest RSS,
+/// over the tracked engines.
+pub fn totals() -> (Duration, i64, i64) {
+    let mut loads = LOADS.lock().unwrap();
+    let (mut used, mut total, mut largest) = (Duration::ZERO, 0, 0);
+    for (pid, averages) in loads.iter_mut() {
+        if let Some(cpu) = cpu(*pid) {
+            averages.unscraped += cpu.saturating_sub(averages.cpu);
+            averages.cpu = cpu;
+        }
+        used += std::mem::take(&mut averages.unscraped);
+        let rss = rss(*pid).unwrap_or(0);
+        total += rss;
+        largest = largest.max(rss);
+    }
+    (used, total, largest)
 }

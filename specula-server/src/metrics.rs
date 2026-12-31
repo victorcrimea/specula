@@ -5,9 +5,7 @@
 //! what a visitor sent, so no request can add series. Nothing is labelled by match: a dashboard shows the server, the
 //! history and the logs show a match.
 
-use std::collections::HashMap;
 use std::sync::LazyLock;
-use std::sync::Mutex;
 use std::time::Duration;
 use std::time::Instant;
 
@@ -717,10 +715,6 @@ static CHALLENGE_ENTRIES: LazyLock<IntGaugeVec> = LazyLock::new(|| {
     .unwrap()
 });
 
-/// The pid of every running engine and the CPU time it had used at the
-/// last scrape, so the counter grows by what each used since.
-static ENGINES: LazyLock<Mutex<HashMap<u32, Duration>>> = LazyLock::new(Mutex::default);
-
 /// The statics register on first use, so without this a scrape before the
 /// first event would be missing families rather than showing 0, and a
 /// labelled family would have no series to graph at all.
@@ -1099,10 +1093,6 @@ pub struct EngineGuard(u32);
 
 impl EngineGuard {
     pub fn new(pid: u32) -> Self {
-        ENGINES
-            .lock()
-            .unwrap()
-            .insert(pid, crate::engine_load::cpu(pid).unwrap_or_default());
         crate::engine_load::track(pid);
         ENGINES_RUNNING.inc();
         Self(pid)
@@ -1111,7 +1101,6 @@ impl EngineGuard {
 
 impl Drop for EngineGuard {
     fn drop(&mut self) {
-        ENGINES.lock().unwrap().remove(&self.0);
         crate::engine_load::untrack(self.0);
         ENGINES_RUNNING.dec();
     }
@@ -1128,17 +1117,8 @@ pub fn thread_panic(thread: &'static str) {
 /// What an engine used after the last scrape before its exit is lost: the
 /// process is reaped by then.
 fn refresh_engines() {
-    let mut engines = ENGINES.lock().unwrap();
-    let (mut total, mut largest) = (0, 0);
-    for (pid, seen) in engines.iter_mut() {
-        if let Some(cpu) = crate::engine_load::cpu(*pid) {
-            ENGINE_CPU.inc_by(cpu.saturating_sub(*seen).as_secs_f64());
-            *seen = cpu;
-        }
-        let rss = crate::engine_load::rss(*pid).unwrap_or(0);
-        total += rss;
-        largest = largest.max(rss);
-    }
+    let (used, total, largest) = crate::engine_load::totals();
+    ENGINE_CPU.inc_by(used.as_secs_f64());
     ENGINE_RSS.set(total);
     ENGINE_RSS_MAX.set(largest);
 }
