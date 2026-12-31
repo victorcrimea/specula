@@ -492,7 +492,7 @@ const SOUND_POSITION: u8 = 1;
 const SOUND_PLAYER: u8 = 2;
 const ANIMATION_ONCE: u8 = 1;
 /// The simulation's turn, in seconds.
-const TURN_SECS: f64 = 0.2;
+pub(crate) const TURN_SECS: f64 = 0.2;
 /// `PROJECTILE_DECAY_TIME`, plus a margin for the client's launch point,
 /// which moves the landing a little from the one reckoned here.
 const PROJECTILE_KEEP_SECS: f64 = 35.0;

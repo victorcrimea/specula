@@ -85,8 +85,8 @@ const META_FILE: &str = "meta.json";
 pub const TIMELINE_FILE: &str = "timeline.jsonl";
 pub const CHAT_LOG_FILE: &str = "chat-log.jsonl";
 /// A stored match without a `meta.json` is dated and sized from its files:
-/// 150 turns of 200 ms per segment.
-const SEGMENT_SECS: u32 = 30;
+/// `SEGMENT_TURNS` turns of `TURN_SECS` per segment.
+const SEGMENT_SECS: u32 = (crate::view::SEGMENT_TURNS as f64 * crate::view::TURN_SECS) as u32;
 
 struct Stored {
     /// Names the directory.
@@ -194,9 +194,8 @@ impl Meta {
 
     fn from_bytes(bytes: &[u8]) -> Option<Meta> {
         let value: serde_json::Value = serde_json::from_slice(bytes).ok()?;
-        let players = value
-            .get("players")?
-            .as_array()?
+        let entries = value.get("players")?.as_array()?;
+        let players = entries
             .iter()
             .filter_map(|entry| {
                 Some(MetaPlayer {
@@ -208,11 +207,7 @@ impl Meta {
             })
             .collect();
         Some(Meta {
-            ai_known: value
-                .get("players")?
-                .as_array()?
-                .iter()
-                .all(|entry| entry.get(3).is_some()),
+            ai_known: entries.iter().all(|entry| entry.get(3).is_some()),
             map_name: value.get("map")?.as_str().map(str::to_string),
             host: value.get("host")?.as_str()?.to_string(),
             players,
@@ -927,7 +922,7 @@ impl History {
         Ok(())
     }
 
-    /// The engine's replay, zipped as it is downloaded.
+    /// The replay zip `Hub::store_replay` built, in the form `/g/<id>/replay.zip` serves.
     pub fn write_replay_zip(
         &mut self,
         match_id: u64,
