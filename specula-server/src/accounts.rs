@@ -210,7 +210,6 @@ impl Accounts {
         })
     }
 
-    /// One line for the startup log.
     /// The anonymous visitor id in the `sv` cookie, none when it is an
     /// account's player id (which is no anonymous identity). For identity
     /// uses; usage logs stay on `usage::visitor`.
@@ -230,6 +229,7 @@ impl Accounts {
         self.enabled.is_some()
     }
 
+    /// One line for the startup log.
     pub fn summary(&self) -> String {
         match &self.enabled {
             Some(enabled) => format!(
