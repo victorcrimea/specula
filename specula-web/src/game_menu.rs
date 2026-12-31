@@ -145,7 +145,7 @@ impl GameMenu {
         control: Option<&Control>,
         own: Option<u8>,
     ) {
-        let no_time_left = pause_left_ms.is_some_and(|left| left < 1000.0) && !paused;
+        let no_time_left = crate::pause_exhausted(pause_left_ms) && !paused;
         let claim = !ended && control.is_some_and(|control| control.claim);
         let end = !ended && control.is_some_and(|control| control.end_allowed);
         let host = control

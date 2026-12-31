@@ -199,6 +199,12 @@ pub(crate) fn time_to_string(ms: f64) -> String {
 
 /// A pause budget under this counts as spent (D41).
 const MIN_PAUSE_LEFT_MS: f64 = 1000.0;
+
+/// Whether a seat's pause budget is spent.
+pub(crate) fn pause_exhausted(left: Option<f64>) -> bool {
+    left.is_some_and(|left| left < MIN_PAUSE_LEFT_MS)
+}
+
 /// How often a seat's growing terrain rebuilds the view: the terrain mesh
 /// and blends are made for the whole map at once.
 const TERRAIN_REBUILD_MS: f64 = 1000.0;
@@ -2740,7 +2746,7 @@ impl App {
         self.warn_on_leave()
             && self.scene.paused_by.is_empty()
             && !self.own_pause()
-            && self.own_pause_left().is_none_or(|left| left >= 1000.0)
+            && !pause_exhausted(self.own_pause_left())
     }
 
     /// The Menu as the pause, the feed and the control have it.
@@ -4873,11 +4879,7 @@ fn toggle_pause(app: &Rc<RefCell<App>>) {
     }
     // A seat that spent its budget cannot pause again; it can still resume
     // its own pause (D41).
-    if !app.own_pause()
-        && app
-            .own_pause_left()
-            .is_some_and(|left| left < MIN_PAUSE_LEFT_MS)
-    {
+    if !app.own_pause() && pause_exhausted(app.own_pause_left()) {
         return;
     }
     let action = if app.own_pause() { "resume" } else { "pause" };
