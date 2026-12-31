@@ -97,11 +97,11 @@ const LOS_TEXEL_EXPLORED: u32 = 127;
 /// What an explored vertex holds in the union. Visible as well, so the
 /// observers' view is lit there and sees projectiles over it, where a
 /// player's explored-only vertex would be dimmed.
+const UNION_STATE: u8 = LOS_EXPLORED | LOS_VISIBLE;
 /// Metres an AI's unit or structure is taken to see.
 const AI_SIGHT_UNIT: f32 = 40.0;
 const AI_SIGHT_STRUCTURE: f32 = 80.0;
-const UNION_STATE: u8 = LOS_EXPLORED | LOS_VISIBLE;
-/// `TERRAIN_TILE_SIZE` over `LOS_TILE_SIZE`: both are 4 m, so an LOS
+/// `LOS_TILE_SIZE` in metres; equal to `TERRAIN_TILE_SIZE`, so an LOS
 /// vertex is a terrain vertex.
 const LOS_TILE_SIZE: f32 = 4.0;
 /// Attack.js plays this animation while it shoots, which a projectile's
