@@ -2755,7 +2755,6 @@ impl Hub {
         self.state.lock().unwrap().match_id
     }
 
-    /// The engine's time notes, which the players record does not carry.
     /// The whole list of the engine's non-default control groups.
     pub fn set_control_groups(&self, groups: &[(u32, u32, u32)]) {
         let observer = &mut self.state.lock().unwrap().observer;
@@ -2765,6 +2764,7 @@ impl Hub {
             .collect();
     }
 
+    /// The engine's time notes, which the players record does not carry.
     pub fn set_time_notifications(&self, notes: Vec<TimeNote>) {
         let observer = &mut self.state.lock().unwrap().observer;
         let mut players = observer.players.clone();
@@ -3011,14 +3011,14 @@ impl Hub {
         }
     }
 
-    /// A line about the network (a seat left or rejoined, a kick or ban),
-    /// for every seat at once and the observers after the delay.
     /// Marks the match as ended by the server admin, before its engine is
     /// stopped, so the record the end writes says so.
     pub fn set_admin_ended(&self) {
         self.state.lock().unwrap().admin_ended = true;
     }
 
+    /// A line about the network (a seat left or rejoined, a kick or ban),
+    /// for every seat at once and the observers after the delay.
     pub fn notify_network(&self, json: String) {
         let mut state = self.state.lock().unwrap();
         if !state.has_turn || state.ended {
