@@ -173,9 +173,13 @@ pub(super) struct Seat {
     /// The player whose vision the seat is shown: its own, or a defeated
     /// seat's team proxy (`team_eyes`).
     eyes: u32,
-    /// The seat's detail state as the detail encoder reads it: lists, data
-    /// and the player table only grow, and its entities are last turn's.
-    details: Details,
+    /// The production lists the seat has been sent; they only grow within a
+    /// match.
+    lists: HashMap<u32, Vec<ProductionItem>>,
+    /// The data keys the seat has been sent; they only grow within a match.
+    data: BTreeMap<DataKey, u64>,
+    /// Last turn's entity groups, to find the ones that changed.
+    entities: HashMap<u32, EntityDetails>,
     /// The ids that had groups last turn.
     detailed: BTreeSet<u32>,
     /// Projectiles not yet in sight, and those sent, by the feed's id.
@@ -906,7 +910,9 @@ impl Seat {
             won: false,
             territory_seen: None,
             eyes: player,
-            details: Details::default(),
+            lists: HashMap::new(),
+            data: BTreeMap::new(),
+            entities: HashMap::new(),
             detailed: BTreeSet::new(),
             pending: BTreeMap::new(),
             sent_shots: HashSet::new(),
@@ -1137,7 +1143,7 @@ impl Seat {
     ) -> io::Result<()> {
         let feed = input.feed;
         if start {
-            self.details.entities.clear();
+            self.entities.clear();
         }
         let me = self.player as usize;
         let state = feed.players.players.get(me).map(|player| player.state);
@@ -1317,9 +1323,9 @@ impl Seat {
             input.ground,
             start,
         );
-        self.details.lists = std::mem::take(&mut details.lists);
-        self.details.data = std::mem::take(&mut details.data);
-        self.details.entities = std::mem::take(&mut details.entities);
+        self.lists = std::mem::take(&mut details.lists);
+        self.data = std::mem::take(&mut details.data);
+        self.entities = std::mem::take(&mut details.entities);
         let (visual, detail) = encoded?;
         let growth = (self.explored
             && (!self.grown.is_empty() || !self.union_told && self.union_side != 0))
@@ -1420,8 +1426,8 @@ impl Seat {
         let source = input.details;
         let players = &feed.players;
         let mut details = Details {
-            lists: std::mem::take(&mut self.details.lists),
-            data: std::mem::take(&mut self.details.data),
+            lists: std::mem::take(&mut self.lists),
+            data: std::mem::take(&mut self.data),
             ..Details::default()
         };
         // The templates, technologies and formations the seat is shown, for
@@ -1638,7 +1644,7 @@ impl Seat {
         details.changed = details
             .entities
             .iter()
-            .filter(|(id, groups)| self.details.entities.get(*id) != Some(*groups))
+            .filter(|(id, groups)| self.entities.get(*id) != Some(*groups))
             .map(|(id, _)| *id)
             .collect();
         details.gone = self
@@ -2234,7 +2240,6 @@ impl Seat {
     }
 }
 
-/// Both players are allies of each other (`Diplomacy.IsMutualAlly`).
 /// Whether every two active players are mutual allies exactly when they
 /// share a team, a player with no team being on a team of its own. A
 /// defeated player's stances are left out: the engine keeps them, and a
@@ -2256,6 +2261,7 @@ pub(super) fn alliances_follow_teams(players: &Players) -> bool {
     })
 }
 
+/// Both players are allies of each other (`Diplomacy.IsMutualAlly`).
 pub(super) fn mutual_ally(players: &Players, a: usize, b: usize) -> bool {
     let stance = |from: usize, to: usize| {
         players
