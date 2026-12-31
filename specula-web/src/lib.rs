@@ -6814,8 +6814,8 @@ pub fn close_code(event: &JsValue) -> u16 {
         .map_or(0, |code| code as u16)
 }
 
-/// The value of `name` in a `?a=1&b=2` query, undecoded; the values read
-/// here are hex digits and numbers.
+/// The value of `name` in a `?a=1&b=2` query, undecoded; a caller that
+/// needs the text decodes it.
 pub fn query_param(search: &str, name: &str) -> Option<String> {
     search
         .trim_start_matches('?')

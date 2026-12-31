@@ -1822,6 +1822,12 @@ fn start() -> Result<(), String> {
         let seated = crate::query_param(&search, "play").is_some();
         let tab_query = crate::query_param(&search, "tab")
             .filter(|_| seated)
+            .filter(|tab| {
+                tab.len() == 32
+                    && tab
+                        .bytes()
+                        .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+            })
             .map(|tab| format!("?tab={tab}"))
             .unwrap_or_default();
         let base = crate::query_param(&search, "base")
