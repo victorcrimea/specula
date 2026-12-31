@@ -1,7 +1,8 @@
 //! The random settings of a `--demo` match: a watchable AI-only game, with
 //! enough variety that the stream is not the same match again and again.
 
-use rand::RngCore;
+use rand::Rng;
+use rand::seq::SliceRandom;
 
 use super::Choice;
 use super::ObserverMode;
@@ -18,25 +19,16 @@ const WIDE_MAP_PLAYERS: usize = 6;
 const MAP_TRIES: usize = 20;
 const BOT: &str = "petra";
 
-fn below<R: RngCore + ?Sized>(rng: &mut R, bound: usize) -> usize {
-    (rng.next_u64() % bound.max(1) as u64) as usize
-}
-
-fn weighted<T: Clone, R: RngCore + ?Sized>(rng: &mut R, items: &[(T, u32)]) -> T {
-    let total: u32 = items.iter().map(|(_, weight)| weight).sum();
-    let mut roll = below(rng, total as usize) as u32;
-    for (item, weight) in items {
-        if roll < *weight {
-            return item.clone();
-        }
-        roll -= weight;
-    }
-    items[0].0.clone()
+fn weighted<T: Clone, R: Rng + ?Sized>(rng: &mut R, items: &[(T, u32)]) -> Result<T, String> {
+    items
+        .choose_weighted(rng, |(_, weight)| *weight)
+        .map(|(item, _)| item.clone())
+        .map_err(|error| error.to_string())
 }
 
 impl Settings {
     /// The settings of one demo match, for a map picked at random.
-    pub fn demo<R: RngCore + ?Sized>(
+    pub fn demo<R: Rng + ?Sized>(
         catalog: &Catalog,
         default_delay_secs: u32,
         rng: &mut R,
@@ -51,7 +43,7 @@ impl Settings {
         // The player cap is only known once the map is chosen, so try
         // maps until one is wide enough, and keep the last if none is.
         for attempt in 0..MAP_TRIES {
-            let map = maps[below(rng, maps.len())];
+            let map = maps[rng.gen_range(0..maps.len())];
             settings.apply(
                 catalog,
                 Change::BrowseMap {
@@ -68,8 +60,7 @@ impl Settings {
         let max = settings.player_count.max.min(demo.max_players);
         let low = demo.min_players.min(max);
         // The larger of two draws leans toward big matches.
-        let span = max - low + 1;
-        let players = low + below(rng, span).max(below(rng, span));
+        let players = rng.gen_range(low..=max).max(rng.gen_range(low..=max));
         if settings.map.kind == Some(MapType::Random) {
             settings.apply(catalog, Change::PlayerCount(players), &[])?;
         }
@@ -82,13 +73,13 @@ impl Settings {
                 .skip_while(|size| size.tiles != settings.map_size.default)
                 .nth(1)
                 .map(|size| size.tiles);
-            if let Some(tiles) = bigger.filter(|_| below(rng, 2) == 0) {
+            if let Some(tiles) = bigger.filter(|_| rng.gen_bool(0.5)) {
                 // A map with a fixed size refuses it; the default stands.
                 let _ = settings.apply(catalog, Change::MapSize(tiles), &[]);
             }
         }
 
-        let difficulty = demo.difficulties[below(rng, demo.difficulties.len())];
+        let difficulty = *demo.difficulties.choose(rng).ok_or("no demo difficulty")?;
         for index in 0..players {
             settings.apply(
                 catalog,
@@ -99,7 +90,7 @@ impl Settings {
                 &[],
             )?;
             settings.set_ai_difficulty(index, difficulty);
-            let behavior = AI_BEHAVIORS[below(rng, AI_BEHAVIORS.len())];
+            let behavior = AI_BEHAVIORS[rng.gen_range(0..AI_BEHAVIORS.len())];
             settings.set_ai_behavior(index, behavior.to_string());
             settings.apply(
                 catalog,
@@ -111,12 +102,10 @@ impl Settings {
             )?;
         }
 
-        let teams = weighted(rng, &demo.team_counts);
+        let teams = weighted(rng, &demo.team_counts)?;
         // Shuffled, so a team is not always the first slots.
         let mut order: Vec<usize> = (0..players).collect();
-        for at in (1..order.len()).rev() {
-            order.swap(at, below(rng, at + 1));
-        }
+        order.shuffle(rng);
         for (rank, index) in order.into_iter().enumerate() {
             let locked = settings.player_team.locked.get(index) == Some(&true);
             if teams > 0 && !locked && players >= 2 * teams as usize {
@@ -128,9 +117,9 @@ impl Settings {
         }
 
         // Scenario-like maps refuse these; the engine defaults then stand.
-        let resources = weighted(rng, &demo.resources);
+        let resources = weighted(rng, &demo.resources)?;
         let _ = settings.apply(catalog, Change::StartingResources(resources), &[]);
-        let population = weighted(rng, &demo.population);
+        let population = weighted(rng, &demo.population)?;
         let _ = settings.apply(catalog, Change::PopulationCapType(population), &[]);
 
         // Off first: the default conquest keeps Civic Centers disabled
