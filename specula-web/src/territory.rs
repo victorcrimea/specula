@@ -31,6 +31,10 @@ const ALPHA_MAX: u8 = 0xC0;
 const ALPHA_FALLOFF: i32 = 0x20;
 /// `InterpolatePointsRNS`' default.
 const SEGMENT_SAMPLES: usize = 4;
+/// TexturedLineRData's guard against dividing by a zero-length miter.
+const MITER_EPSILON: f32 = 0.000001;
+/// The shader's pulse repeats every second; two keeps f32 precise.
+const BLINK_PERIOD_SECONDS: f64 = 2.0;
 /// `OverlayRenderer::OVERLAY_VOFFSET`, in metres along the ground normal.
 pub const OVERLAY_VOFFSET: f32 = 0.2;
 /// The narrowest a ground line is drawn, in CSS pixels.
@@ -430,7 +434,7 @@ pub fn ribbon(
             normal,
         );
         let length = dot3(miter, cross(ahead, normal));
-        if length.abs() > 0.000001 {
+        if length.abs() > MITER_EPSILON {
             miter = miter.map(|value| value / length);
         }
         let lifted = [
@@ -546,7 +550,7 @@ pub fn open_ribbon(
             normal,
         );
         let length = dot3(miter, cross(ahead, normal));
-        if length.abs() > 0.000001 {
+        if length.abs() > MITER_EPSILON {
             miter = miter.map(|value| value / length);
         }
         let lifted = [
@@ -606,7 +610,7 @@ fn cap_vertex_count(cap: u8) -> u32 {
     match cap {
         CAP_ROUND => ROUND_CAP_POINTS + 1,
         CAP_SHARP => SHARP_CAP_POINTS + 1,
-        CAP_SQUARE => 5,
+        CAP_SQUARE => SQUARE_CAP_POINTS + 1,
         _ => 0,
     }
 }
@@ -615,6 +619,15 @@ fn cap_vertex_count(cap: u8) -> u32 {
 /// sharp cap's single point ahead.
 const ROUND_CAP_POINTS: u32 = 8;
 const SHARP_CAP_POINTS: u32 = 3;
+/// A square cap's four corners; the centre is added as for the others.
+const SQUARE_CAP_POINTS: u32 = 4;
+/// A sharp cap's point is pushed further out to look sharper.
+const SHARP_CAP_RADIUS_SCALE: f32 = 1.5;
+/// A nudge so the sharp cap's texture meets the corners.
+const SHARP_CAP_CENTER_U: f32 = 0.480;
+/// The square cap's ahead corners' v coordinates.
+const SQUARE_CAP_V1: f32 = 0.33333;
+const SQUARE_CAP_V2: f32 = 0.66666;
 
 /// `CTexturedLineRData::CreateLineCap`; its vertices start at `offset`.
 #[allow(clippy::too_many_arguments)]
@@ -639,7 +652,11 @@ fn line_cap(
             let (points, radius, center_u) = if cap == CAP_SHARP {
                 // A point ahead, pushed further out to look sharper, and a
                 // nudge so the texture meets the corners.
-                (SHARP_CAP_POINTS, thickness * 1.5, 0.480)
+                (
+                    SHARP_CAP_POINTS,
+                    thickness * SHARP_CAP_RADIUS_SCALE,
+                    SHARP_CAP_CENTER_U,
+                )
             } else {
                 (ROUND_CAP_POINTS, thickness, 0.5)
             };
@@ -662,8 +679,8 @@ fn line_cap(
             let ahead = direction.map(|value| value * thickness);
             push(center, none, [0.5, 0.5]);
             push(corner2, none, [0.0, 0.0]);
-            push(add3(corner2, ahead), none, [0.0, 0.33333]);
-            push(add3(corner1, ahead), none, [0.0, 0.66666]);
+            push(add3(corner2, ahead), none, [0.0, SQUARE_CAP_V1]);
+            push(add3(corner1, ahead), none, [0.0, SQUARE_CAP_V2]);
             push(corner1, none, [0.0, 1.0]);
             for i in 1..4 {
                 indices.extend_from_slice(&[offset, offset + i, offset + i + 1]);
@@ -1002,7 +1019,7 @@ impl Borders {
 /// `CCmpTerritoryManager::Interpolate`'s blink period, for a clock that
 /// stays precise in f32.
 pub fn blink_seconds(milliseconds: f64) -> f32 {
-    ((milliseconds / 1000.0) % 2.0) as f32
+    ((milliseconds / 1000.0) % BLINK_PERIOD_SECONDS) as f32
 }
 
 /// (width, height, base RGBA8, mask RGBA8).

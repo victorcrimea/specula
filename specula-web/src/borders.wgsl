@@ -57,6 +57,13 @@ const FULL_WIDEN: f32 = 3.0;
 const RIM: vec3<f32> = vec3<f32>(60.0 / 255.0, 60.0 / 255.0, 60.0 / 255.0);
 // Lets a little terrain show through the plain line.
 const FAR_ALPHA: f32 = 0.85;
+// CCmpTerritoryManager::Interpolate's blink pulse: the minimum alpha and
+// the swing above it.
+const BLINK_MIN_ALPHA: f32 = 0.2;
+const BLINK_SWING: f32 = 0.8;
+// The texture's dark outer rim starts and reaches full strength here in u.
+const RIM_START: f32 = 0.85;
+const RIM_END: f32 = 0.95;
 
 struct Varyings {
     @builtin(position) position: vec4<f32>,
@@ -91,7 +98,7 @@ fn vs_main(
     out.far = clamp((half_width / THICKNESS - 1.0) / (FULL_WIDEN - 1.0), 0.0, 1.0);
     out.uv = uv;
     // CCmpTerritoryManager::Interpolate.
-    let pulse = 0.2 + 0.8 * abs(cos(params.misc.z * PI));
+    let pulse = BLINK_MIN_ALPHA + BLINK_SWING * abs(cos(params.misc.z * PI));
     out.color = vec4<f32>(color.rgb, color.a * select(1.0, pulse, blinking > 0.5));
     return out;
 }
@@ -101,7 +108,7 @@ fn fs_main(in: Varyings) -> @location(0) vec4<f32> {
     let base = textureSample(base_texture, border_sampler, in.uv);
     let mask = textureSample(mask_texture, border_sampler, in.uv);
     let near = vec4<f32>(mix(base.rgb, in.color.rgb, mask.r), in.color.a * base.a);
-    let rim = smoothstep(0.85, 0.95, in.uv.x);
+    let rim = smoothstep(RIM_START, RIM_END, in.uv.x);
     let far = vec4<f32>(mix(in.color.rgb, RIM, rim), in.color.a * FAR_ALPHA);
     let color = mix(near, far, in.far);
     return vec4<f32>(color.rgb * los_at(in.world), color.a);
