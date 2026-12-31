@@ -1877,18 +1877,12 @@ impl GarrisonPanel {
                     lang::translate(
                         "Single-click to unload 1. Shift-click to unload all of this type.",
                     ),
-                    lang::format(
-                        &lang::translate("Player: %(playername)s"),
-                        &[("playername", player_name(scene, owner))],
-                    ),
+                    player_line(scene, owner),
                 ])
             } else {
                 join_lines(vec![
                     template_names(scene, template),
-                    lang::format(
-                        &lang::translate("Player: %(playername)s"),
-                        &[("playername", player_name(scene, owner))],
-                    ),
+                    player_line(scene, owner),
                 ])
             };
             cell.button.tooltip(&tooltip);
@@ -3382,6 +3376,13 @@ fn player_name(scene: &Scene, owner: i32) -> &str {
         .map_or("", |player| player.name.as_str())
 }
 
+fn player_line(scene: &Scene, owner: i32) -> String {
+    lang::format(
+        &lang::translate("Player: %(playername)s"),
+        &[("playername", player_name(scene, owner))],
+    )
+}
+
 /// The resources of `carrying` and of a trader's goods, by type in the
 /// order first met, as `setupButton` and `calculateCarriedResources` sum
 /// them.
@@ -3424,7 +3425,8 @@ fn group_tooltip(scene: &Scene, template: u32, owner: i32, ids: &[u32]) -> Strin
                 .join(" "),
         );
     }
-    tooltip.push_str(&format!("\nPlayer: {}", player_name(scene, owner)));
+    tooltip.push('\n');
+    tooltip.push_str(&player_line(scene, owner));
     tooltip
 }
 
@@ -3448,29 +3450,39 @@ fn units_tooltip(scene: &Scene, entities: &[u32]) -> String {
         carried
             .iter()
             .filter(|(_, amount)| *amount != 0)
-            .map(|(code, amount)| format!("{} {amount}", tooltip::resource_icon(code)))
+            .map(|(code, amount)| {
+                lang::format(
+                    &lang::translate("%(type)s %(amount)s"),
+                    &[
+                        ("type", &tooltip::resource_icon(code)),
+                        ("amount", &amount.to_string()),
+                    ],
+                )
+            })
             .collect::<Vec<_>>()
             .join("  ")
     };
     let mut tooltip = String::new();
     if garrison_size > 0 {
-        tooltip = format!(
-            "{}: {}\n",
-            tooltip::header_font(&lang::translate("Garrison Size")),
-            tooltip::body_font(&garrison_size.to_string())
+        let label = tooltip::header_font(&lang::translate("Garrison Size"));
+        let details = tooltip::body_font(&garrison_size.to_string());
+        tooltip = lang::format(
+            &lang::translate("%(label)s: %(details)s\n"),
+            &[("label", &label), ("details", &details)],
         );
     }
     if !carried.is_empty() {
         // Vanilla overwrites the garrison line here; keep both.
-        tooltip.push_str(&format!(
-            "{} {}\n",
-            tooltip::header_font(&lang::translate("Carrying:")),
-            tooltip::body_font(&list(&carried))
+        let label = tooltip::header_font(&lang::translate("Carrying:"));
+        let details = tooltip::body_font(&list(&carried));
+        tooltip.push_str(&lang::format(
+            &lang::translate("%(label)s %(details)s\n"),
+            &[("label", &label), ("details", &details)],
         ));
-        tooltip.push_str(&format!(
-            "{} {}",
-            tooltip::header_font(&lang::translate("Loot:")),
-            tooltip::body_font(&list(&carried))
+        let label = tooltip::header_font(&lang::translate("Loot:"));
+        tooltip.push_str(&lang::format(
+            &lang::translate("%(label)s %(details)s"),
+            &[("label", &label), ("details", &details)],
         ));
     }
     tooltip
