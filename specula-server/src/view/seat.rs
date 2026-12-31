@@ -60,6 +60,7 @@ use crate::feed::LOS_VISIBLE;
 use crate::feed::Launch;
 use crate::feed::Mirage;
 use crate::feed::Note;
+use crate::feed::PLACEMENT_WALL_PIECE;
 use crate::feed::PLAYER_ACTIVE;
 use crate::feed::PLAYER_DEFEATED;
 use crate::feed::PLAYER_WON;
@@ -89,6 +90,7 @@ const TERRAIN_TILES_PER_TERRITORY_TILE: usize = 2;
 /// `CLOSTexture`'s 7-tap blur, and the texel value its `getLOS` turns
 /// black below: 0.03 of 255, so 7 is black and 8 is not.
 const BLUR: [u32; 7] = [1, 6, 15, 20, 15, 6, 1];
+const BLUR_SUM: u32 = 64; // sum of the BLUR weights
 const BLACK_BELOW: u8 = 8;
 const LOS_TEXEL_VISIBLE: u32 = 255;
 const LOS_TEXEL_EXPLORED: u32 = 127;
@@ -140,7 +142,7 @@ impl SeatWater {
             size: terrain.tiles_per_side,
             heights: &terrain.heights,
         };
-        let level = terrain.water_level as f32 / 65536.0;
+        let level = terrain.water_level as f32 / crate::wire::FIXED_ONE as f32;
         let water = &terrain.water;
         SeatWater {
             wind: shore::wind_strength(&map, level, water.wind_angle),
@@ -619,11 +621,11 @@ impl Revealed {
                     .iter()
                     .enumerate()
                     .filter_map(|(k, weight)| {
-                        let x = (i + k).checked_sub(3).filter(|x| *x < side)?;
+                        let x = (i + k).checked_sub(BLUR.len() / 2).filter(|x| *x < side)?;
                         Some(weight * texel(los[j * side + x]))
                     })
                     .sum();
-                self.horizontal[j * side + i] = sum / 64;
+                self.horizontal[j * side + i] = sum / BLUR_SUM;
             }
         }
         self.lit.clear();
@@ -634,11 +636,11 @@ impl Revealed {
                     .iter()
                     .enumerate()
                     .filter_map(|(k, weight)| {
-                        let z = (j + k).checked_sub(3).filter(|z| *z < side)?;
+                        let z = (j + k).checked_sub(BLUR.len() / 2).filter(|z| *z < side)?;
                         Some(weight * self.horizontal[z * side + i])
                     })
                     .sum();
-                self.lit[j * side + i] = sum / 64 >= u32::from(BLACK_BELOW);
+                self.lit[j * side + i] = sum / BLUR_SUM >= u32::from(BLACK_BELOW);
             }
         }
         for j in 0..size {
@@ -1011,8 +1013,9 @@ impl Seat {
             {
                 continue;
             }
-            let vertex =
-                |fixed: i32| (f64::from(fixed) / 65536.0 / f64::from(LOS_TILE_SIZE)).round() as i32;
+            let vertex = |fixed: i32| {
+                (fixed as f64 / crate::wire::FIXED_ONE / f64::from(LOS_TILE_SIZE)).round() as i32
+            };
             let center = (vertex(entity.x), vertex(entity.z));
             if self.ai_marked.get(&entity.id) == Some(&center) {
                 continue;
@@ -1054,7 +1057,7 @@ impl Seat {
         }
         let side = self.union_side;
         let vertex = |fixed: i32| {
-            let metres = f64::from(fixed) / 65536.0;
+            let metres = f64::from(fixed) / crate::wire::FIXED_ONE;
             ((metres / f64::from(LOS_TILE_SIZE)).round().max(0.0) as usize).min(side - 1)
         };
         self.union[vertex(entity.z) * side + vertex(entity.x)] != 0
@@ -1226,7 +1229,7 @@ impl Seat {
                     .items
                     .get(entity.template as usize)
                     .and_then(|template| template.details.as_ref())
-                    .is_some_and(|details| details.placement_flags & 2 != 0);
+                    .is_some_and(|details| details.placement_flags & PLACEMENT_WALL_PIECE != 0);
             if wall_piece {
                 let [group, group2] = feed
                     .control_groups
@@ -2303,7 +2306,7 @@ fn selections(
 /// the turn the client draws with this turn's LOS: from `age - 1` to `age`
 /// turns after its launch, in flight or lying at its target.
 fn in_flight_sight(launch: &Launch, age: u32, grid: &[u8], side: usize) -> bool {
-    let metres = |raw: i32| f64::from(raw) / 65536.0;
+    let metres = |raw: i32| f64::from(raw) / crate::wire::FIXED_ONE;
     let (x0, z0) = (metres(launch.launch[0]), metres(launch.launch[2]));
     let (x1, z1) = (metres(launch.target[0]), metres(launch.target[2]));
     let flight = flight_secs(launch);

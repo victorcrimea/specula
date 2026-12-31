@@ -10,8 +10,6 @@ use crate::view::Thumb;
 const SHALLOW_WATER: [f32; 3] = [112.0, 152.0, 192.0];
 const DEEP_WATER: [f32; 3] = [80.0, 120.0, 160.0];
 const HEIGHT_UNITS_PER_METRE: f32 = 92.0;
-/// Raw 16.16 fixed point.
-const FIXED_ONE: f32 = 65536.0;
 const OWNER_MASK: u8 = 0x1F;
 const TERRITORY_FILL: f32 = 0.30;
 const TERRITORY_BORDER: f32 = 0.60;
@@ -41,7 +39,7 @@ pub fn render(thumb: &Thumb, terrain: &Terrain) -> Option<Vec<u8>> {
     let height = |i: usize, j: usize| {
         f32::from(terrain.heights[j.min(tiles) * vertices + i.min(tiles)]) / HEIGHT_UNITS_PER_METRE
     };
-    let water = terrain.water_level as f32 / FIXED_ONE;
+    let water = terrain.water_level as f32 / crate::wire::FIXED_ONE as f32;
     let length = (LIGHT[0] * LIGHT[0] + LIGHT[1] * LIGHT[1] + LIGHT[2] * LIGHT[2]).sqrt();
 
     let mut rgb = vec![0u8; size * size * 3];

@@ -99,6 +99,12 @@ const DETAIL_STATUS_EFFECTS: u32 = 1 << 30;
 const NO_LIMIT: u16 = 0xFFFF;
 const QUEUE_UNIT: u8 = 0;
 const QUEUE_TECHNOLOGY: u8 = 1;
+pub const PLACEMENT_WALL_PIECE: u8 = 2; // wire value of the WallPiece flag
+const OBSTRUCTION_STATIC: u8 = 1; // ObstructionKind wire values
+const OBSTRUCTION_UNIT: u8 = 2;
+const OBSTRUCTION_CLUSTER: u8 = 3;
+const SUMMARY_FINAL: u8 = 1; // summary record flag bit
+const SHARED_DROPSITES: u8 = 1; // shared dropsites flag bit
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Entity {
@@ -129,11 +135,12 @@ pub struct Entity {
 /// `LosVisibility`; 1 is FOGGED.
 pub const HIDDEN: u32 = 0;
 pub const VISIBLE: u32 = 2;
+const VISIBILITY_BITS: usize = 2; // two bits per player
 
 /// Player p's `LosVisibility` in a visibility mask.
 pub fn visibility_of(mask: u32, player: usize) -> u32 {
     if player < 16 {
-        (mask >> (2 * player)) & 3
+        (mask >> (VISIBILITY_BITS * player)) & ((1 << VISIBILITY_BITS) - 1)
     } else {
         HIDDEN
     }
@@ -1624,7 +1631,7 @@ fn decode_summary(payload: &[u8]) -> io::Result<Record> {
     let full = full.ok_or_else(|| invalid("summary without the full view"))?;
     Ok(Record::Summary(Summary {
         turn,
-        is_final: flags & 1 != 0,
+        is_final: flags & SUMMARY_FINAL != 0,
         full,
         seats,
     }))
@@ -1789,9 +1796,9 @@ fn decode_template_details(payload: &[u8]) -> io::Result<Record> {
             clusters.push([cursor.i32()?, cursor.i32()?, cursor.i32()?, cursor.i32()?]);
         }
         let kind = match kind {
-            1 => Some(ObstructionKind::Static),
-            2 => Some(ObstructionKind::Unit),
-            3 => Some(ObstructionKind::Cluster),
+            OBSTRUCTION_STATIC => Some(ObstructionKind::Static),
+            OBSTRUCTION_UNIT => Some(ObstructionKind::Unit),
+            OBSTRUCTION_CLUSTER => Some(ObstructionKind::Cluster),
             _ => None,
         };
         details.obstruction = kind.map(|kind| Obstruction {
@@ -2220,7 +2227,7 @@ fn decode_player_gui_fields(
     }
     if limits {
         for player in &mut players {
-            player.shared_dropsites = cursor.u8()? & 1 != 0;
+            player.shared_dropsites = cursor.u8()? & SHARED_DROPSITES != 0;
             player.limits.categories = (0..cursor.u16()?)
                 .map(|_| {
                     Ok(LimitCategory {

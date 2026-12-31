@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 /// 16.16 fixed point: 4096 raw units are 1/16 m.
 const POSITION_STEP: i32 = 4096;
+pub const FIXED_ONE: f64 = 65536.0; // the engine's 16.16 fixed-point unit scale
 
 /// Raw 16.16 metres to 1/16 m, rounded to the nearest step.
 pub fn quantize_position(raw: i32) -> i32 {
@@ -12,7 +13,7 @@ pub fn quantize_position(raw: i32) -> i32 {
 
 /// Raw 16.16 radians to 1/256 turn.
 pub fn quantize_angle(raw: i32) -> u8 {
-    let turns = f64::from(raw) / 65536.0 / std::f64::consts::TAU;
+    let turns = f64::from(raw) / FIXED_ONE / std::f64::consts::TAU;
     (turns * 256.0).round().rem_euclid(256.0) as u8
 }
 

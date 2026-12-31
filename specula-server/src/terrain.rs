@@ -135,7 +135,7 @@ pub fn encode_partial(terrain: &Terrain, revision: u32, reveal: &[u8]) -> Vec<u8
 fn write_header(out: &mut Writer, terrain: &Terrain) {
     out.u8(TERRAIN_VERSION);
     out.u32(terrain.tiles_per_side);
-    out.f32(terrain.water_level as f32 / 65536.0);
+    out.f32(terrain.water_level as f32 / crate::wire::FIXED_ONE as f32);
     out.f32(terrain.shallow_depth);
     out.u8(u8::from(terrain.circular));
     let light = &terrain.light;
