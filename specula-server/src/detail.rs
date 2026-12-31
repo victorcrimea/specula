@@ -572,16 +572,6 @@ impl DetailEncoder {
             self.lists.push(list.clone());
         }
         let sample = turn.is_multiple_of(SLOW_TURNS);
-        let mut candidates: BTreeSet<u32> = details.changed.iter().copied().collect();
-        candidates.extend(
-            self.sent
-                .iter()
-                .filter(|(_, sent)| sent.bases.iter().any(Option::is_some))
-                .map(|(id, _)| *id),
-        );
-        if sample {
-            candidates.extend(std::mem::take(&mut self.pending_slow));
-        }
         // A viewer finds a group left out by the entity's template, which
         // it can no longer look up once the entity leaves the visual stream
         // (garrisoned), so those groups go out explicitly then.
@@ -591,7 +581,18 @@ impl DetailEncoder {
             .filter(|(id, sent)| sent.defaulted != 0 && !in_visual(**id))
             .map(|(id, sent)| (*id, sent.defaulted))
             .collect();
-        candidates.extend(leaving.keys());
+        let mut full: BTreeSet<u32> = details.changed.iter().copied().collect();
+        if sample {
+            full.extend(std::mem::take(&mut self.pending_slow));
+        }
+        full.extend(leaving.keys());
+        let mut candidates = full.clone();
+        candidates.extend(
+            self.sent
+                .iter()
+                .filter(|(_, sent)| sent.bases.iter().flatten().any(|base| base.running))
+                .map(|(id, _)| *id),
+        );
         let mut out = Writer::default();
         out.u8(MESSAGE_DELTA);
         out.varint(u64::from(turn));
@@ -623,7 +624,11 @@ impl DetailEncoder {
             let mut cleared = 0u64;
             let mut groups = Writer::default();
             let forced = leaving.get(&id).copied().unwrap_or(0);
+            let all_slots = full.contains(&id);
             for slot in 0..SLOTS {
+                if !all_slots && !is_reckoned(slot) {
+                    continue;
+                }
                 let force = forced & 1 << slot != 0;
                 let held = |encoder: &Self| {
                     encoder
