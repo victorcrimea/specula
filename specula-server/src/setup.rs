@@ -308,6 +308,27 @@ impl SetupRoom {
         self.bump();
     }
 
+    /// Kicks a member from the seats and the room's reservations, then resets
+    /// what the change invalidates. The caller bumps after dropping the lock.
+    fn kick_locked(
+        inner: &mut RoomInner,
+        catalog: &Catalog,
+        seats: &Seats,
+        target: &str,
+        ban: bool,
+    ) -> Result<(), &'static str> {
+        seats.kick(target, ban)?;
+        let RoomInner {
+            settings, reserved, ..
+        } = &mut *inner;
+        reserved.retain(|hold| hold.cookie != target);
+        settings.on_seated(catalog, &seats.players());
+        seats.reset_ready();
+        seats.force_host_stay();
+        prune(inner, seats);
+        Ok(())
+    }
+
     /// The server admin's kick (D55), as the host's but of anyone but the
     /// host, whose setup the admin closes instead.
     pub fn admin_kick(
@@ -321,15 +342,7 @@ impl SetupRoom {
         if inner.phase != Phase::Open {
             return Err("the setup is closed");
         }
-        seats.kick(target, ban)?;
-        let RoomInner {
-            settings, reserved, ..
-        } = &mut *inner;
-        reserved.retain(|hold| hold.cookie != target);
-        settings.on_seated(catalog, &seats.players());
-        seats.reset_ready();
-        seats.force_host_stay();
-        prune(&mut inner, seats);
+        Self::kick_locked(&mut inner, catalog, seats, target, ban)?;
         drop(inner);
         self.bump();
         Ok(())
@@ -516,9 +529,10 @@ impl SetupRoom {
                     return Err("only the host kicks");
                 }
                 let target = seats.cookie_at(member).ok_or("no such member")?;
-                seats.kick(&target, ban)?;
-                reserved.retain(|hold| hold.cookie != target);
-                settings.on_seated(catalog, &seats.players());
+                Self::kick_locked(&mut inner, catalog, seats, &target, ban)?;
+                drop(inner);
+                self.bump();
+                return Ok(());
             }
             // The registry starts the game.
             Request::Launch => return Err("not a room's request"),
