@@ -5863,7 +5863,6 @@ impl View for Field {
 }
 
 impl Field {
-    /// Instanced model draws, the pipeline and the groups below 2 set.
     /// The ground's base and blend passes with `scene`'s pipelines, the
     /// view's group set.
     fn draw_ground(&self, pass: &mut wgpu::RenderPass, scene: &ScenePipelines) {
@@ -5915,6 +5914,7 @@ impl Field {
         self.draw_models(pass, draws, &self.instances);
     }
 
+    /// Instanced model draws, the pipeline and the groups below 2 set.
     fn draw_models(
         &self,
         pass: &mut wgpu::RenderPass,
@@ -6251,7 +6251,6 @@ fn now() -> f64 {
         .map_or(0.0, |performance| performance.now())
 }
 
-/// What every model of one entity shares this frame.
 /// Who a projectile or impact actor belongs to, and its animation time
 /// in ms.
 struct ShotPlace {
@@ -6266,6 +6265,7 @@ struct ShotPlace {
     progress: f32,
 }
 
+/// What every model of one entity shares this frame.
 struct EntityState {
     dot: Dot,
     turn: u32,
