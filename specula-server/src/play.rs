@@ -115,6 +115,18 @@ const RESIGN_JSON: &str = r#"{"type":"resign"}"#;
 /// stream carries it as any pause.
 const START_HOLD_PAUSER: u8 = 0;
 
+/// One uplink record: its kind, payload length and payload.
+fn uplink_record(kind: u8, payload: &[u8]) -> Vec<u8> {
+    let Ok(length) = u32::try_from(payload.len()) else {
+        return Vec::new();
+    };
+    let mut record = Vec::with_capacity(5 + payload.len());
+    record.push(kind);
+    record.extend_from_slice(&length.to_le_bytes());
+    record.extend_from_slice(payload);
+    record
+}
+
 /// What the player's page reads: whether a game is running and is the
 /// visitor's, whether its seat is defeated and whether the visitor's last
 /// game can be repeated.
@@ -759,7 +771,7 @@ impl Play {
             }
         }
         for (player, on) in changes {
-            let record = [UPLINK_PAUSE, 2, 0, 0, 0, player, u8::from(on)];
+            let record = uplink_record(UPLINK_PAUSE, &[player, u8::from(on)]);
             self.write_uplink(&record);
         }
         if let Some(entries) = report {
@@ -851,7 +863,7 @@ impl Play {
             "game {generation}: start hold {}",
             if on { "on" } else { "off" }
         );
-        let record = [UPLINK_PAUSE, 2, 0, 0, 0, START_HOLD_PAUSER, u8::from(on)];
+        let record = uplink_record(UPLINK_PAUSE, &[START_HOLD_PAUSER, u8::from(on)]);
         self.write_uplink(&record);
     }
 
@@ -1536,7 +1548,7 @@ impl Play {
                     Ok(())
                 });
                 let turn = self.hub.turn();
-                self.write_uplink(&[UPLINK_SUMMARY, 0, 0, 0, 0]);
+                self.write_uplink(&uplink_record(UPLINK_SUMMARY, &[]));
                 self.control.lock().unwrap().limit = Some(LimitPhase::Asked {
                     since: Instant::now(),
                     turn,
@@ -1678,10 +1690,11 @@ impl Play {
             return;
         };
         *self.metadata_saved.0.lock().unwrap() = false;
-        let asked = inner
-            .uplink
-            .as_mut()
-            .is_some_and(|uplink| uplink.write_all(&[UPLINK_METADATA, 0, 0, 0, 0]).is_ok());
+        let asked = inner.uplink.as_mut().is_some_and(|uplink| {
+            uplink
+                .write_all(&uplink_record(UPLINK_METADATA, &[]))
+                .is_ok()
+        });
         let saved = Arc::clone(&self.metadata_saved);
         // Off the caller's locks: the ack comes through the feed thread,
         // which takes them.
@@ -1867,20 +1880,16 @@ impl Play {
 
     fn send_json(&self, player: u8, json: &str) {
         let length = json.len() + 1;
-        let Ok(header) = u32::try_from(length) else {
-            return;
-        };
         if length > UPLINK_MAX_RECORD {
             if !self.oversized_logged.swap(true, Ordering::Relaxed) {
                 eprintln!("dropping an oversized order ({length} bytes)");
             }
             return;
         }
-        let mut record = Vec::with_capacity(json.len() + 6);
-        record.push(UPLINK_COMMAND);
-        record.extend_from_slice(&header.to_le_bytes());
-        record.push(player);
-        record.extend_from_slice(json.as_bytes());
+        let mut payload = Vec::with_capacity(length);
+        payload.push(player);
+        payload.extend_from_slice(json.as_bytes());
+        let record = uplink_record(UPLINK_COMMAND, &payload);
         self.write_uplink(&record);
     }
 
