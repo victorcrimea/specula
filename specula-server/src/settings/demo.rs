@@ -16,7 +16,12 @@ use crate::catalog::MapType;
 
 /// A map for fewer players than this is a poor stage for a big battle.
 const WIDE_MAP_PLAYERS: usize = 6;
+/// The player count above which the demo tries the next map size up.
+const BIGGER_MAP_PLAYERS: usize = super::MAX_PLAYERS_SMALL_MAP;
+/// How many random maps to try when looking for one wide enough.
 const MAP_TRIES: usize = 20;
+/// Must match the map filter the lobby's multiplayer list uses.
+const DEMO_MAP_FILTER: &str = "multiplayer";
 const BOT: &str = "petra";
 
 fn weighted<T: Clone, R: Rng + ?Sized>(rng: &mut R, items: &[(T, u32)]) -> Result<T, String> {
@@ -35,8 +40,8 @@ impl Settings {
     ) -> Result<Settings, String> {
         let demo = &crate::config::tuning().demo;
         let mut settings = Settings::open(catalog, None, &[], default_delay_secs)?;
-        let mut maps = map_list(catalog, MapType::Skirmish, "multiplayer");
-        maps.extend(map_list(catalog, MapType::Random, "multiplayer"));
+        let mut maps = map_list(catalog, MapType::Skirmish, DEMO_MAP_FILTER);
+        maps.extend(map_list(catalog, MapType::Random, DEMO_MAP_FILTER));
         if maps.is_empty() {
             return Err("no multiplayer map to play".to_string());
         }
@@ -48,7 +53,7 @@ impl Settings {
                 catalog,
                 Change::BrowseMap {
                     kind: map.kind,
-                    filter: "multiplayer".to_string(),
+                    filter: DEMO_MAP_FILTER.to_string(),
                     map: Choice::Fixed(map.path.clone()),
                 },
                 &[],
@@ -66,7 +71,7 @@ impl Settings {
         }
         let players = settings.player_count.players;
 
-        if players >= 8 {
+        if players >= BIGGER_MAP_PLAYERS {
             let bigger = catalog
                 .map_sizes
                 .iter()
