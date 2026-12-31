@@ -17,6 +17,7 @@ use crate::detail::Commands;
 use crate::detail::DataKey;
 use crate::detail::Group;
 use crate::lang;
+use crate::left::identity_classes;
 use crate::left::matches_class_list;
 use crate::panel::entity_group;
 use crate::panel::mutual_allies;
@@ -1139,16 +1140,12 @@ fn gathered<'a>(
     }
 }
 
-/// `GetIdentityClasses`: Classes and VisibleClasses together.
+/// `GetIdentityClasses`: the classes, the visible classes and the rank.
 fn target_classes<'a>(scene: &'a Scene, details: Option<&TemplateDetails>) -> Vec<&'a str> {
     let Some(details) = details else {
         return Vec::new();
     };
-    [details.classes, details.visible_classes]
-        .into_iter()
-        .filter_map(|index| string(scene, index))
-        .flat_map(str::split_whitespace)
-        .collect()
+    identity_classes(details, &scene.strings).collect()
 }
 
 /// The attacker's attack types and each one's RestrictedClasses.

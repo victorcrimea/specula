@@ -34,6 +34,7 @@ use crate::stream::COMPONENT_ALERT_RAISER;
 use crate::stream::COMPONENT_FOUNDATION;
 use crate::stream::COMPONENT_UNIT_AI;
 use crate::stream::Scene;
+use crate::stream::TemplateDetails;
 use crate::tips;
 use crate::tooltip;
 
@@ -578,6 +579,21 @@ fn stance_tooltip(name: &str) -> String {
         }
         _ => String::new(),
     }
+}
+
+/// `GetIdentityClasses`: the classes, the visible classes and the rank.
+pub(crate) fn identity_classes<'a>(
+    details: &TemplateDetails,
+    strings: &'a [String],
+) -> impl Iterator<Item = &'a str> + 'a {
+    [details.classes, details.visible_classes, details.rank]
+        .into_iter()
+        .filter_map(|index| {
+            (index as usize)
+                .checked_sub(1)
+                .and_then(|index| strings.get(index))
+        })
+        .flat_map(|tokens| tokens.split_whitespace())
 }
 
 /// `MatchesClassList(classes, list)` for a `list` of tokens, the whole

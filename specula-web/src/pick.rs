@@ -284,12 +284,5 @@ pub fn preferred(ids: Vec<u32>, has_class: impl Fn(u32, &str) -> bool) -> Vec<u3
 
 /// `GetIdentityClasses`: the classes, the visible classes and the rank.
 pub fn has_class(details: &TemplateDetails, strings: &[String], class: &str) -> bool {
-    [details.classes, details.visible_classes, details.rank]
-        .into_iter()
-        .filter_map(|index| {
-            (index as usize)
-                .checked_sub(1)
-                .and_then(|index| strings.get(index))
-        })
-        .any(|tokens| tokens.split_whitespace().any(|token| token == class))
+    crate::left::identity_classes(details, strings).any(|token| token == class)
 }

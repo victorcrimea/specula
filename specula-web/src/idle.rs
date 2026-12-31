@@ -6,8 +6,8 @@
 use crate::POSITION_UNITS_PER_METRE;
 use crate::detail;
 use crate::detail::Group;
+use crate::left::identity_classes;
 use crate::left::matches_class_list;
-use crate::panel::string;
 use crate::panel::template_details;
 use crate::stream::Dot;
 use crate::stream::Scene;
@@ -29,11 +29,7 @@ fn classes(scene: &Scene, template: u32) -> Vec<&str> {
     let Some(details) = template_details(scene, template) else {
         return Vec::new();
     };
-    [details.classes, details.visible_classes, details.rank]
-        .into_iter()
-        .filter_map(|index| string(scene, index))
-        .flat_map(str::split_whitespace)
-        .collect()
+    identity_classes(details, &scene.strings).collect()
 }
 
 /// `UnitAI.IsIdle` as the detail stream last had it.
