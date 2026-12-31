@@ -330,6 +330,9 @@ impl Handles {
         self.next
     }
 
+    fn of_nonzero(&mut self, id: u32) -> u32 {
+        if id == 0 { 0 } else { self.of(id) }
+    }
     fn transfer(&mut self, from: u32, to: u32) {
         if let Some(handle) = self.to_local.remove(&from) {
             self.to_local.insert(to, handle);
@@ -723,11 +726,7 @@ impl Revealed {
         palette.sort_unstable();
         out.varint(palette.len() as u64);
         for (index, texture) in palette {
-            let name = &terrain.textures[texture as usize];
-            out.varint(u64::from(index));
-            out.u32(terrain::color(name).0);
-            out.varint(name.len() as u64);
-            out.0.extend_from_slice(name.as_bytes());
+            write_palette_entry(&mut out, index, &terrain.textures[texture as usize]);
         }
         let vertices: Vec<usize> = (0..self.vertices.len())
             .filter(|vertex| self.vertices[*vertex])
@@ -796,10 +795,7 @@ impl Revealed {
         out.varint(palette.len() as u64);
         for texture in palette {
             let name = &terrain.textures[texture as usize];
-            out.varint(u64::from(self.palette[&texture]));
-            out.u32(terrain::color(name).0);
-            out.varint(name.len() as u64);
-            out.0.extend_from_slice(name.as_bytes());
+            write_palette_entry(out, self.palette[&texture], name);
         }
         self.write_terrain(out, terrain, water, vertices, tiles);
         let size = self.size;
@@ -861,6 +857,13 @@ fn write_wave(out: &mut Writer, number: u32, wave: &Wave, columns: &[usize]) {
             out.f32(*value);
         }
     }
+}
+
+fn write_palette_entry(out: &mut Writer, index: u16, name: &str) {
+    out.varint(u64::from(index));
+    out.u32(terrain::color(name).0);
+    out.varint(name.len() as u64);
+    out.0.extend_from_slice(name.as_bytes());
 }
 
 /// `{varint skipped, varint count, count x item}` runs of sorted indices.
@@ -1102,6 +1105,13 @@ impl Seat {
         self.won || self.explored
     }
 
+    fn seat_visibility(&self, mask: u32, all: bool) -> u32 {
+        match all {
+            true => mask,
+            false => visibility_of(mask, self.eyes as usize) << (2 * self.player),
+        }
+    }
+
     /// Whether the seat gets every group of an entity of `owner`: its own,
     /// a mutual ally's, or everything once it watches.
     fn full(&self, players: &Players, owner: i32) -> bool {
@@ -1230,11 +1240,7 @@ impl Seat {
             let visual = entity
                 .visual
                 .map(|visual| self.local.visual(feed, &mut self.stream, &visual));
-            let visibility = if all {
-                entity.visibility
-            } else {
-                visibility_of(entity.visibility, eyes) << (2 * me)
-            };
+            let visibility = self.seat_visibility(entity.visibility, all);
             let mirage = entity.mirage.map(|mirage| Mirage {
                 player: mirage.player,
                 parent: if all {
@@ -1728,11 +1734,7 @@ impl Seat {
                 state: None,
                 idle: false,
                 stance: None,
-                formation_controller: if unit_ai.formation_controller == 0 {
-                    0
-                } else {
-                    self.handles.of(unit_ai.formation_controller)
-                },
+                formation_controller: self.handles.of_nonzero(unit_ai.formation_controller),
             });
             return out;
         }
@@ -1761,11 +1763,7 @@ impl Seat {
             state: None,
             idle: unit_ai.idle,
             stance: local.optional(feed, stream, unit_ai.stance),
-            formation_controller: if unit_ai.formation_controller == 0 {
-                0
-            } else {
-                self.handles.of(unit_ai.formation_controller)
-            },
+            formation_controller: self.handles.of_nonzero(unit_ai.formation_controller),
         });
         let mut list = |index: &Option<u32>| {
             index.map(|index| local.list(feed, stream, &mut details.lists, source, index))
@@ -1791,13 +1789,7 @@ impl Seat {
             commands.alert_classes = local.optional(feed, stream, commands.alert_classes);
             commands
         });
-        out.holder = groups.holder.map(|holder| {
-            if holder == 0 {
-                0
-            } else {
-                self.handles.of(holder)
-            }
-        });
+        out.holder = groups.holder.map(|holder| self.handles.of_nonzero(holder));
         // Another player's route is not the seat's to see.
         out.trade_route = groups
             .trade_route
@@ -2031,11 +2023,7 @@ impl Seat {
             sounds.push(Sound {
                 group: self.local.string(feed, &mut self.stream, sound.group),
                 target,
-                visibility: if all {
-                    sound.visibility
-                } else {
-                    visibility_of(sound.visibility, eyes) << (2 * me)
-                },
+                visibility: self.seat_visibility(sound.visibility, all),
                 ..*sound
             });
         }
