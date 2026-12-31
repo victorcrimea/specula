@@ -3,6 +3,7 @@
 //! in `specula-server/src/view.rs`.
 
 use std::collections::BTreeMap;
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use brotli_decompressor::BrotliDecompressStream;
@@ -778,11 +779,15 @@ pub struct Scene {
     /// own whether it has drawn the current one.
     pub territory_generation: u32,
     pub templates: Vec<String>,
+    /// First index of each template name in `templates`.
+    pub(crate) template_index: HashMap<String, u32>,
     /// By template index; `None` for a template the hook had none for.
     pub template_details: Vec<Option<TemplateDetails>>,
     /// Actor file names, animation names, variant keys and selections, and
     /// the template details' strings.
     pub strings: Vec<String>,
+    /// First 1-based index of each text in `strings`.
+    pub(crate) string_index: HashMap<String, u32>,
     pub variant_sets: Vec<VariantSet>,
     pub variable_sets: Vec<VariableSet>,
     pub range_sets: Vec<RangeSet>,
@@ -973,8 +978,10 @@ impl Scene {
             self.los_generation = self.los_generation.wrapping_add(1);
         }
         self.templates.clear();
+        self.template_index.clear();
         self.template_details.clear();
         self.strings.clear();
+        self.string_index.clear();
         self.variant_sets.clear();
         self.variable_sets.clear();
         self.range_sets.clear();
@@ -1228,7 +1235,12 @@ impl Scene {
     fn read_tables(&mut self, cursor: &mut ByteReader) -> Result<(), &'static str> {
         let count = cursor.varint_u32()?;
         for _ in 0..count {
-            self.templates.push(cursor.text()?);
+            let name = cursor.text()?;
+            if !self.template_index.contains_key(&name) {
+                let index = self.templates.len() as u32;
+                self.template_index.insert(name.clone(), index);
+            }
+            self.templates.push(name);
             let details = match cursor.u8()? {
                 0 => None,
                 1 => Some(cursor.template_details(self.wire_version)?),
@@ -1238,7 +1250,12 @@ impl Scene {
         }
         let count = cursor.varint_u32()?;
         for _ in 0..count {
-            self.strings.push(cursor.text()?);
+            let text = cursor.text()?;
+            if !self.string_index.contains_key(&text) {
+                let index = self.strings.len() as u32 + 1;
+                self.string_index.insert(text.clone(), index);
+            }
+            self.strings.push(text);
         }
         let count = cursor.varint_u32()?;
         for _ in 0..count {

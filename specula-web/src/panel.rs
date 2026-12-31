@@ -3337,11 +3337,7 @@ pub(crate) fn join_lines(lines: Vec<String>) -> String {
 
 /// The 1-based string index of `text`, if the stream has it.
 pub(crate) fn string_index(scene: &Scene, text: &str) -> Option<u32> {
-    scene
-        .strings
-        .iter()
-        .position(|other| other == text)
-        .map(|index| index as u32 + 1)
+    scene.string_index.get(text).copied()
 }
 
 /// A unit template's portrait: from the details of a template seen in the
@@ -3515,11 +3511,7 @@ fn queue_tooltip(view: &View, queued: &detail::QueueItem, ghost: bool, owner: i3
 
 /// The template table's index of a template name.
 fn template_index(scene: &Scene, name: &str) -> Option<u32> {
-    let index = scene
-        .templates
-        .iter()
-        .position(|template| template == name)?;
-    u32::try_from(index).ok()
+    scene.template_index.get(name).copied()
 }
 
 /// `setPanelObjectPosition` of the `i`-th button, 38 px and a 1 px margin.
