@@ -38,7 +38,7 @@ const ROTATE_90: u32 = 0x04;
 const ROTATE_180: u32 = 0x08;
 const ROTATE_270: u32 = 0x10;
 /// `blendbad.png`: a shape the tables do not cover.
-const BAD_BLEND: i32 = 13;
+const BAD_BLEND: u8 = 13;
 
 /// A run of indices drawn with one terrain, a palette index (0xFFFF for
 /// none, which no palette entry has).
@@ -281,10 +281,9 @@ fn add_blend(
     let tiles = image.size as usize;
     let (gx, gz) = (tile % tiles, tile / tiles);
     let shape8: [bool; 8] = std::array::from_fn(|m| shape & (1 << m) == 0);
-    let (alpha_map, flags) = calculate(shape8);
-    if alpha_map < 0 {
+    let Some((alpha_map, flags)) = calculate(shape8) else {
         return;
-    }
+    };
     let (mut u0, mut u1, mut v0, mut v1) = (0.0, 1.0, 0.0, 1.0);
     if flags & FLIP_U != 0 {
         std::mem::swap(&mut u0, &mut u1);
@@ -308,7 +307,7 @@ fn add_blend(
     uvs[(base + 3) % 4] = [u0, v1];
 
     let index = (vertices.len() / VERTEX_SIZE) as u32;
-    let mask = alpha_map as f32;
+    let mask = f32::from(alpha_map);
     for (corner, (di, dj)) in [(0, 0), (1, 0), (1, 1), (0, 1)].into_iter().enumerate() {
         let [u, v] = uvs[corner];
         push_vertex(vertices, gx + di, gz + dj, [u, v, mask]);
@@ -397,7 +396,7 @@ fn match_shape<S: Shape>(template: S, shape: S, flags: &mut u32) -> bool {
     false
 }
 
-fn lookup<S: Shape>(table: &[(S, i32)], shape: S, flags: &mut u32) -> i32 {
+fn lookup<S: Shape>(table: &[(S, u8)], shape: S, flags: &mut u32) -> u8 {
     table
         .iter()
         .find(|(template, _)| match_shape(*template, shape, flags))
@@ -406,13 +405,13 @@ fn lookup<S: Shape>(table: &[(S, i32)], shape: S, flags: &mut u32) -> i32 {
 
 /// `CAlphaMapCalculator::Calculate`: the mask fitting `shape` (true where
 /// the neighbour lacks the texture, in `BLEND_OFFSETS` order) and its
-/// flips and rotation; -1 for none.
-fn calculate(shape: Shape8) -> (i32, u32) {
+/// flips and rotation; none when all neighbours have the texture.
+fn calculate(shape: Shape8) -> Option<(u8, u32)> {
     let mut flags = 0;
     let count = shape.iter().filter(|&&set| set).count();
     match count {
-        0 => return (0, flags),
-        8 => return (-1, flags),
+        0 => return Some((0, flags)),
+        8 => return None,
         _ => {}
     }
     if count <= 4 && !shape[1] && !shape[3] && !shape[5] && !shape[7] {
@@ -427,7 +426,7 @@ fn calculate(shape: Shape8) -> (i32, u32) {
             3 => lookup(&[(shape4([1, 1, 1, 0]), 4)], four, &mut flags),
             _ => 5,
         };
-        return (alpha_map, flags);
+        return Some((alpha_map, flags));
     }
     let alpha_map = match count {
         1 => 0,
@@ -439,12 +438,12 @@ fn calculate(shape: Shape8) -> (i32, u32) {
         7 => lookup(BLENDS_7, shape, &mut flags),
         _ => BAD_BLEND,
     };
-    (alpha_map, flags)
+    Some((alpha_map, flags))
 }
 
 macro_rules! table {
     ($name:ident: $([$($bit:literal),*] => $map:literal),* $(,)?) => {
-        const $name: &[(Shape8, i32)] = &[$(([$($bit != 0),*], $map)),*];
+        const $name: &[(Shape8, u8)] = &[$(([$($bit != 0),*], $map)),*];
     };
 }
 
