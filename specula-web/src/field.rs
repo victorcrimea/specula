@@ -692,16 +692,8 @@ impl Entities {
     /// `CCmpProjectileManager`'s test for a projectile at x, z (metres):
     /// the shown player sees the LOS vertex nearest it. True without LOS.
     fn sees_point(&self, perspective: Perspective, x: f32, z: f32) -> bool {
-        let Some((grid, side)) = self.los_of(perspective) else {
-            return true;
-        };
-        let (i, j) = ((x / 4.0).round(), (z / 4.0).round());
-        let side = side as f32;
-        i >= 0.0
-            && j >= 0.0
-            && i < side
-            && j < side
-            && grid[(j * side + i) as usize] & LOS_VISIBLE != 0
+        self.los_at(perspective, x, z)
+            .is_none_or(|los| los & LOS_VISIBLE != 0)
     }
 
     /// `perspective`'s LOS grid and its side, if the stream has it.
@@ -713,6 +705,17 @@ impl Entities {
         };
         let grid = self.los.players.get(&key)?;
         Some((grid.as_slice(), self.los.side))
+    }
+
+    /// The LOS value at x, z (metres), `None` without LOS, 0 off the grid.
+    fn los_at(&self, perspective: Perspective, x: f32, z: f32) -> Option<u8> {
+        let (grid, side) = self.los_of(perspective)?;
+        let (i, j) = ((x / 4.0).round(), (z / 4.0).round());
+        let side = side as f32;
+        if i < 0.0 || j < 0.0 || i >= side || j >= side {
+            return Some(0);
+        }
+        Some(grid.get((j * side + i) as usize).copied().unwrap_or(0))
     }
 }
 
@@ -7181,19 +7184,11 @@ fn rally_lines<'a>(
     palette: &[u32],
     perspective: Perspective,
 ) -> Vec<RallyLine<'a>> {
-    let los = entities.los_of(perspective);
     // `GetLosQuerier` of an observer reveals all.
     let explored = |point: &[f32; 2]| {
-        let Some((grid, side)) = los else {
-            return true;
-        };
-        let (i, j) = ((point[0] / 4.0).round(), (point[1] / 4.0).round());
-        let side = side as f32;
-        i >= 0.0
-            && j >= 0.0
-            && i < side
-            && j < side
-            && grid[(j * side + i) as usize] & LOS_EXPLORED != 0
+        entities
+            .los_at(perspective, point[0], point[1])
+            .is_none_or(|los| los & LOS_EXPLORED != 0)
     };
     let mut lines = Vec::new();
     for id in selected {
