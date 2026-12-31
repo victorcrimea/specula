@@ -48,6 +48,19 @@ pub struct View<'a> {
     pub mass_barter: bool,
 }
 
+/// What one update reads, so unchanged frames do no work.
+#[derive(PartialEq)]
+struct Inputs {
+    open: bool,
+    turn: u32,
+    match_id: u64,
+    perspective: Perspective,
+    player: Option<i32>,
+    mass_barter: bool,
+    selected: usize,
+    goods: Option<(u64, [u8; TRADE_CODES.len()])>,
+}
+
 /// One `tradeResource[n]`.
 struct TradeItem {
     root: Out,
@@ -85,6 +98,8 @@ pub struct TradeWindow {
     controls: bool,
     /// Whether the captions need setting, as the language changed.
     labelled: bool,
+    /// The inputs of the last update.
+    last: Option<Inputs>,
 }
 
 impl TradeWindow {
@@ -232,6 +247,7 @@ impl TradeWindow {
             goods: None,
             controls: false,
             labelled: false,
+            last: None,
         };
         window.panel.hidden(true);
         Ok(window)
@@ -275,6 +291,7 @@ impl TradeWindow {
     pub fn invalidate(&mut self) {
         self.labelled = false;
         self.status_markup.clear();
+        self.last = None;
     }
 
     /// `TradeButtonManager.selectResource`: with session.fulltradeswap
@@ -317,6 +334,21 @@ impl TradeWindow {
     /// `updatePanels` while it is open; a perspective without a viewed
     /// player closes it, as `onViewedPlayerChange`.
     pub fn update(&mut self, view: &View) {
+        let inputs = Inputs {
+            open: self.is_open(),
+            turn: view.scene.turn,
+            match_id: view.scene.match_id,
+            perspective: view.perspective,
+            player: view.player,
+            mass_barter: view.mass_barter,
+            selected: self.selected,
+            goods: self.goods,
+        };
+        let barter_redraw = self.barter.take_redraw();
+        if self.last.as_ref() == Some(&inputs) && !barter_redraw {
+            return;
+        }
+        self.last = Some(inputs);
         // `TradeDialogButton.onViewedPlayerChange` and `onHotkeyChange`.
         if let Some(button) = &mut self.button {
             button.hidden(!matches!(view.perspective, Perspective::Player(id) if id >= 1));
