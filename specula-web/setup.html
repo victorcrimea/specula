@@ -136,6 +136,7 @@ input[type=text]:disabled::placeholder { color: #bcb5a5; }
 .slot .color { width: 28px; padding: 0; background: none; color: transparent; }
 .slot .color:enabled { cursor: pointer; }
 .slot .who-text { padding: 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.slot .who-text.ai { color: rgb(100, 200, 100); }
 .slot .take { height: 24px; }
 .slot .gear { width: 24px; height: 24px; padding: 0; border: 0; cursor: pointer;
   background: var(--gui-gear) 0 0 / 100% 100%; }
@@ -167,6 +168,7 @@ input[type=text]:disabled::placeholder { color: #bcb5a5; }
     var(--gui-gold-line) 0 100% / 100% 1px no-repeat, rgba(12, 12, 12, 0.92); }
 #spectators { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
 #spectators li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 28px; }
+#spectators li.disconnected { opacity: 0.6; }
 #spectators .host { color: rgb(150, 150, 250); }
 /* ChatPanel.xml: the lines scroll above the input (M32). */
 #chat { flex: 1; min-height: 60px; display: flex; flex-direction: column; padding: 4px; }

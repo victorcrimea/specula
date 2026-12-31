@@ -881,10 +881,7 @@ impl ChatWindow {
     fn draw_history(&mut self, palette: &[u32], hide_observers: bool, timestamps: bool) {
         let filter = self.filter.value();
         let you = self.chat.you();
-        let at_bottom =
-            self.history.scroll_height() - self.history.scroll_top() - self.history.client_height()
-                < 8
-                || self.history.child_element_count() == 0;
+        let at_bottom = chat::at_bottom(&self.history) || self.history.child_element_count() == 0;
         self.history.set_text_content(None);
         for item in &self.items {
             match item {

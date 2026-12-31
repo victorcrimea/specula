@@ -48,6 +48,10 @@ const SETTINGS_KEY: &str = "specula.matchsettings";
 const RETRY_MS: i32 = 1000;
 const RETRY_MAX_MS: i32 = 5000;
 const COPIED_MS: i32 = 2000;
+/// How often the queue countdown redraws and the warm-up progress is reported.
+const TICK_MS: i32 = 1000;
+/// The warm-up report step, in percent.
+const WARM_REPORT_STEP: u8 = 10;
 /// Population caps from here on read "Unlimited" (`PopulationCap.js`).
 const UNLIMITED_POPULATION: f64 = 10000.0;
 /// The sliders' lowest value for the durations (`Sliders/*Duration.js`).
@@ -688,7 +692,7 @@ fn render_chat(shared: &Shared) {
     let chimes = fresh.iter().filter(|entry| entry.live).count();
     let mut fresh = fresh;
     let lines = &page.dom.chat_lines;
-    let at_bottom = lines.scroll_height() - lines.scroll_top() - lines.client_height() < 8;
+    let at_bottom = chat::at_bottom(lines);
     if redraw {
         // The fresh entries are among the kept ones.
         lines.set_text_content(None);
@@ -843,7 +847,7 @@ fn wire_static(page: &Shared) {
     if let Some(window) = web_sys::window() {
         let _ = window.set_interval_with_callback_and_timeout_and_arguments_0(
             tick.as_ref().unchecked_ref(),
-            1000,
+            TICK_MS,
         );
     }
     tick.forget();
@@ -851,8 +855,8 @@ fn wire_static(page: &Shared) {
 
 /// Fetches the seated player's starting entities' files ahead of the
 /// launch, so the game page finds them in the browser, and tells the
-/// server how far it is, every 10 percent. A random civ is known only at
-/// the launch, so it waits.
+/// server how far it is on each tick, every 10 percent. A random civ is
+/// known only at the launch, so it waits.
 fn tick_warm(shared: &Shared) {
     let civ = {
         let page = shared.borrow();
@@ -892,7 +896,10 @@ fn tick_warm(shared: &Shared) {
         } else {
             (done * 100 / total).min(99) as u8
         };
-        if page.warm_sent.is_some_and(|sent| sent / 10 == percent / 10) {
+        if page
+            .warm_sent
+            .is_some_and(|sent| sent / WARM_REPORT_STEP == percent / WARM_REPORT_STEP)
+        {
             return;
         }
         page.warm_sent = Some(percent);
@@ -3280,14 +3287,14 @@ fn render_players(shared: &Shared, page: &mut Page, view: &View) {
             && !view.challenge.is_object();
         show(&row.who_text, !view.edit && !can_take);
         row.who_text.set_text_content(Some(&who_text));
-        let _ = row.who_text.set_attribute(
-            "style",
-            if ai.is_some() {
-                "color: rgb(100, 200, 100)"
-            } else {
-                ""
-            },
-        );
+        let class = if ai.is_some() {
+            "who-text ai"
+        } else {
+            "who-text"
+        };
+        if row.who_text.class_name() != class {
+            row.who_text.set_class_name(class);
+        }
         show(&row.take, can_take && !view.host);
         let member_index = human.map(|human| number(human, "index") as usize);
         row.member.set(member_index);
@@ -3551,7 +3558,7 @@ fn render_spectators(shared: &Shared, page: &mut Page, view: &View) {
         let index = number(member, "index") as usize;
         let item: HtmlElement = create(document, "li");
         if !flag(member, "connected") {
-            let _ = item.set_attribute("style", "opacity: 0.6");
+            item.set_class_name("disconnected");
         }
         let name: HtmlElement = create(document, "span");
         name.set_text_content(Some(&text(member, "name")));

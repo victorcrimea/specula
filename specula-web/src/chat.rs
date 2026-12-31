@@ -45,6 +45,8 @@ pub const EXTENDED_KEY: &str = "specula.chat.extended";
 /// The key `lobby.html` and the setup page keep the nickname under.
 const NICKNAME_KEY: &str = "specula.nickname";
 
+/// Slack for "at the bottom" in the scrolling chat views, in CSS pixels.
+const STUCK_TO_BOTTOM_PX: i32 = 8;
 /// The pause before reconnecting, doubled after each failure, as the server
 /// may be restarting.
 const RECONNECT_MS: i32 = 1000;
@@ -61,6 +63,11 @@ const USER_MARK: char = '\u{1}';
 const MESSAGE_MARK: char = '\u{2}';
 const TIME_MARK: char = '\u{3}';
 const SENDER_MARK: char = '\u{4}';
+
+/// Whether an element is scrolled to its bottom, within the slack.
+pub fn at_bottom(element: &HtmlElement) -> bool {
+    element.scroll_height() - element.scroll_top() - element.client_height() < STUCK_TO_BOTTOM_PX
+}
 
 /// A boolean setting of this module kept in `localStorage`; `default` when
 /// it has never been stored or storage is unavailable.
