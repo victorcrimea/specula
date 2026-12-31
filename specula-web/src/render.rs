@@ -403,8 +403,11 @@ impl Renderer {
             self.device_pixel_ratio,
             0.0,
         ];
-        let view: Vec<u8> = view.iter().flat_map(|value| value.to_le_bytes()).collect();
-        self.queue.write_buffer(&self.view_buffer, 0, &view);
+        let mut bytes = [0u8; 32];
+        for (slot, value) in bytes.chunks_exact_mut(4).zip(view) {
+            slot.copy_from_slice(&value.to_le_bytes());
+        }
+        self.queue.write_buffer(&self.view_buffer, 0, &bytes);
 
         let view = frame.texture.create_view(&Default::default());
         let mut encoder = self.device.create_command_encoder(&Default::default());

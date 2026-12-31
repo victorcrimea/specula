@@ -977,10 +977,10 @@ impl Borders {
             seconds,
             0.0,
         ];
-        let bytes: Vec<u8> = params
-            .iter()
-            .flat_map(|value| value.to_le_bytes())
-            .collect();
+        let mut bytes = [0u8; 16];
+        for (slot, value) in bytes.chunks_exact_mut(4).zip(params) {
+            slot.copy_from_slice(&value.to_le_bytes());
+        }
         queue.write_buffer(&self.params, 0, &bytes);
     }
 
