@@ -166,13 +166,7 @@ impl Counters {
             .sum();
         self.blocked = economy.training_blocked;
         if let Some(population) = self.counters.last_mut() {
-            population.show(
-                &format!(
-                    "{}/{} ({})",
-                    economy.population, economy.population_limit, economy.population_max
-                ),
-                gatherers,
-            );
+            population.show(&population_caption(economy), gatherers);
         }
 
         // `CounterManager.rebuild`'s `allyPlayerStates`: everyone else
@@ -197,8 +191,12 @@ impl Counters {
                     "{} {name}",
                     tooltip::colored("\u{25a0}", &format!("{} {} {}", rgb[1], rgb[2], rgb[3]))
                 );
+                let line = lang::format(
+                    &lang::translate("%(playername)s: %(statValue)s"),
+                    &[("playername", &player), ("statValue", &stat(economy))],
+                );
                 tooltip::tags(
-                    &format!("{result}\n{player}: {}", stat(economy)),
+                    &format!("{result}\n{line}"),
                     &[("font", "sans-bold-stroke-14")],
                 )
             })
@@ -222,16 +220,10 @@ impl Counters {
             ));
         }
         if let Some(population) = self.counters.last_mut() {
-            let stat = |economy: &Economy| {
-                format!(
-                    "{}/{} ({})",
-                    economy.population, economy.population_limit, economy.population_max
-                )
-            };
             population.panel.tooltip(&format!(
                 "{}{}",
                 title(&lang::translate("Population: current/limit (max)")),
-                ally_stats(&stat)
+                ally_stats(&population_caption)
             ));
         }
     }
@@ -829,15 +821,29 @@ fn hero_tooltip(view: &View, hero: &Hero) -> String {
     )
 }
 
+/// `CounterPopulation.prototype.CounterCaption`.
+fn population_caption(economy: &Economy) -> String {
+    lang::format(
+        &lang::translate("%(popCount)s/%(popLimit)s (%(popMax)s)"),
+        &[
+            ("popCount", &economy.population.to_string()),
+            ("popLimit", &economy.population_limit.to_string()),
+            ("popMax", &economy.population_max.to_string()),
+        ],
+    )
+}
+
 /// `abbreviateLargeNumbers`.
 fn abbreviate(number: u32) -> String {
+    let thousand = lang::translate_context("One letter abbreviation for thousand", "k");
     if number >= 1_000_000 {
-        format!("{}M", number / 1_000_000)
+        let million = lang::translate_context("One letter abbreviation for million", "M");
+        format!("{}{million}", number / 1_000_000)
     } else if number >= 100_000 {
-        format!("{}k", number / 1000)
+        format!("{}{thousand}", number / 1000)
     } else if number >= 10_000 {
         let text = format!("{:.1}", f64::from(number) / 1000.0);
-        format!("{}k", text.strip_suffix(".0").unwrap_or(&text))
+        format!("{}{thousand}", text.strip_suffix(".0").unwrap_or(&text))
     } else {
         number.to_string()
     }
