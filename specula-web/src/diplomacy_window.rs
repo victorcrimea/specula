@@ -1091,7 +1091,6 @@ fn ceasefire_remaining(scene: &Scene) -> Option<f64> {
     (scene.ceasefire_end != 0 && remaining > 0.0).then_some(remaining)
 }
 
-/// `GetSimState().ceasefireActive`.
 /// The engine's `DiplomacyDialogPlayerControl.isInactive`: neither the row
 /// nor the viewed player may be out, and a row never targets its viewer.
 fn is_inactive(scene: &Scene, id: usize, viewed: usize) -> bool {
@@ -1104,6 +1103,7 @@ fn is_inactive(scene: &Scene, id: usize, viewed: usize) -> bool {
     id == viewed || !active(viewed) || !active(id)
 }
 
+/// `GetSimState().ceasefireActive`.
 fn ceasefire_active(scene: &Scene) -> bool {
     ceasefire_remaining(scene).is_some()
 }

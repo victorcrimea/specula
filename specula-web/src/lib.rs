@@ -3255,7 +3255,8 @@ async fn run(
     };
     let trade_window = match page {
         Page::Map => None,
-        // An older page has no trade dialog; the match still shows.
+        // A trade dialog that fails to build is left out; the match still
+        // shows.
         Page::Observer => TradeWindow::new(&document)
             .inspect_err(|error| {
                 web_sys::console::error_1(&format!("trade window: {error}").into())
