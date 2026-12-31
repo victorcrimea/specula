@@ -88,9 +88,6 @@ const ATLAS_PLACEHOLDERS: [(&str, &str); 4] = [
 /// Highest quality: a build or a terrain is compressed once and served
 /// many times.
 const BROTLI_QUALITY: u32 = 11;
-const BROTLI_WINDOW_BITS: u32 = 22;
-/// A page-sized buffer for the brotli writer.
-const BROTLI_BUFFER_BYTES: usize = 4096;
 
 /// Whether the request takes `Content-Encoding: br`.
 pub struct AcceptsBrotli(bool);
@@ -299,9 +296,9 @@ fn compressed(build: &Arc<Build>) -> Option<Shared> {
 pub fn compress(bytes: &[u8]) -> Vec<u8> {
     let mut writer = brotli::CompressorWriter::new(
         Vec::new(),
-        BROTLI_BUFFER_BYTES,
+        crate::view::BROTLI_BUFFER_BYTES,
         BROTLI_QUALITY,
-        BROTLI_WINDOW_BITS,
+        crate::view::BROTLI_WINDOW_BITS,
     );
     // Writing to a Vec cannot fail.
     writer.write_all(bytes).unwrap();

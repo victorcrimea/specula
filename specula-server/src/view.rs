@@ -501,8 +501,11 @@ const BACKLOG_MESSAGES: usize = 256;
 /// 150 turns of 200 ms: a keyframe every 30 s of game time. Longer
 /// frames compress better, and a viewer joining replays at most this many
 /// deltas (`DATA_OPTIMIZATION.md`).
-const SEGMENT_TURNS: u32 = 150;
-const BROTLI_WINDOW_BITS: u32 = 22;
+pub(crate) const SEGMENT_TURNS: u32 = 150;
+/// The live stream, viewer keyframes and segments share one window.
+pub(crate) const BROTLI_WINDOW_BITS: u32 = 22;
+/// A page-sized buffer for the brotli writer.
+pub(crate) const BROTLI_BUFFER_BYTES: usize = 4096;
 const ENVELOPE_JOIN: u8 = 1;
 const ENVELOPE_FRAME: u8 = 2;
 const ENVELOPE_MORE: u8 = 3;
@@ -1130,7 +1133,7 @@ impl Compressor {
         let frame = self.frame.get_or_insert_with(|| {
             Frame::new(
                 Vec::new(),
-                4096,
+                BROTLI_BUFFER_BYTES,
                 crate::config::tuning().live.brotli_quality,
                 BROTLI_WINDOW_BITS,
             )
@@ -4357,7 +4360,7 @@ fn encode_ended(match_id: u64, since_ms: u64) -> Vec<u8> {
 fn compress(bytes: &[u8]) -> Vec<u8> {
     let mut writer = Frame::new(
         Vec::new(),
-        4096,
+        BROTLI_BUFFER_BYTES,
         crate::config::tuning().live.brotli_quality,
         BROTLI_WINDOW_BITS,
     );

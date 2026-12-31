@@ -33,6 +33,7 @@ use std::sync::Mutex;
 use std::time::SystemTime;
 
 use crate::history::History;
+use crate::view::BROTLI_BUFFER_BYTES;
 
 /// Segments are decoded in the browser, one decoder per stream; a larger
 /// window would cost each 4 MiB more for little gain on 30 s of turns.
@@ -468,7 +469,8 @@ pub fn compress(bytes: &[u8], window: u32) -> Vec<u8> {
 }
 
 fn compress_at(bytes: &[u8], quality: u32, window: u32) -> Vec<u8> {
-    let mut writer = brotli::CompressorWriter::new(Vec::new(), 4096, quality, window);
+    let mut writer =
+        brotli::CompressorWriter::new(Vec::new(), BROTLI_BUFFER_BYTES, quality, window);
     // Writing to a Vec cannot fail.
     writer.write_all(bytes).unwrap();
     writer.into_inner()

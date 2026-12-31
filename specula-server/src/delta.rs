@@ -15,6 +15,9 @@ use std::io;
 use std::io::Write;
 
 use crate::feed::Entity;
+use crate::view::BROTLI_BUFFER_BYTES;
+use crate::view::BROTLI_WINDOW_BITS;
+use crate::wire::Diff;
 use crate::wire::Writer;
 use crate::wire::diff;
 use crate::wire::quantize_angle;
@@ -22,10 +25,6 @@ use crate::wire::quantize_position;
 
 /// 25 turns of 200 ms, about 5 s per summary.
 const WINDOW_TURNS: u32 = 25;
-/// As the viewer stream's: 150 turns of 200 ms, a keyframe every 30 s.
-const SEGMENT_TURNS: u32 = 150;
-const BROTLI_WINDOW_BITS: u32 = 22;
-const TURN_LENGTH_SECS: f64 = 0.2;
 
 const CHANGED_POSITION: u8 = 1;
 const CHANGED_ANGLE: u8 = 2;
@@ -118,15 +117,16 @@ impl DeltaMeter {
             self.keyframe_brotli = compressed.into_inner().len() as u64;
             self.brotli = new_encoder();
         }
-        self.turns_in_segment = (self.turns_in_segment + 1) % SEGMENT_TURNS;
+        self.turns_in_segment = (self.turns_in_segment + 1) % crate::view::SEGMENT_TURNS;
 
         // The first turn after joining has nothing to diff against; the
         // viewer gets it as a keyframe.
-        let Some(previous) = self.previous.replace(current) else {
+        let Some(previous) = self.previous.take() else {
+            self.previous = Some(current);
             self.previous_quantized = current_quantized;
             return Ok(None);
         };
-        let current = self.previous.as_ref().unwrap();
+        let diff = diff(&previous, &current);
 
         let quantized = encode_quantized(turn, &self.previous_quantized, &current_quantized);
         let before = self.brotli.get_ref().len();
@@ -137,11 +137,12 @@ impl DeltaMeter {
 
         let sizes = Sizes {
             full: 8 + 24 * current.len() as u64,
-            delta: encode_fixed(turn, &previous, current).len() as u64,
-            varint: encode_varint(turn, &previous, current).len() as u64,
+            delta: encode_fixed(turn, &diff).len() as u64,
+            varint: encode_varint(turn, &diff).len() as u64,
             quantized: quantized.len() as u64,
             brotli,
         };
+        self.previous = Some(current);
         self.previous_quantized = current_quantized;
 
         if self.window_turns == 0 {
@@ -160,7 +161,7 @@ impl DeltaMeter {
 
     fn summary(&self, last_turn: u32) -> String {
         let turns = u64::from(self.window_turns);
-        let secs = f64::from(self.window_turns) * TURN_LENGTH_SECS;
+        let secs = f64::from(self.window_turns) * crate::registry::TURN_LENGTH.as_secs_f64();
         let rate = |bytes: u64| bytes as f64 / secs / 1024.0;
         let w = &self.window;
         format!(
@@ -187,7 +188,7 @@ impl DeltaMeter {
 fn new_encoder() -> brotli::CompressorWriter<Vec<u8>> {
     brotli::CompressorWriter::new(
         Vec::new(),
-        4096,
+        BROTLI_BUFFER_BYTES,
         crate::config::tuning().live.brotli_quality,
         BROTLI_WINDOW_BITS,
     )
@@ -210,12 +211,7 @@ fn changed_mask(position: bool, angle: bool, owner: bool, template: bool) -> u8 
     mask
 }
 
-fn encode_fixed(
-    turn: u32,
-    previous: &BTreeMap<u32, Entity>,
-    current: &BTreeMap<u32, Entity>,
-) -> Vec<u8> {
-    let diff = diff(previous, current);
+fn encode_fixed(turn: u32, diff: &Diff<Entity>) -> Vec<u8> {
     let mut out = Writer::default();
     out.u32(turn);
     out.u32(diff.spawned.len() as u32);
@@ -259,12 +255,7 @@ fn encode_fixed(
     out.0
 }
 
-fn encode_varint(
-    turn: u32,
-    previous: &BTreeMap<u32, Entity>,
-    current: &BTreeMap<u32, Entity>,
-) -> Vec<u8> {
-    let diff = diff(previous, current);
+fn encode_varint(turn: u32, diff: &Diff<Entity>) -> Vec<u8> {
     let mut out = Writer::default();
     out.varint(u64::from(turn));
     out.varint(diff.spawned.len() as u64);
