@@ -183,6 +183,8 @@ pub fn seated() -> bool {
 const TURN_MS: f64 = 200.0;
 const TURN_MS_MIN: f64 = 50.0;
 const TURN_MS_MAX: f64 = 1000.0;
+/// A pause budget under this counts as spent (D41).
+const MIN_PAUSE_LEFT_MS: f64 = 1000.0;
 /// How often a seat's growing terrain rebuilds the view: the terrain mesh
 /// and blends are made for the whole map at once.
 const TERRAIN_REBUILD_MS: f64 = 1000.0;
@@ -4846,7 +4848,11 @@ fn toggle_pause(app: &Rc<RefCell<App>>) {
     }
     // A seat that spent its budget cannot pause again; it can still resume
     // its own pause (D41).
-    if !app.own_pause() && app.own_pause_left().is_some_and(|left| left < 1000.0) {
+    if !app.own_pause()
+        && app
+            .own_pause_left()
+            .is_some_and(|left| left < MIN_PAUSE_LEFT_MS)
+    {
         return;
     }
     let action = if app.own_pause() { "resume" } else { "pause" };
@@ -4895,10 +4901,7 @@ fn wire_pause(app: &Rc<RefCell<App>>, window: &web_sys::Window) {
             return;
         }
         // A focused button would also take the Space as a click.
-        let _ = js_sys::Reflect::get(&event, &"preventDefault".into())
-            .ok()
-            .and_then(|function| function.dyn_into::<js_sys::Function>().ok())
-            .map(|function| function.call0(&event));
+        event.prevent_default();
         toggle_pause(&target);
     });
     let _ = window.add_event_listener_with_callback("keydown", on_key.as_ref().unchecked_ref());
