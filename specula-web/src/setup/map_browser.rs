@@ -33,6 +33,7 @@ use super::fill;
 use super::get;
 use super::list;
 use super::listen;
+use super::listen_backdrop;
 use super::object;
 use super::option;
 use super::preview_stem;
@@ -700,17 +701,7 @@ pub(super) fn wire(page: &Shared) {
         }
     });
     let shared = Rc::clone(page);
-    let backdrop = root.clone();
-    listen(&root, "click", move |event| {
-        // Only a click on the fade itself, not inside the dialog.
-        let outside = event
-            .target()
-            .and_then(|clicked| clicked.dyn_into::<Element>().ok())
-            .is_some_and(|clicked| clicked == *backdrop.unchecked_ref::<Element>());
-        if outside {
-            close(&mut shared.borrow_mut());
-        }
-    });
+    listen_backdrop(&root, move || close(&mut shared.borrow_mut()));
 
     let shared = Rc::clone(page);
     let on_key = Closure::<dyn FnMut(Event)>::new(move |event: Event| {

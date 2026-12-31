@@ -267,6 +267,21 @@ fn listen(target: &Element, event: &str, handler: impl FnMut(Event) + 'static) {
     closure.forget();
 }
 
+/// Closes a dialog on a click on its backdrop, not inside the dialog.
+fn listen_backdrop(root: &HtmlElement, on_close: impl Fn() + 'static) {
+    let target = root.clone();
+    listen(root, "click", move |event| {
+        // Only a click on the fade itself, not inside the dialog.
+        let outside = event
+            .target()
+            .and_then(|clicked| clicked.dyn_into::<Element>().ok())
+            .is_some_and(|clicked| clicked == *target.unchecked_ref::<Element>());
+        if outside {
+            on_close();
+        }
+    });
+}
+
 /// Makes `select`'s options `options` (value, text) unless they already are,
 /// then picks `value`.
 fn fill(
@@ -960,17 +975,7 @@ fn wire_ai_config(page: &Shared) {
     let shared = Rc::clone(page);
     listen(&ok, "click", move |_| close(&shared));
     let shared = Rc::clone(page);
-    let target = backdrop.clone();
-    listen(&backdrop, "click", move |event| {
-        // Only a click on the fade itself, not inside the dialog.
-        let outside = event
-            .target()
-            .and_then(|clicked| clicked.dyn_into::<Element>().ok())
-            .is_some_and(|clicked| clicked == *target.unchecked_ref::<Element>());
-        if outside {
-            close(&shared);
-        }
-    });
+    listen_backdrop(&backdrop, move || close(&shared));
 }
 
 fn my_ready(view: &View) -> usize {
