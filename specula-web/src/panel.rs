@@ -1731,7 +1731,7 @@ impl DetailsPanel {
 
         let grouped = crate::selection::groups(entities, |id| {
             let dot = scene.dots.get(&id)?;
-            Some((dot.owner, group_name(scene, dot.template)?.to_string()))
+            Some((dot.owner, group_name(scene, dot.template)?))
         });
         self.group_ids.clear();
         let mut first_icon = None;
@@ -1828,7 +1828,7 @@ impl GarrisonPanel {
         let ids: Vec<u32> = held.iter().map(|entity| entity.0).collect();
         let grouped = crate::selection::groups(&ids, |id| {
             let (_, template, owner) = find(id)?;
-            Some((owner, group_name(scene, template)?.to_string()))
+            Some((owner, group_name(scene, template)?))
         });
         self.grid.hidden(grouped.is_empty());
         self.unloads.fill(None);

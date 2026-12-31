@@ -217,7 +217,7 @@ impl Panel {
             }
             let grouped = selection::groups(members, |id| {
                 let dot = scene.dots.get(&id)?;
-                Some((dot.owner, group_name(scene, dot.template)?.to_string()))
+                Some((dot.owner, group_name(scene, dot.template)?))
             });
             let mut best: Option<&Vec<u32>> = None;
             for (_, ids) in &grouped {

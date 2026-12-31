@@ -108,21 +108,21 @@ impl Overlay {
 /// or else template name, `None` for one that does not exist. The engine
 /// keeps the groups as the selection changes; built afresh they are the
 /// same, renames and removals included.
-pub fn groups(
+pub fn groups<'a>(
     selected: &[u32],
-    key_of: impl Fn(u32) -> Option<(i32, String)>,
+    key_of: impl Fn(u32) -> Option<(i32, &'a str)>,
 ) -> Vec<(String, Vec<u32>)> {
-    let mut groups: Vec<(String, Vec<u32>)> = Vec::new();
+    let mut by_key: HashMap<(i32, &'a str), Vec<u32>> = HashMap::new();
     for &id in selected {
-        let Some((owner, name)) = key_of(id) else {
+        let Some(key) = key_of(id) else {
             continue;
         };
-        let key = format!("p{owner}&{name}");
-        match groups.iter_mut().find(|(other, _)| *other == key) {
-            Some((_, ids)) => ids.push(id),
-            None => groups.push((key, vec![id])),
-        }
+        by_key.entry(key).or_default().push(id);
     }
+    let mut groups: Vec<(String, Vec<u32>)> = by_key
+        .into_iter()
+        .map(|((owner, name), ids)| (format!("p{owner}&{name}"), ids))
+        .collect();
     // `getKeys` sorts the keys as strings, all ASCII here but the names.
     groups.sort_by(|a, b| a.0.encode_utf16().cmp(b.0.encode_utf16()));
     for (_, ids) in &mut groups {
