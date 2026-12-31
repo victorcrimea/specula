@@ -67,7 +67,6 @@ use crate::blend;
 use crate::blend::Splat;
 use crate::detail;
 use crate::detail::Group;
-use crate::detail::RALLY_UNITS_PER_METRE;
 use crate::detail::RallyPoint;
 use crate::diplomacy::Perspective;
 use crate::far;
@@ -118,6 +117,7 @@ use crate::stream::LOS_EXPLORED;
 use crate::stream::LOS_TILE_SIZE;
 use crate::stream::LOS_VISIBLE;
 use crate::stream::Los;
+use crate::stream::POSITION_UNITS_PER_METRE;
 use crate::stream::RANGE_ATTACK;
 use crate::stream::RANGE_AURA;
 use crate::stream::RANGE_FUTURE_ATTACK;
@@ -154,8 +154,6 @@ use crate::water::Normals;
 use crate::water::Water;
 use crate::worker::PEAK_WINDOW_S;
 
-/// The stream's positions are in 1/16 m.
-const POSITION_UNITS_PER_METRE: f32 = 16.0;
 /// Matrix, sun, misc, water, camera right, up and eye; far.wgsl `View`,
 /// of which model.wgsl and field.wgsl read the first four. The rest of the
 /// light is shadow.rs's.
@@ -3715,8 +3713,8 @@ impl Field {
                 continue;
             }
             for point in &rally.points {
-                let x = point.x as f32 / RALLY_UNITS_PER_METRE;
-                let z = point.z as f32 / RALLY_UNITS_PER_METRE;
+                let x = point.x as f32 / POSITION_UNITS_PER_METRE;
+                let z = point.z as f32 / POSITION_UNITS_PER_METRE;
                 flags.push((
                     *id,
                     rally.marker,
@@ -7222,8 +7220,8 @@ fn rally_lines<'a>(
                 .iter()
                 .map(|[x, z]| {
                     [
-                        *x as f32 / RALLY_UNITS_PER_METRE,
-                        *z as f32 / RALLY_UNITS_PER_METRE,
+                        *x as f32 / POSITION_UNITS_PER_METRE,
+                        *z as f32 / POSITION_UNITS_PER_METRE,
                     ]
                 })
                 .collect();

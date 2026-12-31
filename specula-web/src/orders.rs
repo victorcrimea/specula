@@ -1096,7 +1096,7 @@ fn relation(scene: &Scene, player: i32, owner: i32) -> Relation {
 }
 
 fn position(dot: &Dot) -> [f32; 2] {
-    [dot.x as f32 / 16.0, dot.z as f32 / 16.0]
+    dot.position()
 }
 
 /// The type the first resource `id` carries, as `resourceCarrying[0]`.

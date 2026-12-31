@@ -181,10 +181,12 @@ const SOUND_ENTITY: u8 = 0;
 const SOUND_POSITION: u8 = 1;
 const SOUND_PLAYER: u8 = 2;
 const ANIMATION_ONCE: u8 = 1;
+/// The stream's positions are in 1/16 m.
+pub(crate) const POSITION_UNITS_PER_METRE: f32 = 16.0;
 /// A move longer than this in one turn is a teleport (ungarrison, a
 /// scripted jump), not walking, so the dot does not slide there. It is well
 /// above cavalry at 2x game speed.
-const SNAP_UNITS: f32 = 24.0 * 16.0;
+const SNAP_UNITS: f32 = 24.0 * POSITION_UNITS_PER_METRE;
 /// The simulation's turn, in seconds.
 const TURN_SECS: f32 = 0.2;
 /// As specula-server keeps a projectile: `PROJECTILE_DECAY_TIME` and a
@@ -297,6 +299,14 @@ pub struct Dot {
     /// A wall piece's two obstruction control groups, 0 for none. Only
     /// compared with one another: a seat's are its own tokens.
     pub groups: [u32; 2],
+}
+
+impl Dot {
+    /// Its ground position, in metres.
+    pub fn position(&self) -> [f32; 2] {
+        let units = POSITION_UNITS_PER_METRE;
+        [self.x as f32 / units, self.z as f32 / units]
+    }
 }
 
 /// Player p's `LosVisibility` in a visibility mask.
@@ -564,8 +574,8 @@ pub struct Shot {
 impl Shot {
     /// The last turn the server keeps it for.
     fn last_turn(&self) -> u32 {
-        let dx = (self.target[0] - self.launch[0]) as f32 / 16.0;
-        let dz = (self.target[2] - self.launch[2]) as f32 / 16.0;
+        let dx = (self.target[0] - self.launch[0]) as f32 / POSITION_UNITS_PER_METRE;
+        let dz = (self.target[2] - self.launch[2]) as f32 / POSITION_UNITS_PER_METRE;
         let speed = self.speed as f32 / 256.0;
         let flight = if speed > 0.0 {
             dx.hypot(dz) / speed

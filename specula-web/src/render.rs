@@ -12,6 +12,7 @@ use crate::gpu::Gpu;
 use crate::icons::IconAtlas;
 use crate::los;
 use crate::stream::Dot;
+use crate::stream::POSITION_UNITS_PER_METRE;
 use crate::stream::Scene;
 use crate::stream::Territory;
 use crate::terrain::TerrainImage;
@@ -35,8 +36,6 @@ const BACKGROUND: wgpu::Color = wgpu::Color {
     b: 0.08,
     a: 1.0,
 };
-/// The stream sends positions in 1/16 m; the shader works in metres.
-const POSITION_UNITS_PER_METRE: f32 = 16.0;
 
 pub struct Renderer {
     surface: wgpu::Surface<'static>,

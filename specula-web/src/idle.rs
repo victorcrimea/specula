@@ -3,7 +3,6 @@
 //! `FindIdleUnits` does in the simulation, so a press asks the server
 //! nothing.
 
-use crate::POSITION_UNITS_PER_METRE;
 use crate::detail;
 use crate::detail::Group;
 use crate::left::identity_classes;
@@ -175,7 +174,7 @@ impl Finder {
         }
         Some(Found {
             ids,
-            focus: Some([dot.x, dot.z].map(|value| value as f32 / POSITION_UNITS_PER_METRE)),
+            focus: Some(dot.position()),
         })
     }
 }

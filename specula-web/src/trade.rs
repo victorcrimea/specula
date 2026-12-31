@@ -16,6 +16,7 @@ use crate::stream::COMPONENT_MARKET;
 use crate::stream::COMPONENT_MARKET_LAND;
 use crate::stream::COMPONENT_MARKET_NAVAL;
 use crate::stream::COMPONENT_TRADER;
+use crate::stream::POSITION_UNITS_PER_METRE;
 use crate::stream::Scene;
 use crate::tips::js_round;
 
@@ -101,8 +102,9 @@ pub fn calculate_gain(scene: &Scene, first: u32, second: u32, trader: For) -> Op
         For::Template(multiplier) => (multiplier, first_dot.owner),
     };
     let gain_multiplier = normalization(map_size) * multiplier;
-    let dx = (f64::from(first_dot.x) - f64::from(second_dot.x)) / 16.0;
-    let dz = (f64::from(first_dot.z) - f64::from(second_dot.z)) / 16.0;
+    let metres = f64::from(POSITION_UNITS_PER_METRE);
+    let dx = (f64::from(first_dot.x) - f64::from(second_dot.x)) / metres;
+    let dz = (f64::from(first_dot.z) - f64::from(second_dot.z)) / metres;
     let trader_gain = js_round(gain_multiplier * trade_gain(dx * dx + dz * dz, map_size));
     let bonus = |id: u32| match group(scene, id, detail::MARKET) {
         Some(Group::MarketBonus(bonus)) => f64::from(*bonus),

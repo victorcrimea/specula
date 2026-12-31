@@ -130,6 +130,7 @@ use crate::predict::Predictions;
 use crate::render::Renderer;
 use crate::research::ResearchProgress;
 use crate::stream::Ground;
+use crate::stream::POSITION_UNITS_PER_METRE;
 use crate::stream::Player;
 use crate::stream::PlayerState;
 use crate::stream::Scene;
@@ -212,7 +213,6 @@ const OBSERVER_FLARE_COLOR: u32 = 0xFFFF_FFFF;
 const TURN_SMOOTHING: f64 = 0.1;
 /// Playback speeds in game time; the match's own speed is added if missing.
 const SPEEDS: [f32; 5] = [0.5, 1.0, 2.0, 4.0, 8.0];
-const POSITION_UNITS_PER_METRE: f32 = 16.0;
 /// localStorage key of the sound settings: "on,master,effects,music".
 const SOUND_SETTINGS_KEY: &str = "specula.sound";
 /// localStorage key of the shadow map size, 0 for no shadows.

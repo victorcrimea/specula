@@ -256,8 +256,8 @@ pub fn pose_of(dot: &Dot) -> (f64, f64, f64) {
             f64::from(pose.angle) / 65536.0,
         ),
         None => (
-            f64::from(dot.x) / 16.0,
-            f64::from(dot.z) / 16.0,
+            f64::from(dot.x) / f64::from(crate::stream::POSITION_UNITS_PER_METRE),
+            f64::from(dot.z) / f64::from(crate::stream::POSITION_UNITS_PER_METRE),
             f64::from(dot.angle) / ANGLE_UNITS_PER_TURN * TAU,
         ),
     }

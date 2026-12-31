@@ -85,8 +85,6 @@ pub const MARKET: usize = 24;
 pub const TRADE_GARRISON: usize = 25;
 pub const STATUS_EFFECTS: usize = 26;
 const SLOTS: usize = 27;
-/// Rally positions come in 1/16 m.
-pub const RALLY_UNITS_PER_METRE: f32 = 16.0;
 /// `Group::Progress`'s pack or upgrade when not running.
 pub const PROGRESS_NONE: u8 = 255;
 /// `Group::Progress`'s full value; 255 means not running.
@@ -309,7 +307,7 @@ impl Default for PlayerGui {
     }
 }
 
-/// A rally point and the line to it, in `RALLY_UNITS_PER_METRE`.
+/// A rally point and the line to it, in the stream's 1/16 m.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RallyPoint {
     pub x: i32,

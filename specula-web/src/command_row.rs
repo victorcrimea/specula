@@ -36,6 +36,7 @@ use crate::stream::COMPONENT_TRAINER;
 use crate::stream::COMPONENT_TURRET_HOLDER;
 use crate::stream::COMPONENT_TURRETABLE;
 use crate::stream::COMPONENT_UNIT_AI;
+use crate::stream::POSITION_UNITS_PER_METRE;
 use crate::stream::Scene;
 use crate::stream::Stance;
 use crate::stream::TEMPLATE_UNDELETABLE;
@@ -602,8 +603,8 @@ fn infos(context: &Context) -> Vec<Info> {
         .find_map(|entity| match &entity.groups[detail::RALLY] {
             Some(Group::Rally { points, .. }) => points.first().map(|point| {
                 [
-                    point.x as f32 / detail::RALLY_UNITS_PER_METRE,
-                    point.z as f32 / detail::RALLY_UNITS_PER_METRE,
+                    point.x as f32 / POSITION_UNITS_PER_METRE,
+                    point.z as f32 / POSITION_UNITS_PER_METRE,
                 ]
             }),
             _ => None,
@@ -611,7 +612,7 @@ fn infos(context: &Context) -> Vec<Info> {
         .or_else(|| {
             selected.iter().find_map(|entity| {
                 let dot = scene.dots.get(&entity.id)?;
-                Some([dot.x as f32 / 16.0, dot.z as f32 / 16.0])
+                Some(dot.position())
             })
         });
     add(
