@@ -1,10 +1,10 @@
 //! The pause ledger: which human seats hold a pause, what each has left of
 //! its pause budget, and the pauser set the engine is told (D41 to D43).
-//! Pauses are unlimited in number but cost at least 5 s each, so a
-//! pause-unpause cycle cannot be free; a mutual pause (every connected
-//! active seat holds one, away seats aside) costs nothing; a seat away from
-//! the game pauses it at its own cost; and a budget that runs out ends that
-//! seat's pause after a 5 s countdown.
+//! Pauses are unlimited in number but cost at least `[pause] min_charge_secs`
+//! each, so a pause-unpause cycle cannot be free; a mutual pause (every
+//! connected active seat holds one, away seats aside) costs nothing; a seat
+//! away from the game pauses it at its own cost; and a budget that runs out
+//! ends that seat's pause after `[pause] countdown_secs`.
 //!
 //! Charging is wall time and happens when the server polls, so a budget can
 //! run out, and a countdown end, up to a poll late. Budgets are never
@@ -24,7 +24,7 @@ use std::time::Instant;
 pub const RESEND: Duration = Duration::from_secs(1);
 /// A voluntary pause, held by the seat itself.
 pub const FLAG_HOLDS: u8 = 1;
-/// No command socket open for long enough (M25's 5 s rule).
+/// No command socket open for long enough (`[match] disconnect_grace_secs`).
 pub const FLAG_AWAY: u8 = 2;
 /// The seat's budget is being spent now.
 pub const FLAG_CHARGED: u8 = 4;
@@ -88,7 +88,8 @@ struct Account {
 
 struct Hold {
     order: u64,
-    /// What this hold has been charged so far, for `MIN_CHARGE`.
+    /// What this hold has been charged so far, for the minimum charge
+    /// (`PauseSection::min_charge_secs`).
     charged: Duration,
     /// It spent a moment in a mutual pause, which costs nothing.
     mutual: bool,
