@@ -382,8 +382,6 @@ impl Store {
         self.ambient
     }
 
-    /// Names the asset bake, so what is derived from its files can be
-    /// told from what an earlier bake's gave.
     /// What a warm-up of these civs, actors and terrains starts from:
     /// actor manifests, sound groups and terrain textures, the alpha maps
     /// last. `None` before the index arrives.
@@ -459,6 +457,8 @@ impl Store {
         self.index_failed
     }
 
+    /// Names the asset bake, so what is derived from its files can be
+    /// told from what an earlier bake's gave.
     pub fn index_name(&self) -> Option<&str> {
         self.index_name.as_deref()
     }
