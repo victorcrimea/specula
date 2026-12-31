@@ -128,8 +128,9 @@
     return menu && !menu.hidden && button ? button : null;
   };
 
-  // The button says "Resume" once the server has the seat's pause.
-  const pausedByUs = () => {
+  // Pauses through the game menu so the pause budget is charged; the button
+  // says "Resume" once the server has the seat's pause.
+  const pauseIfRunning = () => {
     const button = gameMenuPause();
     if (!button || button.disabled || button.dataset.i18nEn !== "Pause") return false;
     button.click();
@@ -207,7 +208,7 @@
     });
     cloned.then(() => {
       if (state.closed) return;
-      if (pausedByUs()) {
+      if (pauseIfRunning()) {
         state.paused = true;
         note.hidden = false;
       }
