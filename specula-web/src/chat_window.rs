@@ -704,7 +704,7 @@ impl ChatWindow {
             .then(String::new)
             .unwrap_or_else(|| self.chat.my_name().unwrap_or_default());
         let hidden = |entry: &Entry| {
-            seated && hide_observers && entry.from_observer && Some(entry.from_member) != you
+            seated && hide_observers && entry.from_observer && entry.from_member != you
         };
         for entry in fresh {
             let player = entry.from_player.is_some() && !entry.from_observer;
@@ -909,7 +909,7 @@ impl ChatWindow {
         for item in &self.items {
             match item {
                 Item::Message { entry, player } => {
-                    if hide_observers && entry.from_observer && Some(entry.from_member) != you {
+                    if hide_observers && entry.from_observer && entry.from_member != you {
                         continue;
                     }
                     let kept = match filter.as_str() {

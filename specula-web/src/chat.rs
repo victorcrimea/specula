@@ -8,6 +8,7 @@
 //! message; the game page polls with `take_fresh` each frame.
 
 use std::cell::RefCell;
+use std::collections::VecDeque;
 use std::rc::Rc;
 use std::rc::Weak;
 
@@ -51,6 +52,8 @@ const RECONNECT_MAX_MS: i32 = 30_000;
 /// Entries kept; the server keeps 500 for a backlog and chat is rate
 /// limited, so this only bounds a very long match.
 pub const KEEP: usize = 2000;
+/// The server's `chat::MAX_LENGTH` until `you` says otherwise.
+const DEFAULT_MAX_LENGTH: usize = 1024;
 
 /// Stand-ins for the parts of a line that get their own element, which no
 /// translation of the engine's templates contains.
@@ -133,7 +136,7 @@ impl Channel {
 pub struct Entry {
     pub seq: u64,
     pub channel: Channel,
-    pub from_member: usize,
+    pub from_member: Option<usize>,
     pub from_name: String,
     pub from_player: Option<u8>,
     pub from_observer: bool,
@@ -170,7 +173,7 @@ struct Inner {
     observer_chat_locked: bool,
     members: Vec<Member>,
     live: bool,
-    entries: Vec<Entry>,
+    entries: VecDeque<Entry>,
     /// New since the page last took them (overlay, sound, rendering).
     fresh: Vec<Entry>,
     error: Option<String>,
@@ -197,11 +200,11 @@ impl Chat {
             closed: false,
             you: None,
             host: None,
-            max_length: 1024,
+            max_length: DEFAULT_MAX_LENGTH,
             observer_chat_locked: false,
             members: Vec::new(),
             live: false,
-            entries: Vec::new(),
+            entries: VecDeque::new(),
             fresh: Vec::new(),
             error: None,
             members_changed: false,
@@ -288,7 +291,7 @@ impl Chat {
 
     /// Every kept entry, oldest first, for a page that draws them again.
     pub fn entries(&self) -> Vec<Entry> {
-        self.inner.borrow().entries.clone()
+        self.inner.borrow().entries.iter().cloned().collect()
     }
 
     pub fn take_fresh(&self) -> Vec<Entry> {
@@ -418,7 +421,7 @@ pub fn entry_from(message: &JsValue, seq: u64, live: bool) -> Entry {
     Entry {
         seq,
         channel: Channel::parse(&text(message, "channel")),
-        from_member: number(&from, "member").unwrap_or(0.0) as usize,
+        from_member: number(&from, "member").map(|member| member as usize),
         from_name: text(&from, "name"),
         from_player: number(&from, "player").map(|player| player as u8),
         from_observer: get(&from, "observer").as_bool().unwrap_or(false),
@@ -487,14 +490,14 @@ fn handle(inner: &mut Inner, message: &JsValue) -> Option<String> {
         "live" => inner.live = true,
         "chat" => {
             let seq = number(message, "seq").unwrap_or(0.0) as u64;
-            if inner.entries.iter().any(|entry| entry.seq == seq) {
+            if inner.entries.back().is_some_and(|entry| seq <= entry.seq) {
                 return None;
             }
             let entry = entry_from(message, seq, inner.live);
             inner.fresh.push(entry.clone());
-            inner.entries.push(entry);
+            inner.entries.push_back(entry);
             if inner.entries.len() > KEEP {
-                inner.entries.remove(0);
+                inner.entries.pop_front();
             }
         }
         "error" => inner.error = Some(text(message, "text")),
@@ -575,7 +578,7 @@ pub fn stamp(sent_ms: f64) -> String {
 /// test (`splitRatingFromNick` is moot: there are no ratings).
 pub fn is_nick_mention(entry: &Entry, you: Option<usize>, my_name: &str) -> bool {
     !my_name.is_empty()
-        && Some(entry.from_member) != you
+        && entry.from_member != you
         && entry.text.to_lowercase().contains(&my_name.to_lowercase())
 }
 
