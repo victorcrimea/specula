@@ -2242,17 +2242,13 @@ impl Registry {
         Some((self.catalog.as_ref()?, self.catalog_json.as_deref()?))
     }
 
-    /// A visitor's request in a setup; the reason is for the visitor only
-    /// when it is a launch.
+    /// A visitor's request in a setup.
     pub fn setup_request(
         self: &Arc<Self>,
         id: MatchId,
         cookie: &str,
         request: Request,
     ) -> Result<(), &'static str> {
-        if matches!(request, Request::Launch) {
-            return self.launch_setup(id, cookie, None).map(|_| ());
-        }
         let catalog = self.catalog.as_ref().ok_or("not hosting")?;
         let found = self.hosted(id).ok_or("no such setup")?;
         if self.anonymous_off() {
