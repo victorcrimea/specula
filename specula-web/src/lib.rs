@@ -1705,36 +1705,27 @@ impl App {
                 data: &self.data_files,
             });
         }
-        // A Kick asks once no other box is open, which it must not replace;
-        // until then the press waits in the window.
+        // A Kick or Ban asks once no other box is open, which it must not
+        // replace; until then the press waits in the window.
         if let Some(message_box) = &mut self.message_box
             && !message_box.is_open()
-            && let Some(player) = self
-                .diplomacy_window
-                .as_ref()
-                .and_then(DiplomacyWindow::take_kick)
+            && let Some((player, kick)) = self.diplomacy_window.as_ref().and_then(|window| {
+                window
+                    .take_kick()
+                    .map(|player| (player, true))
+                    .or_else(|| window.take_ban().map(|player| (player, false)))
+            })
         {
             let name = self
                 .scene
                 .players
                 .get(usize::from(player))
-                .map_or_else(String::new, |player| player.name.clone());
-            message_box.confirm_kick(player, &name);
-        }
-        // The same for the Ban beside it (D54).
-        if let Some(message_box) = &mut self.message_box
-            && !message_box.is_open()
-            && let Some(player) = self
-                .diplomacy_window
-                .as_ref()
-                .and_then(DiplomacyWindow::take_ban)
-        {
-            let name = self
-                .scene
-                .players
-                .get(usize::from(player))
-                .map_or_else(String::new, |player| player.name.clone());
-            message_box.confirm_ban(player, &name);
+                .map_or("", |player| player.name.as_str());
+            if kick {
+                message_box.confirm_kick(player, name);
+            } else {
+                message_box.confirm_ban(player, name);
+            }
         }
         let tribute = self
             .diplomacy_window
