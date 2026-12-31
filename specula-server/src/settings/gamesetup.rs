@@ -887,8 +887,9 @@ impl Settings {
     /// The settings a networked host's setup page holds after loading, in
     /// vanilla's order: the `SetupWindow` load handlers, then
     /// `GameSettingsController.onLoad`, then the controls' `onLoad`.
-    /// `open` for a challenge's attributes, which must apply whole: a
-    /// setup quietly back at the defaults would be another challenge.
+    /// `open` for a challenge's attributes, refusing any that do not
+    /// settle; an unknown or off-list value still keeps its control's
+    /// default.
     pub fn open_strict(
         catalog: &Catalog,
         attributes: &Value,
