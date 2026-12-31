@@ -143,9 +143,11 @@ impl Tile {
 pub(crate) struct LeftPanel {
     stance_root: Out,
     stances: Vec<Tile>,
+    /// The selected ids the stance and formation buttons order.
+    ids: Vec<u32>,
     /// What a press of each stance button orders, for the player of
     /// `/play`: `performStance`.
-    stance_orders: Vec<Option<Command>>,
+    stance_orders: Vec<Option<String>>,
     alert_root: Out,
     alerts: Vec<Tile>,
     /// What a press of each alert button orders, for the player of
@@ -155,9 +157,9 @@ pub(crate) struct LeftPanel {
     formations: Vec<Tile>,
     /// The formation each button shows, for a right click to choose.
     formation_names: Vec<Option<String>>,
-    /// What a press of each formation button orders, for the player of
+    /// Whether a press of each formation button orders, for the player of
     /// `/play`: `performFormation`.
-    formation_orders: Vec<Option<Command>>,
+    formation_orders: Vec<bool>,
     barter_root: Out,
     barter: BarterButtons,
     /// Whether the page should fill the panel again.
@@ -202,6 +204,7 @@ impl LeftPanel {
         Ok(LeftPanel {
             stance_root: Out::new(crate::element(document, "stance")?),
             stances,
+            ids: Vec::new(),
             stance_orders: vec![None; MAX_STANCES],
             alert_root: Out::new(crate::element(document, "alert")?),
             alerts,
@@ -209,7 +212,7 @@ impl LeftPanel {
             formation_root: Out::new(crate::element(document, "formation")?),
             formations,
             formation_names: vec![None; MAX_FORMATIONS],
-            formation_orders: vec![None; MAX_FORMATIONS],
+            formation_orders: vec![false; MAX_FORMATIONS],
             barter_root: Out::new(crate::element(document, "barter")?),
             barter,
             redraw: Cell::new(false),
@@ -229,7 +232,11 @@ impl LeftPanel {
 
     /// Stance button `index` was pressed: its order, if it gives one.
     pub(crate) fn stance_clicked(&self, index: usize) -> Option<Command> {
-        self.stance_orders.get(index).cloned().flatten()
+        let name = self.stance_orders.get(index)?.clone()?;
+        Some(Command::Stance {
+            entities: self.ids.clone(),
+            name,
+        })
     }
 
     /// The alert buttons, for the page to wire to `alert_clicked`.
@@ -250,7 +257,14 @@ impl LeftPanel {
 
     /// Formation button `index` was pressed: its order, if it gives one.
     pub(crate) fn formation_clicked(&self, index: usize) -> Option<Command> {
-        self.formation_orders.get(index).cloned().flatten()
+        if !*self.formation_orders.get(index)? {
+            return None;
+        }
+        let name = self.formation_names.get(index)?.clone()?;
+        Some(Command::Formation {
+            entities: self.ids.clone(),
+            name,
+        })
     }
 
     /// `g_AutoFormation.setDefault`, which the button's right press calls
@@ -328,7 +342,8 @@ impl LeftPanel {
         let controls = selected
             .first()
             .is_some_and(|entity| view.player == Some(entity.owner));
-        let ids: Vec<u32> = selected.iter().map(|entity| entity.id).collect();
+        self.ids.clear();
+        self.ids.extend(selected.iter().map(|entity| entity.id));
         self.stance_orders.fill(None);
         for (index, tile) in self.stances.iter_mut().enumerate() {
             let Some(&name) = items.get(index) else {
@@ -360,10 +375,7 @@ impl LeftPanel {
                 "item"
             }));
             if controls {
-                self.stance_orders[index] = Some(Command::Stance {
-                    entities: ids.clone(),
-                    name: name.to_string(),
-                });
+                self.stance_orders[index] = Some(name.to_string());
             }
             tile.tile.tooltip(&format!(
                 "{}\n{}",
@@ -458,9 +470,10 @@ impl LeftPanel {
         let controls = selected
             .first()
             .is_some_and(|entity| view.player == Some(entity.owner));
-        let ids: Vec<u32> = selected.iter().map(|entity| entity.id).collect();
+        self.ids.clear();
+        self.ids.extend(selected.iter().map(|entity| entity.id));
         self.formation_names.fill(None);
-        self.formation_orders.fill(None);
+        self.formation_orders.fill(false);
         let default_formation = self.default_formation.borrow();
         for (index, tile) in self.formations.iter_mut().enumerate() {
             let Some(item) = items.get(index) else {
@@ -470,10 +483,7 @@ impl LeftPanel {
             self.formation_names[index] = Some(item.name.clone());
             // `enabled = formationOk && controlsPlayer(data.player)`.
             if item.possible && controls {
-                self.formation_orders[index] = Some(Command::Formation {
-                    entities: ids.clone(),
-                    name: item.name.clone(),
-                });
+                self.formation_orders[index] = true;
             }
             let icon = item
                 .info
@@ -630,7 +640,11 @@ fn formation_items(view: &View, selected: &[Selected]) -> Vec<FormationItem> {
         let Some(name) = string(scene, formation) else {
             continue;
         };
-        if !selected.iter().any(|entity| usable(entity, name)) {
+        let count = selected
+            .iter()
+            .filter(|entity| usable(entity, name))
+            .count();
+        if count == 0 {
             continue;
         }
         let info = scene
@@ -643,11 +657,7 @@ fn formation_items(view: &View, selected: &[Selected]) -> Vec<FormationItem> {
         let minimum = info
             .as_ref()
             .map_or(0.0, |info| tips::number_field(info, "minCount"));
-        let count = selected
-            .iter()
-            .filter(|entity| usable(entity, name))
-            .count() as f64;
-        let possible = name == NULL_FORMATION || count >= minimum;
+        let possible = name == NULL_FORMATION || count as f64 >= minimum;
         // A formation of none is the null formation's; an ordered one
         // stands in for the streamed one.
         let current = |entity: &Selected| match view.predicted.formation(entity.id) {
