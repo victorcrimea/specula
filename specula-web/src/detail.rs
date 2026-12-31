@@ -89,6 +89,12 @@ const SLOTS: usize = 27;
 pub const RALLY_UNITS_PER_METRE: f32 = 16.0;
 /// `Group::Progress`'s pack or upgrade when not running.
 pub const PROGRESS_NONE: u8 = 255;
+/// `Group::Progress`'s full value; 255 means not running.
+pub const PROGRESS_FULL: u8 = 254;
+/// A running progress byte as a fraction, `None` when not running.
+pub fn progress_fraction(byte: u8) -> Option<f64> {
+    (byte != PROGRESS_NONE).then(|| f64::from(byte) / f64::from(PROGRESS_FULL))
+}
 
 /// By group bit; `None` is a group not sent.
 pub type Groups = [Option<Group>; SLOTS];

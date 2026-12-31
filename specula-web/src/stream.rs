@@ -190,6 +190,14 @@ const TURN_SECS: f32 = 0.2;
 /// As specula-server keeps a projectile: `PROJECTILE_DECAY_TIME` and a
 /// margin for the launch point drawn.
 const PROJECTILE_KEEP_SECS: f32 = 35.0;
+/// The stream's angle unit: 1/256 of a turn.
+pub const ANGLE_UNITS_PER_TURN: f64 = 256.0;
+/// The stream's 1/256 fixed point for speeds and gravity.
+pub const FIXED_8: f32 = 256.0;
+/// The stream's 1/255 fraction scale for hitpoints, construction and shares.
+pub const FRACTION_SCALE: f64 = 255.0;
+/// The stream's 1/255 byte fraction scale, as f32.
+pub const BYTE_FULL: f32 = 255.0;
 
 /// An exact pose in raw 16.16: metres and radians, as the engine holds it.
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -829,6 +837,8 @@ pub struct Los {
 
 pub const LOS_EXPLORED: u8 = 1;
 pub const LOS_VISIBLE: u8 = 2;
+/// Los.h LOS_TILE_SIZE: the spacing of LOS vertices, in metres.
+pub const LOS_TILE_SIZE: f32 = 4.0;
 
 /// A territory tile a seat has not been shown; no border runs along it.
 pub const TERRITORY_UNKNOWN: u8 = 0x80;

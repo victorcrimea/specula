@@ -19,9 +19,11 @@ use super::passability::navcell_passable;
 use crate::lang;
 use crate::panel::mutual_allies;
 use crate::pick;
+use crate::stream::ANGLE_UNITS_PER_TURN;
 use crate::stream::Dot;
 use crate::stream::Ground;
 use crate::stream::LOS_EXPLORED;
+use crate::stream::LOS_TILE_SIZE;
 use crate::stream::LOS_VISIBLE;
 use crate::stream::OBSTRUCTION_ACTIVE;
 use crate::stream::OBSTRUCTION_BLOCK_FOUNDATION;
@@ -170,8 +172,8 @@ pub(super) fn explored(world: &World, x: f64, z: f64) -> bool {
         return true;
     };
     // `ToInt_RoundToNearest` of the position over `LOS_TILE_SIZE`.
-    let i = (x / 4.0 + 0.5).floor() as i64;
-    let j = (z / 4.0 + 0.5).floor() as i64;
+    let i = (x / f64::from(LOS_TILE_SIZE) + 0.5).floor() as i64;
+    let j = (z / f64::from(LOS_TILE_SIZE) + 0.5).floor() as i64;
     let side = i64::from(los.side);
     if i < 0 || j < 0 || i >= side || j >= side {
         return false;
@@ -256,7 +258,7 @@ pub fn pose_of(dot: &Dot) -> (f64, f64, f64) {
         None => (
             f64::from(dot.x) / 16.0,
             f64::from(dot.z) / 16.0,
-            f64::from(dot.angle) / 256.0 * TAU,
+            f64::from(dot.angle) / ANGLE_UNITS_PER_TURN * TAU,
         ),
     }
 }

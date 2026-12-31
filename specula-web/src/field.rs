@@ -66,7 +66,6 @@ use crate::blend;
 use crate::blend::Splat;
 use crate::detail;
 use crate::detail::Group;
-use crate::detail::PROGRESS_NONE;
 use crate::detail::RALLY_UNITS_PER_METRE;
 use crate::detail::RallyPoint;
 use crate::diplomacy::Perspective;
@@ -108,10 +107,14 @@ use crate::shadow;
 use crate::shadow::Shadow;
 use crate::silhouette::Silhouette;
 use crate::sky::Sky;
+use crate::stream::ANGLE_UNITS_PER_TURN;
+use crate::stream::BYTE_FULL;
 use crate::stream::COMPONENT_RALLY_POINT;
 use crate::stream::COMPONENT_RESOURCE_SUPPLY;
 use crate::stream::Dot;
+use crate::stream::FIXED_8;
 use crate::stream::LOS_EXPLORED;
+use crate::stream::LOS_TILE_SIZE;
 use crate::stream::LOS_VISIBLE;
 use crate::stream::Los;
 use crate::stream::RangeSet;
@@ -710,7 +713,7 @@ impl Entities {
     /// The LOS value at x, z (metres), `None` without LOS, 0 off the grid.
     fn los_at(&self, perspective: Perspective, x: f32, z: f32) -> Option<u8> {
         let (grid, side) = self.los_of(perspective)?;
-        let (i, j) = ((x / 4.0).round(), (z / 4.0).round());
+        let (i, j) = ((x / LOS_TILE_SIZE).round(), (z / LOS_TILE_SIZE).round());
         let side = side as f32;
         if i < 0.0 || j < 0.0 || i >= side || j >= side {
             return Some(0);
@@ -1941,7 +1944,7 @@ impl Field {
 
         let [x, y, z] = self.entity_position(dot, progress);
         let angle = dot.from_angle + turn_towards(dot.from_angle, dot.angle) * progress;
-        let rot_y = angle / 256.0 * std::f32::consts::TAU;
+        let rot_y = angle / ANGLE_UNITS_PER_TURN as f32 * std::f32::consts::TAU;
         // CCmpPosition::GetInterpolatedTransform turns models by rotY + PI.
         let half = (rot_y + std::f32::consts::PI) / 2.0;
         let mut transform = Mat4::from_quat(Quat {
@@ -1984,7 +1987,7 @@ impl Field {
         let mut sink = if dot.construction == 0 {
             0.0
         } else {
-            (f32::from(dot.construction) / 255.0 - 1.0) * height
+            (f32::from(dot.construction) / BYTE_FULL - 1.0) * height
         };
 
         // The ground under the entity, in the root's space.
@@ -3393,7 +3396,7 @@ impl Field {
         };
         // As place_entity places it.
         let [x, y, z] = self.entity_position(&dot, 0.0);
-        let rot_y = dot.from_angle / 256.0 * std::f32::consts::TAU;
+        let rot_y = dot.from_angle / ANGLE_UNITS_PER_TURN as f32 * std::f32::consts::TAU;
         let half = (rot_y + std::f32::consts::PI) / 2.0;
         let mut transform = Mat4::from_quat(Quat {
             x: 0.0,
@@ -3405,7 +3408,7 @@ impl Field {
         let sink = if dot.construction == 0 {
             0.0
         } else {
-            (f32::from(dot.construction) / 255.0 - 1.0) * height
+            (f32::from(dot.construction) / BYTE_FULL - 1.0) * height
         };
         transform.translate(Vec3::new(x, y + sink, z));
         let state = lower_string(&self.entities.strings_lower, dot.animation)
@@ -3606,8 +3609,8 @@ impl Field {
                 Flight::new(
                     origin,
                     metres(shot.target),
-                    shot.speed as f32 / 256.0,
-                    shot.gravity as f32 / 256.0,
+                    shot.speed as f32 / FIXED_8,
+                    shot.gravity as f32 / FIXED_8,
                 )
                 .map(|flight| {
                     let stop = flight.stop_time(|x, z| image.ground(x, z));
@@ -4942,7 +4945,7 @@ impl View for Field {
                         },
                     );
                 }
-                let running = |byte: u8| (byte != PROGRESS_NONE).then(|| f32::from(byte) / 254.0);
+                let running = |byte: u8| detail::progress_fraction(byte).map(|value| value as f32);
                 let (pack, upgrade) =
                     match scene
                         .details
@@ -6360,7 +6363,7 @@ fn animation_clock(
         start + since(dot.sync_turn) * speed
     } else {
         // In 1/256: m/s for walk and run, else a multiplier.
-        let played = dot.phase + since(dot.speed_turn) * dot.speed as f32 / 256.0;
+        let played = dot.phase + since(dot.speed_turn) * dot.speed as f32 / FIXED_8;
         played * chosen.speed
     };
     (time, duration)
@@ -7503,7 +7506,7 @@ fn status_bar_sprites<'a>(
             let order = std::iter::once(owner)
                 .chain((0..shares.len()).filter(|&player| player != owner && shares[player] > 0));
             for player in order {
-                let size = width * f32::from(shares.get(player).copied().unwrap_or(0)) / 255.0;
+                let size = width * f32::from(shares.get(player).copied().unwrap_or(0)) / BYTE_FULL;
                 sprites.push(Sprite {
                     name: Cow::Borrowed("capture_bar.png"),
                     anchor,
@@ -7522,7 +7525,7 @@ fn status_bar_sprites<'a>(
                 &mut sprites,
                 &mut yoffset,
                 ["health_bg.png", "health_fg.png"],
-                f32::from(dot.hitpoints) / 255.0,
+                f32::from(dot.hitpoints) / BYTE_FULL,
                 1.0,
             );
         }

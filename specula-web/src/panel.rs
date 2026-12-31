@@ -39,6 +39,7 @@ use crate::predict::Predictions;
 use crate::stream::COMPONENT_GATE;
 use crate::stream::COMPONENT_PACK;
 use crate::stream::COMPONENT_UPGRADE;
+use crate::stream::FRACTION_SCALE;
 use crate::stream::Scene;
 use crate::stream::Stance;
 use crate::stream::TemplateDetails;
@@ -1411,7 +1412,9 @@ impl DetailsPanel {
                 format!("{hitpoints} / {max}"),
             )),
             Some(_) => None,
-            None if dot.hitpoints > 0 => Some((f64::from(dot.hitpoints), 255.0, String::new())),
+            None if dot.hitpoints > 0 => {
+                Some((f64::from(dot.hitpoints), FRACTION_SCALE, String::new()))
+            }
             None => None,
         };
         let supply = match &groups[detail::SUPPLY] {
@@ -1688,7 +1691,7 @@ impl DetailsPanel {
                 }
                 Some(_) => {}
                 None if dot.hitpoints > 0 => {
-                    health += f64::from(dot.hitpoints) / 255.0;
+                    health += f64::from(dot.hitpoints) / FRACTION_SCALE;
                     max_health += 1.0;
                 }
                 None => {}
@@ -2541,7 +2544,7 @@ fn upgrading_to(scene: &Scene, state: &RightState) -> Option<(f64, Option<String
             upgrade_target,
             ..
         }) if *upgrade != PROGRESS_NONE => Some((
-            f64::from(*upgrade) / 254.0,
+            detail::progress_fraction(*upgrade)?,
             string(scene, *upgrade_target).map(str::to_string),
         )),
         _ => None,
