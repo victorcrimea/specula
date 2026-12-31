@@ -10,12 +10,12 @@
 //! an old glue, and a `pkg/` file asked for by its current hash never
 //! changes. A server that does not fill them in still serves working pages.
 //!
-//! `/` also names `ASSETS_SIZE`, which becomes how much the current bake
-//! can store in a viewer's browser, worked out once per bake, and
-//! `WASM_SIZE`, the wasm's uncompressed size, for its download's bar. The pages
-//! name `icons.bin?v=ICONS` and `selection.bin?v=SELECTION`, which become
-//! a hash of each atlas, so a cache in front of the server cannot keep an
-//! atlas a rebuilt client does not read. `/` names
+//! The game page (`/g/<id>`, `index.html`) names `ASSETS_SIZE`, which becomes how much
+//! the current bake can store in a viewer's browser, worked out once per bake, and
+//! `WASM_SIZE`, the wasm's uncompressed size, for its download's bar. The game page
+//! names `icons.bin?v=ICONS` (the map page names it too) and `selection.bin?v=SELECTION`,
+//! which become a hash of each atlas, so a cache in front of the server cannot keep an
+//! atlas a rebuilt client does not read. The game, lobby and setup pages name
 //! `gui/session.css?v=SESSION` the same way; the textures and fonts it
 //! names are named by their content. The pages name `feedback.js?v=FEEDBACK`
 //! likewise.
@@ -128,7 +128,8 @@ impl<'r> FromRequest<'r> for AcceptsBrotli {
 }
 
 /// A page whose glue and wasm URLs are filled in; any other name forwards
-/// to the file server.
+/// to the file server. The listed names are also the ones the raw file server
+/// must never serve, since they are rendered elsewhere.
 pub struct Page(pub &'static str);
 
 impl<'r> FromParam<'r> for Page {
