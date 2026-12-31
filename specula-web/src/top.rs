@@ -785,15 +785,22 @@ fn hero_tooltip(view: &View, hero: &Hero) -> String {
     let generic = name(template.map(|template| template.generic_name));
     let mut lines = Vec::new();
     if scene.details.known {
-        let groups = scene.details.resolved(hero.id, Some(dot.template));
-        if let Some(Group::Health { hitpoints, max }) = &groups[detail::HEALTH] {
+        if let Some(Group::Health { hitpoints, max }) =
+            scene
+                .details
+                .group(hero.id, Some(dot.template), detail::HEALTH)
+        {
             lines.push(tooltip::current_health(
                 f64::from(*hitpoints),
                 f64::from(*max),
                 None,
             ));
         }
-        if let Some(Group::Capture { points, max }) = &groups[detail::CAPTURE] {
+        if let Some(Group::Capture { points, max }) =
+            scene
+                .details
+                .group(hero.id, Some(dot.template), detail::CAPTURE)
+        {
             let owned = usize::try_from(dot.owner)
                 .ok()
                 .and_then(|owner| points.get(owner))

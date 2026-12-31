@@ -9,7 +9,6 @@ use crate::detail;
 use crate::detail::Group;
 use crate::lang;
 use crate::orders::is_enemy;
-use crate::panel::entity_groups;
 use crate::panel::template_details;
 use crate::pick;
 use crate::stream::COMPONENT_FOUNDATION;
@@ -66,9 +65,9 @@ fn js_round(value: f64) -> f64 {
 }
 
 /// An entity's detail group of `slot`.
-fn group(scene: &Scene, id: u32, slot: usize) -> Option<Group> {
+fn group(scene: &Scene, id: u32, slot: usize) -> Option<&Group> {
     let dot = scene.dots.get(&id)?;
-    entity_groups(scene, id, dot.template)[slot].clone()
+    scene.details.group(id, Some(dot.template), slot)
 }
 
 /// The trader a gain is for: the entity, or a template's `GainMultiplier`
@@ -97,7 +96,7 @@ pub fn calculate_gain(scene: &Scene, first: u32, second: u32, trader: For) -> Op
     let (multiplier, trader_owner) = match trader {
         For::Entity(id) => match group(scene, id, detail::TRADE_ROUTE)? {
             Group::TradeRoute { multiplier, .. } => {
-                (f64::from(multiplier), scene.dots.get(&id)?.owner)
+                (f64::from(*multiplier), scene.dots.get(&id)?.owner)
             }
             _ => return None,
         },
@@ -110,7 +109,7 @@ pub fn calculate_gain(scene: &Scene, first: u32, second: u32, trader: For) -> Op
     let dz = (f64::from(first_dot.z) - f64::from(second_dot.z)) / 16.0;
     let trader_gain = js_round(gain_multiplier * trade_gain(dx * dx + dz * dz, map_size));
     let bonus = |id: u32| match group(scene, id, detail::MARKET) {
-        Some(Group::MarketBonus(bonus)) => f64::from(bonus),
+        Some(Group::MarketBonus(bonus)) => f64::from(*bonus),
         _ => 0.0,
     };
     let international = first_dot.owner != second_dot.owner;
@@ -133,7 +132,7 @@ pub fn calculate_gain(scene: &Scene, first: u32, second: u32, trader: For) -> Op
                     .is_some_and(|details| details.components & COMPONENT_TRADER != 0)
             })
             .count();
-        let scale = 1.0 + f64::from(garrison_gain) * traders as f64;
+        let scale = 1.0 + f64::from(*garrison_gain) * traders as f64;
         // A gain of 0 stays as it is, as `if (gain.traderGain)` skips it.
         let apply = |value: f64| js_round(scale * value);
         if gain.trader_gain != 0.0 {
@@ -188,6 +187,7 @@ pub fn trading_details(scene: &Scene, player: i32, trader: u32, target: u32) -> 
     else {
         return None;
     };
+    let (first, second) = (*first, *second);
     if !can_trade(scene, player, trader, target) {
         return None;
     }

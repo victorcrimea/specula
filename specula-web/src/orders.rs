@@ -38,6 +38,7 @@ use crate::stream::COMPONENT_REPAIRABLE;
 use crate::stream::COMPONENT_RESOURCE_DROPSITE;
 use crate::stream::COMPONENT_RESOURCE_GATHERER;
 use crate::stream::COMPONENT_RESOURCE_SUPPLY;
+use crate::stream::COMPONENT_TRADER;
 use crate::stream::COMPONENT_TREASURE;
 use crate::stream::COMPONENT_TREASURE_COLLECTOR;
 use crate::stream::COMPONENT_TURRET_HOLDER;
@@ -213,7 +214,8 @@ pub fn action(
         let relation = relation(scene, player, dot.owner);
 
         // "setup-trade-route", for the first trader it is possible for.
-        let route = able.iter().find_map(|&unit| {
+        let mut traders = able.iter().filter(|&&unit| has(unit, COMPONENT_TRADER));
+        let route = traders.find_map(|&unit| {
             let details = trade::trading_details(scene, player, unit, id)?;
             let tooltip = match &details {
                 Details::IsFirst { both: false, .. } => return None,
@@ -334,7 +336,8 @@ pub fn action(
             });
         }
         // "cancel-setup-trade-route": the origin, before a destination.
-        if able.iter().any(|&unit| {
+        let mut traders = able.iter().filter(|&&unit| has(unit, COMPONENT_TRADER));
+        if traders.any(|&unit| {
             matches!(
                 trade::trading_details(scene, player, unit, id),
                 Some(Details::IsFirst { both: false, .. })
