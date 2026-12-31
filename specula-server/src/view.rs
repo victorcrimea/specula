@@ -8,9 +8,10 @@
 //!   match's sim rate), varint delay in ms (how long after the game the
 //!   server shows it), varint first turn of the match's history, varint
 //!   turns per segment, varint map size in metres, u64 terrain id (0: none
-//!   yet, else fetch `/terrain/<id as 16 hex digits>`), varint terrain
-//!   revision (0: that terrain is whole; else a seat's, revealed in parts:
-//!   fetch `/play/terrain/<id>`, which holds at least this many reveals),
+//!   yet, else fetch `/g/<id>/terrain/<terrain id as 16 hex digits>`), varint
+//!   terrain revision (0: that terrain is whole; else a seat's, revealed in
+//!   parts: fetch `/g/<id>/play/terrain/<tid>`, which holds at least this many
+//!   reveals),
 //!   icon table, player table, territory, LOS, template table, string
 //!   table, variant set table, variable set table, range set table, choice
 //!   table, varint n, n x economy (every player's, by index),
@@ -334,7 +335,7 @@
 //! message} entries, flushed after each turn, so every turn's bytes can be
 //! sent on their own; a keyframe is a brotli stream of its own.
 //!
-//! A segment is served at `/match/<match id as 16 hex digits>/seg/<n>` as
+//! A segment is served at `/g/<id>/match/<mid as 16 hex digits>/seg/<n>` as
 //! varint n, n bytes of the compressed keyframe, then the frame. Every
 //! segment but the last is immutable and its frame finished; the last
 //! one's frame is what has been flushed so far, a stream that needs more
@@ -342,8 +343,9 @@
 //! (`history.rs`) as it closes and then read from there, so every match it
 //! keeps stays served, with its terrain and data files; with the history
 //! off, only the current and the previous match's, from memory.
-//! `/match/<id>/info` is "<segments> <live>": the segment count, the open
-//! one included, and 1 if it is the match being shown, else 0.
+//! `/g/<id>/info` is "<match hex> <segments> <live>": the shown match id,
+//! the segment count, the open one included, and 1 if it is the match being
+//! shown, else 0.
 //!
 //! Each WebSocket message is u8 envelope, then by envelope:
 //! - 1 join: varint n, n bytes of a compressed keyframe, then the bytes of
@@ -368,7 +370,7 @@
 //! later, so nothing served is newer than that.
 //!
 //! The detail stream (`detail.rs`) is cut into segments on the same turns,
-//! served at `/match/<match id>/detail/<n>`, and sent over its own
+//! served at `/g/<id>/match/<mid as 16 hex digits>/detail/<n>`, and sent over its own
 //! WebSocket with the same envelopes 1 to 3; a viewer joining it between
 //! matches gets the ended match's final detail keyframe.
 
