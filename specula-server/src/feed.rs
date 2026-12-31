@@ -5,6 +5,7 @@
 //! branch of 0ad-specula.
 
 use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use std::collections::HashMap;
 use std::collections::HashSet;
 use std::io;
@@ -811,6 +812,8 @@ pub struct Details {
     pub gone: Vec<u32>,
     /// The hash of the latest JSON of each kind 18 and 19 key.
     pub data: BTreeMap<DataKey, u64>,
+    /// The data keys set since the last turn record.
+    pub data_changed: BTreeSet<DataKey>,
     /// The hash of each kind 20 stats JSON, by index.
     pub stats: HashMap<u32, u64>,
 }
@@ -867,6 +870,7 @@ impl Details {
 
     pub fn set_data(&mut self, key: DataKey, hash: u64) {
         self.data.insert(key, hash);
+        self.data_changed.insert(key);
     }
 
     pub fn set_stats(&mut self, index: u32, hash: u64) {
@@ -878,6 +882,7 @@ impl Details {
         self.renames.clear();
         self.changed.clear();
         self.gone.clear();
+        self.data_changed.clear();
     }
 }
 

@@ -207,6 +207,8 @@ const TURN_MS: f64 = 200.0;
 /// that runs smoothly is up to 1 s off between steps; this is a step plus
 /// a turn.
 const SLACK_MS: f64 = 1200.0;
+/// The control flags of a match whose hook sends none.
+const EMPTY_CONTROL: [u8; 2] = [0, 0];
 /// Once a second: the panels cannot show the difference.
 const SLOW_TURNS: u32 = 5;
 const PROGRESS_NONE: u8 = 255;
@@ -509,7 +511,7 @@ struct Sent {
 }
 
 pub struct DetailEncoder {
-    /// By id; an entity without any group has no entry.
+    /// By id; entities with no group keep an entry until they go.
     sent: BTreeMap<u32, Sent>,
     /// Entities whose slow groups changed since they were last sampled.
     pending_slow: BTreeSet<u32>,
@@ -534,7 +536,7 @@ impl DetailEncoder {
             lists_sent: 0,
             data: BTreeMap::new(),
             players: Vec::new(),
-            control: vec![0, 0],
+            control: EMPTY_CONTROL.to_vec(),
         }
     }
 
@@ -599,10 +601,10 @@ impl DetailEncoder {
         write_lists(&mut out, &self.lists[self.lists_sent..]);
         self.lists_sent = self.lists.len();
         let changed: Vec<(DataKey, u64)> = details
-            .data
+            .data_changed
             .iter()
+            .filter_map(|key| Some((*key, *details.data.get(key)?)))
             .filter(|(key, hash)| self.data.get(key) != Some(hash))
-            .map(|(key, hash)| (*key, *hash))
             .collect();
         write_data(&mut out, &changed);
         self.data.extend(changed);
@@ -625,25 +627,27 @@ impl DetailEncoder {
             let mut groups = Writer::default();
             let forced = leaving.get(&id).copied().unwrap_or(0);
             let all_slots = full.contains(&id);
+            let sent = self.sent.entry(id).or_default();
             for slot in 0..SLOTS {
                 if !all_slots && !is_reckoned(slot) {
                     continue;
                 }
                 let force = forced & 1 << slot != 0;
-                let held = |encoder: &Self| {
-                    encoder
-                        .sent
-                        .get(&id)
-                        .is_some_and(|sent| sent.groups[slot].is_some())
-                };
-                let had = held(self);
-                if let Some(group) = self.decide(id, slot, now, turn, sample, force) {
-                    if let Some(sent) = self.sent.get_mut(&id) {
-                        sent.defaulted &= !(1 << slot);
-                    }
+                let had = sent.groups[slot].is_some();
+                if let Some(group) = Self::decide(
+                    sent,
+                    &mut self.pending_slow,
+                    id,
+                    slot,
+                    now,
+                    turn,
+                    sample,
+                    force,
+                ) {
+                    sent.defaulted &= !(1 << slot);
                     mask |= 1 << slot;
                     groups.0.extend_from_slice(&group);
-                } else if had && !held(self) {
+                } else if had && sent.groups[slot].is_none() {
                     cleared |= 1 << slot;
                 }
             }
@@ -681,8 +685,10 @@ impl DetailEncoder {
     /// The group as it goes into the delta, or `None` when what the viewer
     /// holds, or reckons, is close enough and it is not `force`d, or when
     /// the entity no longer has it, which forgets what the viewer holds.
+    #[allow(clippy::too_many_arguments)]
     fn decide(
-        &mut self,
+        sent: &mut Sent,
+        pending_slow: &mut BTreeSet<u32>,
         id: u32,
         slot: usize,
         now: &EntityDetails,
@@ -690,7 +696,6 @@ impl DetailEncoder {
         sample: bool,
         force: bool,
     ) -> Option<Vec<u8>> {
-        let sent = self.sent.entry(id).or_default();
         let base = match slot {
             QUEUE => now.queue.as_ref().map(|queue| queue_base(queue, turn)),
             FOUNDATION => now.foundation.as_ref().map(|b| building_base(b, turn)),
@@ -746,7 +751,7 @@ impl DetailEncoder {
         }
         // A slow group a viewer has not got at all goes at once.
         if is_slow(slot) && !sample && sent.groups[slot].is_some() {
-            self.pending_slow.insert(id);
+            pending_slow.insert(id);
             return None;
         }
         sent.groups[slot] = Some(group.clone());
@@ -931,8 +936,9 @@ fn write_players(out: &mut Writer, players: &[PlayerGui]) {
                 u64::from(u32::MAX)
             });
             out.varint(round(category.count));
-            out.u8(category.changers.len().min(0xFF) as u8);
-            for (name, change) in category.changers.iter().take(0xFF) {
+            let changers = u8::try_from(category.changers.len()).unwrap_or(u8::MAX);
+            out.u8(changers);
+            for (name, change) in category.changers.iter().take(usize::from(changers)) {
                 out.varint(one_based(*name));
                 out.zigzag(change.round() as i64);
             }

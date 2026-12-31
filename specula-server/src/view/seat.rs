@@ -1539,7 +1539,9 @@ impl Seat {
                     name: self.local.string(feed, &mut self.stream, name),
                 },
             };
-            details.data.insert(local, *hash);
+            if details.data.insert(local, *hash) != Some(*hash) {
+                details.data_changed.insert(local);
+            }
             self.named.insert(*hash);
         }
         details.player_gui = source
