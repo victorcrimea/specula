@@ -338,7 +338,7 @@ trait View {
     /// any; `None` for only the selected and highlighted ones.
     fn set_all_status_bars(&mut self, _shown: Option<Perspective>) {}
     /// The shown perspective, which picking, the status bars and the
-    /// selection follow, where it picks any; `controls` on `/play`, whose
+    /// selection follow, where it picks any; `controls` on a seat's page, whose
     /// player is not an observer.
     fn set_perspective(&mut self, _perspective: Perspective, _controls: bool) {}
     /// Moves the camera to the seat's base the next scene, once, where it
@@ -740,7 +740,7 @@ struct App {
     details_index: bool,
     /// Only the 3D page has the top panel.
     top: Option<TopPanel>,
-    /// Only the 3D page has the research overlay; it shows on `/play`.
+    /// Only the 3D page has the research overlay; it shows on a seat's page.
     research: Option<ResearchProgress>,
     /// Only the 3D page has the diplomacy window.
     diplomacy_window: Option<DiplomacyWindow>,
@@ -759,40 +759,41 @@ struct App {
     match_settings: Option<MatchSettings>,
     /// session.massbarter (Shift) is held.
     mass_barter: bool,
-    /// Only `/play` asks before deleting.
+    /// Only the 3D page has the message box; a seat's page asks before
+    /// deleting, and a hosted match's observer page offers Play this setup.
     message_box: Option<MessageBox>,
-    /// On `/play`: Resign and Exit.
+    /// On a seat's page: Resign and Exit.
     game_menu: Option<GameMenu>,
-    /// Shown whenever a player has the game paused, on `/` and `/play`.
+    /// Shown whenever a player has the game paused, on `/` and a seat's page.
     pause_overlay: Option<PauseOverlay>,
-    /// On `/play`: the seat was reported resigned, beaten or victorious.
+    /// On a seat's page: the seat was reported resigned, beaten or victorious.
     finish_noticed: bool,
-    /// On `/play`: a bribed unit to follow and until when, in page ms. The
+    /// On a seat's page: a bribed unit to follow and until when, in page ms. The
     /// spy-response comes ahead of the turn that shows the unit, and the
     /// camera drops a follow of an entity it does not have.
     pending_follow: Option<(u32, f64)>,
-    /// On `/play`: the claim-victory popup was offered on this page.
+    /// On a seat's page: the claim-victory popup was offered on this page.
     claim_offered: bool,
-    /// On `/play`: the seat's kick was noticed, which its popup says once.
+    /// On a seat's page: the seat's kick was noticed, which its popup says once.
     kicked_noticed: bool,
-    /// On `/play`: the worker's seat stream was closed because another
+    /// On a seat's page: the worker's seat stream was closed because another
     /// page took the seat over (D64).
     stream_displaced: bool,
-    /// On `/play`: the takeover's popup was shown, once.
+    /// On a seat's page: the takeover's popup was shown, once.
     displaced_noticed: bool,
-    /// On `/play`: the observers' view is being checked for now that the
+    /// On a seat's page: the observers' view is being checked for now that the
     /// seat's last ally fell; cleared when the answer left the page on its
     /// stream, so the check is asked again.
     watch_asked: Rc<Cell<bool>>,
     /// Only the 3D page has the match summary.
     summary: Option<Rc<RefCell<SummaryWindow>>>,
-    /// On `/play`: the visitor's seat while the game is theirs, running or
+    /// On a seat's page: the visitor's seat while the game is theirs, running or
     /// not, whose own copy of the summary the page reads.
     owner_seat: Option<usize>,
     /// The outcome of the result offer that View summary was pressed on,
     /// which closing the summary returns to.
     offer_return: Option<bool>,
-    /// The toggles `/play` ordered that the stream has not reported yet.
+    /// The toggles a seat's page ordered that the stream has not reported yet.
     predictions: Predictions,
     /// A turn, the palette or the perspective changed since it was filled;
     /// the portrait index is compared.
@@ -805,7 +806,7 @@ struct App {
     /// The JSON the tooltips read, fetched as they ask for it.
     data_files: tips::DataFiles,
     detailed_tooltips: bool,
-    /// On `/play`: where the player's orders go, and who they command.
+    /// On a seat's page: where the player's orders go, and who they command.
     uplink: Option<Uplink>,
     /// The seat the perspective was last moved to.
     seat_shown: Option<i32>,
@@ -814,14 +815,14 @@ struct App {
     action_tooltip: Option<String>,
     /// The `data-cursor` of the view, empty for the default arrow.
     cursor: String,
-    /// The structure being placed on `/play`.
+    /// The structure being placed on a seat's page.
     placement: Placement,
-    /// The command button action waiting for a left click on `/play`.
+    /// The command button action waiting for a left click on a seat's page.
     preselected: Option<Preselect>,
-    /// On `/play`: the minimap's idle worker button.
+    /// On a seat's page: the minimap's idle worker button.
     idle_worker: Option<IdleWorker>,
     idle_finder: idle::Finder,
-    /// On `/play`: the server's control groups, and their panel.
+    /// On a seat's page: the server's control groups, and their panel.
     control_groups: Option<control_groups::ControlGroups>,
     control_group_panel: Option<control_groups::Panel>,
     /// The minimap's flare button and animation, on a match's pages.
@@ -973,7 +974,7 @@ struct MatchOver {
     admin_ended: Rc<Cell<bool>>,
     /// `play/status` was asked why this match ended.
     reason_asked: bool,
-    /// On `/play`, where the next match is one the player starts: New
+    /// On a seat's page, where the next match is one the player starts: New
     /// match, and Rematch if the server keeps the last setup. The bar's
     /// button is then New match too.
     owner: Option<OwnerButtons>,
@@ -1876,7 +1877,7 @@ impl App {
         }
     }
 
-    /// `findIdleUnit(classes)` on `/play`, with selection.add and
+    /// `findIdleUnit(classes)` on a seat's page, with selection.add and
     /// selection.offscreen as `append` and `offscreen`.
     fn find_idle(&mut self, classes: &[&str], append: bool, offscreen: bool) {
         let Some(player) = self.uplink.as_ref().and_then(Uplink::seat) else {
@@ -1936,7 +1937,8 @@ impl App {
         }
     }
 
-    /// An order from the trade or diplomacy dialog, for the player of `/play`.
+    /// An order from the trade or diplomacy dialog, for the player of a seat's
+    /// page.
     fn send_trade_order(&self, order: Option<Command>) {
         if let (Some(order), Some(uplink)) = (order, &self.uplink) {
             uplink.send(&order);
@@ -2224,7 +2226,7 @@ impl App {
         }
     }
 
-    /// On `/play`: turns the right clicks into the seat's orders, and shows
+    /// On a seat's page: turns the right clicks into the seat's orders, and shows
     /// the match from the seat once it is known. Elsewhere the clicks are
     /// dropped.
     fn give_orders(&mut self) {
@@ -4032,7 +4034,7 @@ fn wire_details(app: &Rc<RefCell<App>>) {
             details.formation_buttons(),
         )
     };
-    // On `/play` they give the player's orders; for an observer they do
+    // On a seat's page they give the player's orders; for an observer they do
     // nothing, as in the game.
     for (command, button) in commands {
         let target = Rc::clone(app);
@@ -4950,8 +4952,8 @@ fn wire_pause(app: &Rc<RefCell<App>>, window: &web_sys::Window) {
 }
 
 /// Where the summary window's numbers come from: the seat's own copies on
-/// `/play`, else the match on screen, at the playhead when that is behind
-/// the live edge.
+/// a seat's page, else the match on screen, at the playhead when that is
+/// behind the live edge.
 fn summary_source(app: &App) -> Option<Source> {
     let turn = (!app.live).then_some(app.playhead);
     if let Some(seat) = app.owner_seat {
@@ -5475,7 +5477,7 @@ fn wire_control_groups(app: &Rc<RefCell<App>>, window: &web_sys::Window, documen
         });
     }
     if app.borrow().uplink.is_none() {
-        // Only /play has groups; an observer still selects.
+        // Only a seat's page has groups; an observer still selects.
         if let Some(element) = document.get_element_by_id("control-group-membership-setting") {
             let _ = element.set_attribute("hidden", "");
         }
