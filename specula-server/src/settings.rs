@@ -61,6 +61,11 @@ impl Choice<String> {
 /// The value `"random"` stands for in every class.
 const RANDOM: &str = "random";
 
+/// The classes in `gamesettings/attributes/`, which `Object.keys(this)`
+/// counts over `GameSettings.prototype.Attributes`; vanilla loops
+/// `0..=components.length`, one pass more than the count.
+pub(super) const ATTRIBUTE_CLASSES: usize = 39;
+
 /// A landscape may also be left to chance within one of the map's groups,
 /// whose id is the value itself (`Landscape.pickRandomItems`).
 #[derive(Clone, PartialEq)]

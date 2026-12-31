@@ -4,6 +4,7 @@
 
 use serde_json::Value;
 
+use super::ATTRIBUTE_CLASSES;
 use super::Ai;
 use super::Choice;
 use super::LandscapeChoice;
@@ -20,10 +21,6 @@ use crate::catalog::Catalog;
 use crate::catalog::DEFAULT_AI_BEHAVIOR;
 use crate::catalog::DEFAULT_AI_DIFFICULTY;
 use crate::catalog::MapType;
-
-/// `GameSettings.prototype.settings` count: vanilla loops this many times
-/// at most.
-const COMPONENTS: usize = 40;
 
 fn as_i32(value: &Value) -> Option<i32> {
     value.as_i64().and_then(|value| i32::try_from(value).ok())
@@ -51,7 +48,7 @@ impl Settings {
         catalog: &Catalog,
         attribs: &Value,
     ) -> Result<(), String> {
-        for _ in 0..=COMPONENTS {
+        for _ in 0..=ATTRIBUTE_CLASSES {
             let before = self.clone();
             self.init_step(catalog, attribs);
             if *self == before {

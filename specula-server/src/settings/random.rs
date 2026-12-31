@@ -7,17 +7,13 @@ use rand::RngCore;
 use rand::seq::SliceRandom;
 use serde_json::Value;
 
+use super::ATTRIBUTE_CLASSES;
 use super::Choice;
 use super::LandscapeChoice;
 use super::RANDOM;
 use super::Settings;
 use super::gamesetup::data_ids_of;
 use crate::catalog::Catalog;
-
-/// `GameSettings.pickRandomItems` gives up after one pass more than it has
-/// settings; three passes always suffice, so any bound above that only
-/// catches a bug.
-const PASS_LIMIT: usize = 39;
 
 /// Vanilla's `pickRandom` is `undefined` on an empty list, which would start
 /// the engine with the value missing, so the launch is refused instead.
@@ -46,7 +42,7 @@ impl Settings {
         catalog: &Catalog,
         rng: &mut R,
     ) -> Result<(), String> {
-        for _ in 0..=PASS_LIMIT {
+        for _ in 0..=ATTRIBUTE_CLASSES {
             // Every picker runs in every pass, as vanilla's
             // `rePick = pick() || rePick` does, so no `||` here.
             let mut picked = false;
