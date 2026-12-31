@@ -1,7 +1,7 @@
-//! How the broadcast is used, for the operator's `/stats`. Behind Cloudflare
-//! the server never sees a viewer's address, so a visitor is a random id in
-//! the `sv` cookie, set on the first page load; nothing else about the
-//! visitor is kept.
+//! How the broadcast is used, for the operator's `/stats`. Usage logging
+//! deliberately does not record addresses: a visitor is a random id in the
+//! `sv` cookie, set on the first page load, and nothing else about the
+//! visitor is kept here.
 //!
 //! The `sv` cookie only holds a player's seat. Its id goes into the log only
 //! for a visitor who allowed it (the `sc` cookie, set by `/consent`); for
@@ -18,6 +18,10 @@
 //!   the client's heartbeat while it is shown, `-` for what it did not
 //!   measure.
 //! - `fail <reason>`: the client's renderer could not start.
+//! - `boot <outcome> <stage> <total ms> <stages> <wasm kbps> <wasm>
+//!   <asset bytes> <asset kbps> <renderer> <mode> <hidden> <stall ms>
+//!   <device> <error>`: the game page's load report (`speculaBoot` in
+//!   `index.html`).
 //! - `setup <match id>`: someone opened a setup (New game).
 //! - `join <match id>`: someone joined a setup, the host's own page too,
 //!   once per match.
