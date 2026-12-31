@@ -596,7 +596,7 @@ impl Default for DemoSection {
     }
 }
 
-/// Chat and flare rate limits (D52); vanilla has none.
+/// Chat and flare rate limits (D52); vanilla has no chat limit.
 #[derive(Debug, Clone, Serialize, Deserialize, Documented, DocumentedFields)]
 #[serde(default, deny_unknown_fields)]
 pub struct ChatSection {

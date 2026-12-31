@@ -1,7 +1,5 @@
-//! How often flares may be sent, matching vanilla's receipt limit
-//! (`g_FlareRateLimitScope` and `g_FlareRateLimitMaximumFlares` in
-//! `gui/session/messages.js`). The server checks it as well, since a
-//! client's own limit is no defence.
+//! Who a flare's rate limit is counted against (`[chat] flare_*`,
+//! checked in `Hub::flare_from_*`).
 
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub enum Sender {

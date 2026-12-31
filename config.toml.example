@@ -272,7 +272,7 @@ population = [["player", 70], ["team", 20], ["world", 10]]
 # How many teams, 0 for none, as [count, weight] pairs.
 team_counts = [[0, 25], [2, 50], [3, 25]]
 
-# Chat and flare rate limits (D52); vanilla has none.
+# Chat and flare rate limits (D52); vanilla has no chat limit.
 [chat]
 # The window the chat rates count over, in seconds.
 rate_scope_secs = 5
