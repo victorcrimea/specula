@@ -179,7 +179,7 @@ impl BarterButtons {
             // Math.round of the amount bought.
             let bought = match (price(selected_code), price(code)) {
                 (Some((_, sell)), Some((buy, _))) if buy > 0.0 => {
-                    (sell / buy * amount + 0.5).floor()
+                    crate::tips::js_round(sell / buy * amount)
                 }
                 _ => 0.0,
             };

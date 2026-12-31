@@ -3624,7 +3624,7 @@ fn build_time_tooltip(building: &detail::Building, turn: u32, noun: &str, kind: 
         lines.push(format!(
             "{} {}",
             tooltip::header_font(&format!("Remaining {kind} time:")),
-            tooltip::seconds_string(building.seconds_remaining(turn).floor() as i64)
+            tips::seconds_string(building.seconds_remaining(turn).floor())
         ));
     }
     lines.join("\n")

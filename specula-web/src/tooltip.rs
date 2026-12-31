@@ -525,14 +525,6 @@ pub fn resource_icon(code: &str) -> String {
     format!("[icon=\"icon_{code}\" displace=\"0 3\"]")
 }
 
-/// `getSecondsString`.
-pub fn seconds_string(seconds: i64) -> String {
-    format!(
-        "{seconds} {}",
-        unit_font(if seconds == 1 { "second" } else { "seconds" })
-    )
-}
-
 /// `getCurrentHealthTooltip`, with `label` or "Health:".
 pub fn current_health(hitpoints: f64, max: f64, label: Option<&str>) -> String {
     if max <= 0.0 {

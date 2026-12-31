@@ -29,6 +29,7 @@ use crate::diplomacy_window::time_to_string;
 use crate::lang;
 use crate::panel::create;
 use crate::panel::css_color;
+use crate::tips::js_round as round;
 use crate::tooltip::RESOURCE_CODES as RESOURCES;
 
 /// `SUMMARY_INTERVAL_TURNS` of the engine hook: a capture every 30 s of
@@ -589,11 +590,6 @@ impl Data {
     fn samples(&self) -> usize {
         self.time.len()
     }
-}
-
-/// `Math.round`.
-fn round(value: f64) -> f64 {
-    (value + 0.5).floor()
 }
 
 /// `calculatePercent`.

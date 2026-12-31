@@ -20,7 +20,6 @@ use web_sys::Document;
 use web_sys::HtmlButtonElement;
 use web_sys::HtmlElement;
 
-use crate::TURN_MS;
 use crate::detail::Control;
 use crate::detail::ControlSeat;
 use crate::detail::PlayerGui;
@@ -31,9 +30,11 @@ use crate::panel;
 use crate::panel::Out;
 use crate::panel::create;
 use crate::panel::css_color;
+pub(crate) use crate::scene_ms;
 use crate::stream::PlayerState;
 use crate::stream::Scene;
 use crate::stream::Stance;
+pub(crate) use crate::time_to_string;
 use crate::tips;
 use crate::tips::DataFiles;
 use crate::tooltip;
@@ -1078,10 +1079,6 @@ pub(crate) fn civ_name(civ: &str) -> String {
         .map_or_else(|| civ.to_string(), |(_, name)| lang::translate(name))
 }
 
-pub(crate) fn scene_ms(scene: &Scene) -> f64 {
-    f64::from(scene.turn) * TURN_MS
-}
-
 /// The ceasefire's time left in ms, `None` without one.
 fn ceasefire_remaining(scene: &Scene) -> Option<f64> {
     let remaining = f64::from(scene.ceasefire_end) - scene_ms(scene);
@@ -1103,17 +1100,6 @@ fn is_inactive(scene: &Scene, id: usize, viewed: usize) -> bool {
 
 fn ceasefire_active(scene: &Scene) -> bool {
     ceasefire_remaining(scene).is_some()
-}
-
-/// `timeToString`: `mm:ss` under an hour, else `HH:mm:ss`.
-pub(crate) fn time_to_string(ms: f64) -> String {
-    let seconds = (ms / 1000.0) as u64;
-    let (hours, minutes, seconds) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
-    if hours > 0 {
-        format!("{hours:02}:{minutes:02}:{seconds:02}")
-    } else {
-        format!("{minutes:02}:{seconds:02}")
-    }
 }
 
 /// `Diplomacy.IsMutualAlly` between two players of the scene.

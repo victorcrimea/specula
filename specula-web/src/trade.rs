@@ -17,6 +17,7 @@ use crate::stream::COMPONENT_MARKET_LAND;
 use crate::stream::COMPONENT_MARKET_NAVAL;
 use crate::stream::COMPONENT_TRADER;
 use crate::stream::Scene;
+use crate::tips::js_round;
 
 /// `CalculateTraderGain`'s result; a market's gain is `None` where the
 /// engine leaves it undefined (both markets of one owner).
@@ -57,11 +58,6 @@ fn trade_gain(distance_squared: f64, map_size: f64) -> f64 {
 /// `TradeGainNormalization`.
 fn normalization(map_size: f64) -> f64 {
     (1024.0 / map_size).sqrt() / trade_gain(10000.0, map_size)
-}
-
-/// `Math.round`, for the non-negative gains.
-fn js_round(value: f64) -> f64 {
-    (value + 0.5).floor()
 }
 
 /// An entity's detail group of `slot`.

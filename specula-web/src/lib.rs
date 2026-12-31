@@ -183,6 +183,19 @@ pub fn seated() -> bool {
 const TURN_MS: f64 = 200.0;
 const TURN_MS_MIN: f64 = 50.0;
 const TURN_MS_MAX: f64 = 1000.0;
+
+pub(crate) fn scene_ms(scene: &Scene) -> f64 {
+    f64::from(scene.turn) * TURN_MS
+}
+
+/// `timeToString`: `mm:ss` under an hour, else `HH:mm:ss`.
+pub(crate) fn time_to_string(ms: f64) -> String {
+    let seconds = (ms / 1000.0) as u64;
+    let (hours, minutes, seconds) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
+    let hours = (hours > 0).then(|| format!("{hours:02}:"));
+    format!("{}{minutes:02}:{seconds:02}", hours.unwrap_or_default())
+}
+
 /// A pause budget under this counts as spent (D41).
 const MIN_PAUSE_LEFT_MS: f64 = 1000.0;
 /// How often a seat's growing terrain rebuilds the view: the terrain mesh

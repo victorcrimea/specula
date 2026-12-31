@@ -186,7 +186,7 @@ fn items(value: &JsValue) -> Vec<JsValue> {
 }
 
 /// JavaScript's `Math.round`, which rounds halves up.
-fn js_round(value: f64) -> f64 {
+pub(crate) fn js_round(value: f64) -> f64 {
     (value + 0.5).floor()
 }
 
@@ -215,7 +215,7 @@ fn comma_font(text: &str) -> String {
 }
 
 /// `getSecondsString`.
-fn seconds_string(seconds: f64) -> String {
+pub(crate) fn seconds_string(seconds: f64) -> String {
     format!(
         "{} {}",
         js_number(seconds),
