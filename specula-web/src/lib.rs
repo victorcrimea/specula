@@ -171,9 +171,7 @@ use crate::worker::STATUS_PAUSED;
 
 type FrameCallback = Closure<dyn FnMut(f64)>;
 
-/// A multiplayer turn is 200 ms of simulation time (DEFAULT_TURN_LENGTH);
-/// the real interval depends on game speed and is measured.
-/// The page is a seat's own view on `/play`, whose files come from the
+/// The page is a seat's own view on `/g/<uuid>`, whose files come from the
 /// seat's routes, rather than the observers'.
 static SEATED: AtomicBool = AtomicBool::new(false);
 
@@ -181,8 +179,14 @@ pub fn seated() -> bool {
     SEATED.load(Ordering::Relaxed)
 }
 
+/// A multiplayer turn is 200 ms of simulation time (DEFAULT_TURN_LENGTH);
+/// the real interval depends on game speed and is measured.
 const TURN_MS: f64 = 200.0;
+/// Lower clamp of a measured turn interval, so high speeds do not update
+/// faster than frames can show.
 const TURN_MS_MIN: f64 = 50.0;
+/// Upper clamp of a measured turn interval; a longer gap is a stall or a
+/// hidden tab, not the game's pace.
 const TURN_MS_MAX: f64 = 1000.0;
 
 pub(crate) fn scene_ms(scene: &Scene) -> f64 {
