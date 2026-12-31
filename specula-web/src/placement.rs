@@ -379,7 +379,7 @@ impl Placement {
                         angle: laid.piece.angle,
                         seed: 0,
                         owner: seat,
-                        invalid: !laid.valid || short_of(scene, seat, priced(scene, &laid.cost)),
+                        invalid: !laid.valid || short_of(scene, seat, priced(layout, &laid.cost)),
                         ranges: Vec::new(),
                         range_allies: Vec::new(),
                     })
@@ -596,6 +596,7 @@ impl Wall {
         self.layout = wall_preview(
             world,
             set,
+            &scene.strings,
             [f64::from(start[0]), f64::from(start[1])],
             self.end.map(|end| [f64::from(end[0]), f64::from(end[1])]),
             &snap,
@@ -614,7 +615,10 @@ impl Wall {
         };
         let cost = js_sys::Object::new();
         for (resource, amount) in total {
-            let _ = js_sys::Reflect::set(&cost, &resource.into(), &(*amount).into());
+            let Some((name, _)) = layout.cost_resources.get(*resource as usize) else {
+                continue;
+            };
+            let _ = js_sys::Reflect::set(&cost, &name.into(), &(*amount).into());
         }
         let template = js_sys::Object::new();
         let _ = js_sys::Reflect::set(&template, &"cost".into(), &cost);
@@ -624,10 +628,11 @@ impl Wall {
         let lacking: Vec<(String, f64)> = total
             .iter()
             .filter_map(|(resource, amount)| {
-                let code = scene.strings.iter().position(|string| string == resource)? as u32 + 1;
+                let (name, code) = layout.cost_resources.get(*resource as usize)?;
+                let code = (*code)?;
                 let stock = economy?.resources.iter().find(|stock| stock.code == code)?;
                 (*amount > f64::from(stock.amount))
-                    .then(|| (resource.clone(), *amount - f64::from(stock.amount)))
+                    .then(|| (name.clone(), *amount - f64::from(stock.amount)))
             })
             .collect();
         [
@@ -695,15 +700,15 @@ fn short_of(scene: &Scene, seat: i32, costs: impl IntoIterator<Item = (u32, f64)
     })
 }
 
-/// A cost by resource name as `short_of` takes it; what the player has no
+/// A cost by resource code as `short_of` takes it; what the player has no
 /// count of (population, time) is dropped, as it is never needed.
 fn priced<'a>(
-    scene: &'a Scene,
-    cost: &'a [(String, f64)],
+    layout: &'a WallLayout,
+    cost: &'a [(u32, f64)],
 ) -> impl Iterator<Item = (u32, f64)> + 'a {
-    cost.iter().filter_map(|(name, amount)| {
-        let index = scene.strings.iter().position(|string| string == name)?;
-        Some((index as u32 + 1, *amount))
+    cost.iter().filter_map(move |&(resource, amount)| {
+        let (_, code) = layout.cost_resources.get(resource as usize)?;
+        Some(((*code)?, amount))
     })
 }
 

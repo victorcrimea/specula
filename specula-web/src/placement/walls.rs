@@ -135,14 +135,16 @@ pub struct Laid {
     pub exclude: bool,
     /// Every piece up to it is valid, so it is part of what is built.
     pub valid: bool,
-    /// The cost of the pieces so far, by resource.
-    pub cost: Vec<(String, f64)>,
+    /// The cost of the pieces so far, by index into `cost_resources`.
+    pub cost: Vec<(u32, f64)>,
 }
 
 /// What `SetWallPlacementPreview` returns, with the pieces it drew but
 /// does not return.
 pub struct WallLayout {
     pub pieces: Vec<Laid>,
+    /// The resources in `Laid::cost`, with their string record codes.
+    pub cost_resources: Vec<(String, Option<u32>)>,
     /// The snapped entities' ids, 0 for none.
     pub start_snapped: u32,
     pub end_snapped: u32,
@@ -181,6 +183,7 @@ fn snap_end(snap: &[SnapTower], radius: f64, at: [f64; 2]) -> Snapped {
 pub fn wall_preview(
     world: &World,
     set: &WallSetData,
+    strings: &[String],
     start: [f64; 2],
     end: Option<[f64; 2]>,
     snap: &[SnapTower],
@@ -284,7 +287,8 @@ pub fn wall_preview(
 
     let mut all_valid = true;
     let mut required = 0;
-    let mut cost: Vec<(String, f64)> = Vec::new();
+    let mut cost: Vec<(u32, f64)> = Vec::new();
+    let mut cost_resources: Vec<(String, Option<u32>)> = Vec::new();
     let mut pieces = Vec::new();
     for preview in &previews {
         let piece: &PieceData = match preview.kind {
@@ -318,7 +322,7 @@ pub fn wall_preview(
         }
         if all_valid && !preview.exclude {
             *last_angle = preview.angle;
-            add_cost(&mut cost, &piece.data);
+            add_cost(&mut cost, &mut cost_resources, strings, &piece.data);
         }
         pieces.push(Laid {
             piece: WallPiece {
@@ -335,6 +339,7 @@ pub fn wall_preview(
     }
     let layout = WallLayout {
         pieces,
+        cost_resources,
         // Only a start the pieces from it can be built at.
         start_snapped: start.tower.map_or(0, |tower| tower.handle),
         end_snapped: end
@@ -348,11 +353,27 @@ pub fn wall_preview(
     Some(layout)
 }
 
-fn add_cost(total: &mut Vec<(String, f64)>, piece: &PlaceData) {
+fn add_cost(
+    total: &mut Vec<(u32, f64)>,
+    resources: &mut Vec<(String, Option<u32>)>,
+    strings: &[String],
+    piece: &PlaceData,
+) {
     for (resource, amount) in &piece.cost {
-        match total.iter_mut().find(|(known, _)| known == resource) {
+        let index = match resources.iter().position(|(known, _)| known == resource) {
+            Some(index) => index as u32,
+            None => {
+                let code = strings
+                    .iter()
+                    .position(|string| string == resource)
+                    .map(|index| index as u32 + 1);
+                resources.push((resource.clone(), code));
+                (resources.len() - 1) as u32
+            }
+        };
+        match total.iter_mut().find(|(known, _)| *known == index) {
             Some((_, sum)) => *sum += amount,
-            None => total.push((resource.clone(), *amount)),
+            None => total.push((index, *amount)),
         }
     }
 }
