@@ -182,14 +182,31 @@ struct Challenge {
     cap: Duration,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Status {
+    Upcoming,
+    Open,
+    Ended,
+}
+
+impl Status {
+    fn name(self) -> &'static str {
+        match self {
+            Status::Upcoming => "upcoming",
+            Status::Open => "open",
+            Status::Ended => "ended",
+        }
+    }
+}
+
 impl Challenge {
-    fn status(&self, now: i64) -> &'static str {
+    fn status(&self, now: i64) -> Status {
         if now < self.starts {
-            "upcoming"
+            Status::Upcoming
         } else if now < self.ends {
-            "open"
+            Status::Open
         } else {
-            "ended"
+            Status::Ended
         }
     }
 }
@@ -542,7 +559,7 @@ impl Challenges {
         admin: bool,
     ) -> Result<(Settings, Tag, SetupLock), &'static str> {
         let challenge = self.get(slug).ok_or("no such challenge")?;
-        if !admin && challenge.status(now()) != "open" {
+        if !admin && challenge.status(now()) != Status::Open {
             return Err(CLOSED);
         }
         let section = &challenge.section;
@@ -691,7 +708,7 @@ impl Challenges {
         let db = self.db.lock().unwrap();
         self.list
             .iter()
-            .filter(|challenge| challenge.status(now) == "open")
+            .filter(|challenge| challenge.status(now) == Status::Open)
             .any(|challenge| {
                 let found = db
                     .query_row(
@@ -874,7 +891,7 @@ impl Challenges {
             "starts": challenge.starts * 1000,
             "ends": challenge.ends * 1000,
             "now": now * 1000,
-            "status": challenge.status(now),
+            "status": challenge.status(now).name(),
             "cap_mins": section.time_cap_mins,
             "rank": section.rank,
             "editable": section.editable,
@@ -902,7 +919,7 @@ impl Challenges {
         let open: Vec<Value> = self
             .list
             .iter()
-            .filter(|challenge| challenge.status(now) == "open")
+            .filter(|challenge| challenge.status(now) == Status::Open)
             .map(|challenge| {
                 json!({
                     "slug": challenge.section.slug,
