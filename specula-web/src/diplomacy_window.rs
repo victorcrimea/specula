@@ -71,6 +71,21 @@ const STANCE_BUTTON: i32 = 20;
 const ATTACK_LEFT: i32 = 518;
 const SPY_LEFT: i32 = 546;
 const REQUEST_BUTTON: i32 = 20;
+/// `DiplomacyDialog.xml`'s columns.
+const NAME_LEFT: i32 = 25;
+const NAME_WIDTH: i32 = 125;
+const HEADER_NAME_WIDTH: i32 = 140;
+const CIV_LEFT: i32 = 150;
+const CIV_WIDTH: i32 = 100;
+const TEAM_LEFT: i32 = 250;
+const TEAM_WIDTH: i32 = 50;
+const THEIRS_LEFT: i32 = 300;
+const THEIRS_WIDTH: i32 = 60;
+const MATRIX_LEFT: i32 = THEIRS_LEFT;
+/// Kick and Ban button width.
+const HOST_BUTTON_WIDTH: i32 = 56;
+/// Vanilla's dialog was laid out for eight players; more rows scroll.
+const MAX_ROWS_WITHOUT_SCROLL: i32 = 8;
 /// Kick and Ban after the request column, which the engine has not.
 const KICK_LEFT: i32 = 580;
 const BAN_LEFT: i32 = 640;
@@ -352,9 +367,9 @@ impl DiplomacyWindow {
             Some(_) if viewer_is_host(view) => HOST_WIDTH,
             Some(_) => TRIBUTE_WIDTH,
             None if viewer_is_host(view) => {
-                HOST_WIDTH.max(2 * MARGIN + 300 + MATRIX_COLUMN * players)
+                HOST_WIDTH.max(2 * MARGIN + MATRIX_LEFT + MATRIX_COLUMN * players)
             }
-            None => WIDTH.max(2 * MARGIN + 300 + MATRIX_COLUMN * players),
+            None => WIDTH.max(2 * MARGIN + MATRIX_LEFT + MATRIX_COLUMN * players),
         };
         self.controls = matches!(viewed, Some(v) if view.own.map(usize::from) == Some(v));
         if self.amounts.len() < scene.players.len() {
@@ -362,7 +377,7 @@ impl DiplomacyWindow {
                 .resize(scene.players.len(), [DEFAULT_AMOUNT; CODES.len()]);
         }
         let height = HEIGHT + ROW_HEIGHT * (players - 1).max(0);
-        let overflow = if players > 8 { "auto" } else { "hidden" };
+        let overflow = ["hidden", "auto"][usize::from(players > MAX_ROWS_WITHOUT_SCROLL)];
         self.panel.style(format!(
             "--dialog-width: {width}px; --dialog-height: {height}px; --rows-top: {ROWS_TOP}px; \
              --table-overflow-y: {overflow}"
@@ -378,21 +393,22 @@ impl DiplomacyWindow {
         self.spy_buttons.clear();
 
         let header = &self.header;
-        self.cell(header, 0, 140, &lang::translate("Name"), "center")?;
-        self.cell(header, 150, 100, &lang::translate("Civilization"), "")?;
-        self.cell(header, 250, 50, &lang::translate("Team"), "")?;
+        let tr = |key: &str| lang::translate(key);
+        self.cell(header, 0, HEADER_NAME_WIDTH, &tr("Name"), "center")?;
+        self.cell(header, CIV_LEFT, CIV_WIDTH, &tr("Civilization"), "")?;
+        self.cell(header, TEAM_LEFT, TEAM_WIDTH, &tr("Team"), "")?;
         match viewed {
             Some(_) => {
-                self.cell(header, 300, 60, &lang::translate("Theirs"), "")?;
+                self.cell(header, THEIRS_LEFT, THEIRS_WIDTH, &tr("Theirs"), "")?;
                 for (i, (caption, stance)) in [("A", "Ally"), ("N", "Neutral"), ("E", "Enemy")]
                     .into_iter()
                     .enumerate()
                 {
                     let cell = self.cell(
                         header,
-                        360 + 20 * i as i32,
-                        20,
-                        &lang::translate(caption),
+                        STANCE_LEFT + STANCE_BUTTON * i as i32,
+                        STANCE_BUTTON,
+                        &tr(caption),
                         "",
                     )?;
                     set_tooltip(&cell, &lang::translate(stance), "sessionToolTipBold");
@@ -411,7 +427,7 @@ impl DiplomacyWindow {
                 for (column, player) in scene.players.iter().enumerate().skip(1) {
                     let cell = self.cell(
                         header,
-                        300 + MATRIX_COLUMN * (column as i32 - 1),
+                        MATRIX_LEFT + MATRIX_COLUMN * (column as i32 - 1),
                         MATRIX_COLUMN,
                         "",
                         "center",
@@ -466,22 +482,22 @@ impl DiplomacyWindow {
                     .map_err(|_| "cannot build a player row")?;
             }
             // `colorizePlayernameByID`.
-            let name = self.cell(&row, 25, 125, &player.name, "")?;
+            let name = self.cell(&row, NAME_LEFT, NAME_WIDTH, &player.name, "")?;
             let _ = name.set_attribute(
                 "style",
                 &format!(
                     "{}; color: {}",
-                    place(25, 125),
+                    place(NAME_LEFT, NAME_WIDTH),
                     css_color(view.palette.get(id).copied().unwrap_or(0), 1.0)
                 ),
             );
-            self.cell(&row, 150, 100, &lang::civ_name(&player.civ), "")?;
+            self.cell(&row, CIV_LEFT, CIV_WIDTH, &lang::civ_name(&player.civ), "")?;
             let team = if player.team >= 0 {
                 (player.team + 1).to_string()
             } else {
                 lang::translate_context("team", "None")
             };
-            self.cell(&row, 250, 50, &team, "")?;
+            self.cell(&row, TEAM_LEFT, TEAM_WIDTH, &team, "")?;
             match viewed {
                 Some(viewed) => {
                     self.stance_columns(&row, scene, id, viewed)?;
@@ -500,9 +516,10 @@ impl DiplomacyWindow {
                             continue;
                         }
                         let (caption, label, color) = stance_text(stance);
+                        let left = MATRIX_LEFT + MATRIX_COLUMN * (column as i32 - 1);
                         let cell = self.cell(
                             &row,
-                            300 + MATRIX_COLUMN * (column as i32 - 1),
+                            left,
                             MATRIX_COLUMN,
                             &lang::translate(caption),
                             "center",
@@ -511,7 +528,7 @@ impl DiplomacyWindow {
                             "style",
                             &format!(
                                 "{}; color: {}",
-                                place(300 + MATRIX_COLUMN * (column as i32 - 1), MATRIX_COLUMN),
+                                place(left, MATRIX_COLUMN),
                                 css_color(color, 1.0)
                             ),
                         );
@@ -537,7 +554,7 @@ impl DiplomacyWindow {
     ) -> Result<(), String> {
         let button: HtmlButtonElement = create(&self.document, "button")?;
         let _ = button.set_attribute("class", "text center sans-bold-stroke-14 stone");
-        let _ = button.set_attribute("style", &place(KICK_LEFT, 56));
+        let _ = button.set_attribute("style", &place(KICK_LEFT, HOST_BUTTON_WIDTH));
         lang::set_text(&button, "Kick");
         let out = seat.kicked || state != PlayerState::Active;
         button.set_disabled(out);
@@ -565,7 +582,7 @@ impl DiplomacyWindow {
     fn ban_button(&mut self, row: &HtmlElement, seat: ControlSeat) -> Result<(), String> {
         let button: HtmlButtonElement = create(&self.document, "button")?;
         let _ = button.set_attribute("class", "text center sans-bold-stroke-14 stone");
-        let _ = button.set_attribute("style", &place(BAN_LEFT, 56));
+        let _ = button.set_attribute("style", &place(BAN_LEFT, HOST_BUTTON_WIDTH));
         lang::set_text(&button, "Ban");
         button.set_disabled(seat.banned);
         if seat.banned {
@@ -655,7 +672,7 @@ impl DiplomacyWindow {
                 Some(Stance::Neutral) => "Neutral",
                 _ => "Enemy",
             };
-            self.cell(row, 300, 60, &lang::translate(theirs), "")?;
+            self.cell(row, THEIRS_LEFT, THEIRS_WIDTH, &lang::translate(theirs), "")?;
         }
         // `isInactive` and `StanceButtonManager.update`'s hidden.
         if is_inactive(scene, id, viewed) || ceasefire_active(scene) || scene.lock_teams {
