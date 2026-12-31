@@ -407,6 +407,7 @@ use crate::feed::Note;
 use crate::feed::ObstructionKind;
 use crate::feed::PLACEMENT_WALL_PIECE;
 use crate::feed::PLAYER_ACTIVE;
+use crate::feed::PLAYER_WON;
 use crate::feed::Players;
 use crate::feed::STANCE_ENEMY;
 use crate::feed::Sound;
@@ -494,6 +495,12 @@ const SOUND_PLAYER: u8 = 2;
 const ANIMATION_ONCE: u8 = 1;
 /// The simulation's turn, in seconds.
 pub(crate) const TURN_SECS: f64 = 0.2;
+/// Position units per 256th of a metre per second: 256 / 16 / TURN_SECS.
+const STEP_TO_SPEED_256: f64 = 256.0 / 16.0 / TURN_SECS;
+/// A u32 takes at most five bytes as a varint.
+const MAX_VARINT_U32: usize = 5;
+/// Reckoning rounds settle height, speed and angle on one another.
+const RECKON_ROUNDS: usize = 3;
 /// `PROJECTILE_DECAY_TIME`, plus a margin for the client's launch point,
 /// which moves the landing a little from the one reckoned here.
 const PROJECTILE_KEEP_SECS: f64 = 35.0;
@@ -1140,7 +1147,7 @@ impl Compressor {
             )
         });
         let before = frame.get_ref().len();
-        let mut entry = Vec::with_capacity(delta.len() + 5);
+        let mut entry = Vec::with_capacity(delta.len() + MAX_VARINT_U32);
         append_framed(&mut entry, delta);
         frame.write_all(&entry)?;
         frame.flush()?;
@@ -3899,14 +3906,14 @@ impl Hub {
                 .players
                 .iter()
                 .skip(1)
-                .any(|player| player.state != 0);
+                .any(|player| player.state != PLAYER_ACTIVE);
         let winners = state
             .observer
             .players
             .players
             .iter()
             .skip(1)
-            .filter(|player| player.state == 2)
+            .filter(|player| player.state == PLAYER_WON)
             .map(|player| player.name.clone())
             .collect();
         let meta = Meta {
@@ -3923,7 +3930,7 @@ impl Hub {
             winners: if ended { winners } else { Vec::new() },
             // At the start no turn has run, and `first_turn` is not set yet.
             duration_secs: if ended {
-                (f64::from(state.turn.saturating_sub(state.first_turn)) * 0.2) as u32
+                (f64::from(state.turn.saturating_sub(state.first_turn)) * TURN_SECS) as u32
             } else {
                 0
             },
@@ -4765,7 +4772,7 @@ fn reckon(ground: Option<&Ground>, before: &Dot, now: &Dot) -> (Change, Dot) {
     }
     // Each round adds what the viewer would still get wrong; height, speed
     // and angle do not depend on one another, so this settles in a few.
-    for _ in 0..3 {
+    for _ in 0..RECKON_ROUNDS {
         let dot = advance(ground, before, &change, now);
         let mut more = 0;
         if dot.grounded {
@@ -4813,7 +4820,7 @@ fn reckon(ground: Option<&Ground>, before: &Dot, now: &Dot) -> (Change, Dot) {
 /// everywhere, so viewers get exactly the same.
 fn step_speed(step: [i32; 2]) -> u32 {
     let squared = i64::from(step[0]).pow(2) + i64::from(step[1]).pow(2);
-    ((squared as f64).sqrt() * 80.0).round() as u32
+    ((squared as f64).sqrt() * STEP_TO_SPEED_256).round() as u32
 }
 
 /// In 1/256 turn, clockwise from +z.
@@ -5138,7 +5145,7 @@ fn write_los(out: &mut Writer, los: &Los) {
 /// The runs of vertices that changed since `before`, as the hook sends
 /// them: changes this close together go into one run.
 fn write_los_change(out: &mut Writer, before: &Los, now: &Los) {
-    const GAP: usize = 8;
+    const LOS_RUN_GAP: usize = 8; // the hook's LOS_RUN_GAP
     let players: Vec<(&u32, &Arc<Vec<u8>>)> = now
         .players
         .iter()
@@ -5157,7 +5164,7 @@ fn write_los_change(out: &mut Writer, before: &Los, now: &Los) {
             Some(old) => {
                 for k in (0..grid.len()).filter(|k| old[*k] != grid[*k]) {
                     match runs.last_mut() {
-                        Some(run) if k - run.1 <= GAP => run.1 = k + 1,
+                        Some(run) if k - run.1 <= LOS_RUN_GAP => run.1 = k + 1,
                         _ => runs.push((k, k + 1)),
                     }
                 }
@@ -5251,9 +5258,9 @@ fn write_obstruction(out: &mut Writer, details: &TemplateDetails) {
         return;
     };
     out.u8(match obstruction.kind {
-        ObstructionKind::Static => 1,
-        ObstructionKind::Unit => 2,
-        ObstructionKind::Cluster => 3,
+        ObstructionKind::Static => crate::feed::OBSTRUCTION_STATIC,
+        ObstructionKind::Unit => crate::feed::OBSTRUCTION_UNIT,
+        ObstructionKind::Cluster => crate::feed::OBSTRUCTION_CLUSTER,
     });
     out.zigzag(i64::from(obstruction.width));
     out.zigzag(i64::from(obstruction.depth));

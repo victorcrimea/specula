@@ -100,9 +100,9 @@ const NO_LIMIT: u16 = 0xFFFF;
 const QUEUE_UNIT: u8 = 0;
 const QUEUE_TECHNOLOGY: u8 = 1;
 pub const PLACEMENT_WALL_PIECE: u8 = 2; // wire value of the WallPiece flag
-const OBSTRUCTION_STATIC: u8 = 1; // ObstructionKind wire values
-const OBSTRUCTION_UNIT: u8 = 2;
-const OBSTRUCTION_CLUSTER: u8 = 3;
+pub(crate) const OBSTRUCTION_STATIC: u8 = 1; // ObstructionKind wire values
+pub(crate) const OBSTRUCTION_UNIT: u8 = 2;
+pub(crate) const OBSTRUCTION_CLUSTER: u8 = 3;
 const SUMMARY_FINAL: u8 = 1; // summary record flag bit
 const SHARED_DROPSITES: u8 = 1; // shared dropsites flag bit
 
