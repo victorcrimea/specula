@@ -1246,22 +1246,24 @@ fn frame_times(out: &mut String, events: &[&Event]) {
         }
     }
     heading(out, "frame times, by visitor median (p10 / p50 / p90)");
-    for (renderer, visitors) in by_renderer {
+    for (renderer, mut visitors) in by_renderer {
         if renderer == "-" {
             continue;
         }
         let mut medians: Samples = Default::default();
-        for samples in visitors.values() {
-            for (index, values) in samples.iter().enumerate() {
-                if let Some(median) = percentile(values.clone(), 0.5) {
+        for samples in visitors.values_mut() {
+            for (index, values) in samples.iter_mut().enumerate() {
+                values.sort_unstable_by(f64::total_cmp);
+                if let Some(median) = percentile(values, 0.5) {
                     medians[index].push(median);
                 }
             }
         }
         let _ = writeln!(out, "  {renderer}, {} visitors", visitors.len());
-        for (label, values) in ["fps", "CPU ms", "GPU ms"].into_iter().zip(medians) {
+        for (label, mut values) in ["fps", "CPU ms", "GPU ms"].into_iter().zip(medians) {
+            values.sort_unstable_by(f64::total_cmp);
             let spread = [0.1, 0.5, 0.9]
-                .map(|p| percentile(values.clone(), p).map_or("-".into(), |v| format!("{v:.1}")));
+                .map(|p| percentile(&values, p).map_or("-".into(), |v| format!("{v:.1}")));
             let _ = writeln!(
                 out,
                 "    {label:<8} {:>7} {:>7} {:>7}   ({} visitors)",
@@ -1274,13 +1276,12 @@ fn frame_times(out: &mut String, events: &[&Event]) {
     }
 }
 
-fn percentile(mut values: Vec<f64>, p: f64) -> Option<f64> {
-    if values.is_empty() {
+fn percentile(sorted: &[f64], p: f64) -> Option<f64> {
+    if sorted.is_empty() {
         return None;
     }
-    values.sort_unstable_by(f64::total_cmp);
-    let index = ((values.len() - 1) as f64 * p).round() as usize;
-    Some(values[index])
+    let index = ((sorted.len() - 1) as f64 * p).round() as usize;
+    Some(sorted[index])
 }
 
 /// Each viewer's last settings, as counts per value.
