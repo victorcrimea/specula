@@ -840,10 +840,17 @@ impl Inner {
         })
     }
 
+    /// Every slot other than the demo slot and who holds it.
+    fn human_slots(&self) -> impl Iterator<Item = (u16, Option<MatchId>)> + '_ {
+        (0..self.slots.len() as u16)
+            .filter(|slot| self.demo_slot != Some(*slot))
+            .map(|slot| (slot, self.holder(slot)))
+    }
+
     /// A slot other than the demo slot that nothing holds.
     fn free_slot(&self) -> Option<u16> {
-        (0..self.slots.len() as u16)
-            .find(|slot| self.demo_slot != Some(*slot) && self.holder(*slot).is_none())
+        self.human_slots()
+            .find_map(|(slot, holder)| holder.is_none().then_some(slot))
     }
 
     fn queued(&self, id: MatchId) -> Option<usize> {
@@ -1255,11 +1262,8 @@ impl Registry {
     /// whichever slot is free and fills the kept ones first.
     fn pools_in(&self, inner: &Inner) -> Pools {
         let (mut free, mut used, mut registered_used) = (0, 0, 0);
-        for slot in 0..inner.slots.len() as u16 {
-            if inner.demo_slot == Some(slot) {
-                continue;
-            }
-            match inner.holder(slot) {
+        for (_, holder) in inner.human_slots() {
+            match holder {
                 None => free += 1,
                 Some(id)
                     if inner
@@ -2382,13 +2386,8 @@ impl Registry {
                 .filter_map(|queued| Some((queued.id, Arc::clone(inner.matches.get(&queued.id)?))))
                 .collect();
             let mut busy = Vec::new();
-            let mut free = 0;
-            for slot in 0..inner.slots.len() as u16 {
-                if inner.demo_slot == Some(slot) {
-                    continue;
-                }
-                let Some(holder) = inner.holder(slot) else {
-                    free += 1;
+            for (_, holder) in inner.human_slots() {
+                let Some(holder) = holder else {
                     continue;
                 };
                 let found = inner.matches.get(&holder);
@@ -2418,7 +2417,12 @@ impl Registry {
             // A setup waits next to a free slot only if it is kept for
             // signed-in hosts and the setup's host is anonymous.
             let kept_free = pools.free.min(pools.kept);
-            (queued, busy, free - usize::from(kept_free), kept_free > 0)
+            (
+                queued,
+                busy,
+                usize::from(pools.free) - usize::from(kept_free),
+                kept_free > 0,
+            )
         };
         if queued.is_empty() {
             return;
