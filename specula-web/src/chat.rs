@@ -51,8 +51,8 @@ const STUCK_TO_BOTTOM_PX: i32 = 8;
 /// may be restarting.
 const RECONNECT_MS: i32 = 1000;
 const RECONNECT_MAX_MS: i32 = 30_000;
-/// Entries kept; the server keeps 500 for a backlog and chat is rate
-/// limited, so this only bounds a very long match.
+/// Entries kept to bound a very long match; the server's `[chat] log_keep`
+/// (default 500) is its own backlog limit.
 pub const KEEP: usize = 2000;
 /// The server's `chat::MAX_LENGTH` until `you` says otherwise.
 const DEFAULT_MAX_LENGTH: usize = 1024;
