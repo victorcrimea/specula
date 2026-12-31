@@ -190,6 +190,20 @@ struct Inner {
 struct Handlers {
     _on_message: Closure<dyn FnMut(MessageEvent)>,
     _on_close: Closure<dyn FnMut()>,
+    _on_open: Closure<dyn FnMut()>,
+}
+
+impl Drop for Inner {
+    fn drop(&mut self) {
+        self.closed = true;
+        if let Some(socket) = self.socket.take() {
+            socket.set_onmessage(None);
+            socket.set_onclose(None);
+            socket.set_onopen(None);
+            let _ = socket.close();
+        }
+        self._handlers = None;
+    }
 }
 
 impl Chat {
@@ -394,14 +408,14 @@ fn connect(inner: &Weak<RefCell<Inner>>) {
         }
     });
     let weak = inner.clone();
-    let on_open = Closure::once_into_js(move || {
+    let on_open = Closure::<dyn FnMut()>::new(move || {
         if let Some(strong) = weak.upgrade() {
             strong.borrow_mut().reconnect_ms = RECONNECT_MS;
         }
     });
     socket.set_onmessage(Some(on_message.as_ref().unchecked_ref()));
     socket.set_onclose(Some(on_close.as_ref().unchecked_ref()));
-    socket.set_onopen(Some(on_open.unchecked_ref()));
+    socket.set_onopen(Some(on_open.as_ref().unchecked_ref()));
     let mut inner = strong.borrow_mut();
     // The server resends the backlog on a new connection: the entries are
     // deduplicated by `seq`, and the overlay waits for the next `live`.
@@ -411,6 +425,7 @@ fn connect(inner: &Weak<RefCell<Inner>>) {
     inner._handlers = Some(Handlers {
         _on_message: on_message,
         _on_close: on_close,
+        _on_open: on_open,
     });
 }
 
