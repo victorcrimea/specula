@@ -1801,11 +1801,10 @@ impl GarrisonPanel {
             let Some(dot) = scene.dots.get(&id) else {
                 continue;
             };
-            let groups = entity_groups(scene, id, dot.template);
             let Some(Group::Garrison {
                 entities: garrisoned,
                 ..
-            }) = &groups[detail::GARRISON]
+            }) = entity_group(scene, id, dot.template, detail::GARRISON)
             else {
                 continue;
             };
