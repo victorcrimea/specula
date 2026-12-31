@@ -1,14 +1,16 @@
-//! Measures how many bytes a turn-to-turn delta stream needs. Each stage adds
-//! one optimization to the one before, so the report shows what each buys:
+//! Measures how many bytes a turn-to-turn delta stream needs for a five-field
+//! entity model (template, x, z, angle and owner), not the viewer wire, whose
+//! dots carry much more. Each stage adds one optimization to the one before,
+//! so the report shows what each buys:
 //!
-//! - `full`: the hook's snapshot, every entity every turn.
-//! - `delta`: spawned, destroyed and changed entities only, fixed width.
-//! - `varint`: sorted ids delta-coded, fields as zigzag varint differences.
-//! - `quantized`: as `varint`, with position in 1/16 m and angle in 1/256
-//!   turn. A change below one step is not sent.
-//! - `brotli`: `quantized` through a streaming brotli context, flushed every
-//!   turn and reset at every segment boundary, so a viewer can join at any
-//!   segment.
+//! - `snapshot`: the hook's turn record payload, every entity every turn.
+//! - `model_delta`: spawned, destroyed and changed entities only, fixed width.
+//! - `model_varint`: sorted ids delta-coded, fields as zigzag varint
+//!   differences.
+//! - `model_quantized`: as `model_varint`, with position in 1/16 m and angle
+//!   in 1/256 turn. A change below one step is not sent.
+//! - `model_brotli`: `model_quantized` through a streaming brotli context,
+//!   flushed every turn and reset at every segment boundary.
 
 use std::collections::BTreeMap;
 use std::io;
@@ -25,6 +27,10 @@ use crate::wire::quantize_position;
 
 /// 25 turns of 200 ms, about 5 s per summary.
 const WINDOW_TURNS: u32 = 25;
+/// The turn and entity count that open the hook's turn record.
+const SNAPSHOT_HEADER_BYTES: u64 = 8;
+/// One of the hook's entities as a turn record writes it.
+const SNAPSHOT_ENTITY_BYTES: u64 = crate::feed::ENTITY_SIZE as u64;
 
 const CHANGED_POSITION: u8 = 1;
 const CHANGED_ANGLE: u8 = 2;
@@ -136,7 +142,7 @@ impl DeltaMeter {
         self.brotli.get_mut().clear();
 
         let sizes = Sizes {
-            full: 8 + 24 * current.len() as u64,
+            full: SNAPSHOT_HEADER_BYTES + SNAPSHOT_ENTITY_BYTES * current.len() as u64,
             delta: encode_fixed(turn, &diff).len() as u64,
             varint: encode_varint(turn, &diff).len() as u64,
             quantized: quantized.len() as u64,
@@ -165,8 +171,9 @@ impl DeltaMeter {
         let rate = |bytes: u64| bytes as f64 / secs / 1024.0;
         let w = &self.window;
         format!(
-            "turns {}-{} bytes/turn (KB/s): full {} ({:.1}), delta {} ({:.2}), varint {} ({:.2}), \
-             quantized {} ({:.2}), brotli {} ({:.2}); keyframe quantized {} brotli {}",
+            "turns {}-{} bytes/turn (KB/s): snapshot {} ({:.1}), model delta {} ({:.2}), \
+             model varint {} ({:.2}), model quantized {} ({:.2}), model brotli {} ({:.2}); \
+             keyframe model quantized {} model brotli {}",
             self.window_first_turn,
             last_turn,
             w.full / turns,
