@@ -61,10 +61,6 @@ const PARAMS_SIZE: u64 = 16;
 const BORDER_VERSION: u8 = 0;
 const BORDER_TEXTURES: &[u8] = include_bytes!("../territory-border.bin");
 
-/// The minimap picture: `territory.width` x `territory.height` RGBA8,
-/// row-major, row 0 at z = 0. As `CTerritoryTexture::GenerateBitmap`:
-/// opaque-ish at each border, fading inwards, and clear on the border tiles
-/// themselves, so neighbours' bands are apart.
 /// A seat's territory with each tile it was not shown taken from the
 /// nearest it was: the server leaves those out, so no border may run along
 /// them. They lie where the LOS is black, so what is made up there is not
@@ -107,6 +103,10 @@ fn filled(territory: &Territory) -> Option<Territory> {
     })
 }
 
+/// The minimap picture: `territory.width` x `territory.height` RGBA8,
+/// row-major, row 0 at z = 0. As `CTerritoryTexture::GenerateBitmap`:
+/// opaque-ish at each border, fading inwards, and clear on the border tiles
+/// themselves, so neighbours' bands are apart.
 pub fn minimap_bitmap(territory: &Territory, palette: &[u32]) -> Vec<u8> {
     let filled = filled(territory);
     let territory = filled.as_ref().unwrap_or(territory);
