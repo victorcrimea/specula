@@ -43,6 +43,11 @@ struct Shown {
     at: f64,
     element: HtmlElement,
     frames: [HtmlElement; 2],
+    position: Option<(f64, f64)>,
+    frame: Option<u32>,
+    second_frame: Option<u32>,
+    second_visible: bool,
+    alpha: Option<f64>,
 }
 
 pub struct Flares {
@@ -173,6 +178,11 @@ impl Flares {
             at: now,
             element,
             frames: [first, second],
+            position: None,
+            frame: None,
+            second_frame: None,
+            second_visible: false,
+            alpha: None,
         });
     }
 
@@ -201,27 +211,41 @@ impl Flares {
                 let v = 2.0 * f64::from(shown.z) / f64::from(map_size) - 1.0;
                 let left = (u * side / width + 1.0) / 2.0 * width;
                 let top = (1.0 - v * side / height) / 2.0 * height;
-                let style = shown.element.style();
-                let _ = style.set_property("left", &format!("{left}px"));
-                let _ = style.set_property("top", &format!("{top}px"));
+                if shown.position != Some((left, top)) {
+                    let style = shown.element.style();
+                    let _ = style.set_property("left", &format!("{left}px"));
+                    let _ = style.set_property("top", &format!("{top}px"));
+                    shown.position = Some((left, top));
+                }
             }
             let step = (dt * ANIMATION_SPEED).floor();
-            set_frame(&shown.frames[0], (step as u64 % u64::from(FRAMES)) as u32);
-            let second = step >= f64::from(FRAMES / 2);
-            if second {
-                set_frame(
-                    &shown.frames[1],
-                    ((step as u64 - u64::from(FRAMES / 2)) % u64::from(FRAMES)) as u32,
-                );
+            let frame = (step as u64 % u64::from(FRAMES)) as u32;
+            if shown.frame != Some(frame) {
+                set_frame(&shown.frames[0], frame);
+                shown.frame = Some(frame);
             }
-            shown.frames[1].set_hidden(!second);
+            let second = step >= f64::from(FRAMES / 2);
+            if shown.second_visible != second {
+                shown.frames[1].set_hidden(!second);
+                shown.second_visible = second;
+            }
+            if second {
+                let frame = ((step as u64 - u64::from(FRAMES / 2)) % u64::from(FRAMES)) as u32;
+                if shown.second_frame != Some(frame) {
+                    set_frame(&shown.frames[1], frame);
+                    shown.second_frame = Some(frame);
+                }
+            }
             let alpha = smoothstep(dt / START_FADE_S)
                 .min(smoothstep((self.lifetime_s - dt) / STOP_FADE_S))
                 .clamp(0.0, 1.0);
-            let _ = shown
-                .element
-                .style()
-                .set_property("opacity", &format!("{alpha}"));
+            if shown.alpha != Some(alpha) {
+                let _ = shown
+                    .element
+                    .style()
+                    .set_property("opacity", &format!("{alpha}"));
+                shown.alpha = Some(alpha);
+            }
             index += 1;
         }
     }
