@@ -4180,8 +4180,22 @@ impl Field {
                 .flat_map(|index| index.to_le_bytes())
                 .collect()
         };
-        let buffer = |label: &str, contents: &[u8], usage: wgpu::BufferUsages| {
-            create_buffer(&self.device, &self.queue, label, contents, usage)
+        let old = self.ground.take();
+        // Ground vertices and indices are 32-bit values, a multiple of 4 bytes.
+        let upload = |label: &str,
+                      contents: &[u8],
+                      usage: wgpu::BufferUsages,
+                      old: Option<&wgpu::Buffer>| {
+            let needed = contents.len().max(4) as u64;
+            match old.filter(|buffer| buffer.size() >= needed).cloned() {
+                Some(buffer) => {
+                    if !contents.is_empty() {
+                        self.queue.write_buffer(&buffer, 0, contents);
+                    }
+                    buffer
+                }
+                None => create_buffer(&self.device, &self.queue, label, contents, usage),
+            }
         };
         let minimap = Texture {
             format: TextureFormat::Rgba8,
@@ -4200,45 +4214,57 @@ impl Field {
         let (low, high) = image.height_range();
         self.ground = Some(Ground {
             image: image.clone(),
-            vertices: create_buffer(
-                &self.device,
-                &self.queue,
+            vertices: upload(
                 "terrain",
                 &mesh.vertices,
                 wgpu::BufferUsages::VERTEX,
+                old.as_ref().map(|old| &old.vertices),
             ),
-            indices: create_buffer(
-                &self.device,
-                &self.queue,
+            indices: upload(
                 "terrain indices",
                 &indices,
                 wgpu::BufferUsages::INDEX,
+                old.as_ref().map(|old| &old.indices),
             ),
             base: mesh.base,
             blends: mesh.blends,
-            water_vertices: buffer("water", &water.vertices, wgpu::BufferUsages::VERTEX),
-            water_indices: buffer(
+            water_vertices: upload(
+                "water",
+                &water.vertices,
+                wgpu::BufferUsages::VERTEX,
+                old.as_ref().map(|old| &old.water_vertices),
+            ),
+            water_indices: upload(
                 "water indices",
                 &bytes(&water.indices),
                 wgpu::BufferUsages::INDEX,
+                old.as_ref().map(|old| &old.water_indices),
             ),
             water_index_count: water.indices.len() as u32,
-            shore_vertices: buffer(
+            shore_vertices: upload(
                 "water shore",
                 &water.shore_vertices,
                 wgpu::BufferUsages::VERTEX,
+                old.as_ref().map(|old| &old.shore_vertices),
             ),
-            shore_indices: buffer(
+            shore_indices: upload(
                 "water shore indices",
                 &bytes(&water.shore_indices),
                 wgpu::BufferUsages::INDEX,
+                old.as_ref().map(|old| &old.shore_indices),
             ),
             shore_index_count: water.shore_indices.len() as u32,
-            wave_vertices: buffer("water waves", &waves.vertices, wgpu::BufferUsages::VERTEX),
-            wave_indices: buffer(
+            wave_vertices: upload(
+                "water waves",
+                &waves.vertices,
+                wgpu::BufferUsages::VERTEX,
+                old.as_ref().map(|old| &old.wave_vertices),
+            ),
+            wave_indices: upload(
                 "water wave indices",
                 &bytes(&waves.indices),
                 wgpu::BufferUsages::INDEX,
+                old.as_ref().map(|old| &old.wave_indices),
             ),
             wave_index_count: waves.indices.len() as u32,
             minimap,
