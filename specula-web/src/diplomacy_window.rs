@@ -593,15 +593,8 @@ impl DiplomacyWindow {
         viewed: usize,
     ) -> Result<(), String> {
         let scene = view.scene;
-        let Some(player) = scene.players.get(id) else {
-            return Ok(());
-        };
         // `isInactive`; the tribute ignores a ceasefire.
-        let viewed_state = scene.players.get(viewed).map(|viewed| viewed.state);
-        if id == viewed
-            || viewed_state != Some(PlayerState::Active)
-            || player.state != PlayerState::Active
-        {
+        if is_inactive(scene, id, viewed) {
             return Ok(());
         }
         // In 0.28 every resource in simulation/data/resources/ is
@@ -666,11 +659,7 @@ impl DiplomacyWindow {
             self.cell(row, 300, 60, &lang::translate(theirs), "")?;
         }
         // `isInactive` and `StanceButtonManager.update`'s hidden.
-        let viewed_state = scene.players.get(viewed).map(|viewed| viewed.state);
-        let inactive = id == viewed
-            || viewed_state != Some(PlayerState::Active)
-            || player.state != PlayerState::Active;
-        if inactive || ceasefire_active(scene) || scene.lock_teams {
+        if is_inactive(scene, id, viewed) || ceasefire_active(scene) || scene.lock_teams {
             return Ok(());
         }
         let current = scene
@@ -719,15 +708,7 @@ impl DiplomacyWindow {
         viewed: usize,
     ) -> Result<(), String> {
         let scene = view.scene;
-        let Some(player) = scene.players.get(id) else {
-            return Ok(());
-        };
-        let viewed_state = scene.players.get(viewed).map(|viewed| viewed.state);
-        if id == viewed
-            || viewed_state != Some(PlayerState::Active)
-            || player.state != PlayerState::Active
-            || ceasefire_active(scene)
-        {
+        if is_inactive(scene, id, viewed) || ceasefire_active(scene) {
             return Ok(());
         }
         let enemy = scene
@@ -773,14 +754,7 @@ impl DiplomacyWindow {
         viewed: usize,
     ) -> Result<(), String> {
         let scene = view.scene;
-        let Some(player) = scene.players.get(id) else {
-            return Ok(());
-        };
-        let viewed_state = scene.players.get(viewed).map(|viewed| viewed.state);
-        if id == viewed
-            || viewed_state != Some(PlayerState::Active)
-            || player.state != PlayerState::Active
-        {
+        if is_inactive(scene, id, viewed) {
             return Ok(());
         }
         let Some(name) = panel::string_index(scene, SPY_TEMPLATE) else {
@@ -1115,6 +1089,18 @@ fn ceasefire_remaining(scene: &Scene) -> Option<f64> {
 }
 
 /// `GetSimState().ceasefireActive`.
+/// The engine's `DiplomacyDialogPlayerControl.isInactive`: neither the row
+/// nor the viewed player may be out, and a row never targets its viewer.
+fn is_inactive(scene: &Scene, id: usize, viewed: usize) -> bool {
+    let active = |id: usize| {
+        scene
+            .players
+            .get(id)
+            .is_some_and(|player| player.state == PlayerState::Active)
+    };
+    id == viewed || !active(viewed) || !active(id)
+}
+
 fn ceasefire_active(scene: &Scene) -> bool {
     ceasefire_remaining(scene).is_some()
 }
