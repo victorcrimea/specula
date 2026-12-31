@@ -1157,7 +1157,7 @@ impl Play {
     }
 
     /// Whether `owner` may end the running game (D45): the host, and either
-    /// in the first minute or once every other human has left or resigned.
+    /// within `end_free_secs` or once every other human has left or resigned.
     /// An all-AI game's host holds no seat and has nobody to wait for, so
     /// they may end it at any time.
     pub fn may_end(&self, owner: &str) -> bool {
@@ -1329,9 +1329,12 @@ impl Play {
         let all_left = facts.humans.iter().all(|&human| !facts.in_game(human))
             && !facts.left_active().is_empty();
         let reason = if nobody_long {
-            Some("nobody connected for 5 min, resigning every human seat")
+            Some(format!(
+                "nobody connected for {} s, resigning every human seat",
+                crate::config::tuning().game.nobody_connected_end_secs
+            ))
         } else if all_left {
-            Some("every player has left, resigning the seats left")
+            Some("every player has left, resigning the seats left".to_string())
         } else {
             None
         };
@@ -1738,8 +1741,8 @@ impl Play {
 
     /// Stops the engine of the host's game that a new setup replaces (D14),
     /// once `may_end` allowed it: asking `may_end` again could refuse after
-    /// minute 1 has passed since, and leave the engine in the new setup's
-    /// slot.
+    /// `end_free_secs` has passed since, and leave the engine in the new
+    /// setup's slot.
     pub fn end_replaced(&self) {
         let mut inner = self.inner.lock().unwrap();
         if inner.running() {
