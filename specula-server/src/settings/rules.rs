@@ -19,12 +19,16 @@
 
 use serde_json::Value;
 
+use super::CAPTURE_THE_RELIC;
 use super::Choice;
 use super::DEFAULT_COLORS;
 use super::LandscapeChoice;
 use super::MAX_PLAYERS;
 use super::RANDOM;
+use super::REGICIDE;
 use super::Settings;
+use super::TEAM_POP_CAP;
+use super::WONDER;
 use super::js_number;
 use super::js_round;
 use super::truthy;
@@ -633,7 +637,7 @@ impl Settings {
 
     /// `LockedTeams.onPopCapTypeChange`.
     fn cap_type_changed(&mut self) {
-        let team = self.population.cap_type == "team";
+        let team = self.population.cap_type == TEAM_POP_CAP;
         self.locked_teams.available = !team;
         self.assign_locked_teams(team);
     }
@@ -1108,11 +1112,7 @@ impl Settings {
 
     /// `Relic._set`.
     fn relic_set(&mut self, count: f64, duration: f64) {
-        self.relic.available = self
-            .victory_conditions
-            .active
-            .iter()
-            .any(|name| name == "capture_the_relic");
+        self.relic.available = self.victory_conditions.is_active(CAPTURE_THE_RELIC);
         self.relic.count = count.max(1.0) as u32;
         self.relic.duration = duration.max(0.0) as u32;
     }
@@ -1129,11 +1129,7 @@ impl Settings {
 
     /// `RegicideGarrison.setEnabled`.
     pub fn set_regicide_garrison(&mut self, enabled: bool) {
-        self.regicide_garrison.available = self
-            .victory_conditions
-            .active
-            .iter()
-            .any(|name| name == "regicide");
+        self.regicide_garrison.available = self.victory_conditions.is_active(REGICIDE);
         self.regicide_garrison.enabled = enabled && self.regicide_garrison.available;
     }
 
@@ -1178,11 +1174,7 @@ impl Settings {
 
     /// `Wonder.setDuration`.
     pub fn set_wonder_duration(&mut self, duration: f64) {
-        self.wonder.available = self
-            .victory_conditions
-            .active
-            .iter()
-            .any(|name| name == "wonder");
+        self.wonder.available = self.victory_conditions.is_active(WONDER);
         self.wonder.duration = js_round(duration).max(0.0) as u32;
     }
 

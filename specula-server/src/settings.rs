@@ -476,6 +476,12 @@ pub struct TriggerScripts {
     pub map: Vec<String>,
 }
 
+/// The catalog names of the victory conditions the server watches directly.
+const REGICIDE: &str = "regicide";
+const CAPTURE_THE_RELIC: &str = "capture_the_relic";
+const WONDER: &str = "wonder";
+const TEAM_POP_CAP: &str = "team";
+
 /// Each list is a set in insertion order, as the class's `Set`s.
 #[derive(Clone, PartialEq)]
 pub struct VictoryConditions {
@@ -704,9 +710,8 @@ impl Settings {
         };
         // The watchers on `victoryConditions.active` registered before
         // VictoryConditions' init: RegicideGarrison, Relic, TriggerScripts.
-        let active = &settings.victory_conditions.active;
-        let regicide = active.iter().any(|name| name == "regicide");
-        let relic = active.iter().any(|name| name == "capture_the_relic");
+        let regicide = settings.victory_conditions.is_active(REGICIDE);
+        let relic = settings.victory_conditions.is_active(CAPTURE_THE_RELIC);
         settings.regicide_garrison.available = regicide;
         settings.relic.available = relic;
         settings.relic.count = 1;
@@ -956,6 +961,10 @@ impl Settings {
 }
 
 impl VictoryConditions {
+    fn is_active(&self, name: &str) -> bool {
+        self.active.iter().any(|other| other == name)
+    }
+
     /// `VictoryConditions._add` onto the current sets.
     pub fn add(&mut self, catalog: &Catalog, names: &[&str]) {
         let mut active = self.active.clone();
