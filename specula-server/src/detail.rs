@@ -157,6 +157,7 @@ use crate::feed::EntityDetails;
 use crate::feed::PlayerGui;
 use crate::feed::ProductionItem;
 use crate::feed::Queue;
+use crate::feed::QueueItem;
 use crate::wire::Writer;
 
 const MESSAGE_KEYFRAME: u8 = 1;
@@ -414,18 +415,22 @@ fn encode_group(slot: usize, details: &EntityDetails) -> Option<Vec<u8>> {
     Some(out.0)
 }
 
+fn write_queue_item(out: &mut Writer, item: &QueueItem) {
+    out.varint(u64::from(item.id));
+    out.u8(u8::from(item.technology));
+    out.varint(one_based(item.name));
+    out.varint(u64::from(item.count));
+    out.u8(u8::from(item.paused));
+    out.varint(u64::from(item.missing_population));
+}
+
 /// Everything but the times, which the client reckons.
 fn queue_structure(queue: &Queue) -> Vec<u8> {
     let mut out = Writer::default();
     out.u8(u8::from(queue.autoqueue));
     out.varint(queue.items.len() as u64);
     for item in &queue.items {
-        out.varint(u64::from(item.id));
-        out.u8(u8::from(item.technology));
-        out.varint(one_based(item.name));
-        out.varint(u64::from(item.count));
-        out.u8(u8::from(item.paused));
-        out.varint(u64::from(item.missing_population));
+        write_queue_item(&mut out, item);
     }
     out.0
 }
@@ -434,12 +439,7 @@ fn write_queue(out: &mut Writer, queue: &Queue) {
     out.u8(u8::from(queue.autoqueue));
     out.varint(queue.items.len() as u64);
     for item in &queue.items {
-        out.varint(u64::from(item.id));
-        out.u8(u8::from(item.technology));
-        out.varint(one_based(item.name));
-        out.varint(u64::from(item.count));
-        out.u8(u8::from(item.paused));
-        out.varint(u64::from(item.missing_population));
+        write_queue_item(out, item);
         let remaining = item.time_remaining.max(0.0);
         // The total lets the client draw progress from the time it reckons.
         let total = if item.progress < 1.0 {
