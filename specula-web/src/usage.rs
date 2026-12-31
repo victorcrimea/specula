@@ -1,7 +1,8 @@
 //! The heartbeat behind the server's `/stats`: while the page is shown, one
 //! beacon a minute says how long it was watched, in which mode, with which
-//! renderer, settings and frame times. The visitor is the server's `sv`
-//! cookie, which a same-origin beacon carries.
+//! renderer, settings and frame times. A same-origin beacon carries the
+//! server's `sv` cookie, but the server logs the visitor id only when the
+//! cookie notice was allowed, and `-` otherwise.
 //!
 //! The browser APIs are reached through `Reflect`, as `lang.rs` reaches
 //! `navigator`, so that no web-sys feature is added for them.
@@ -17,6 +18,10 @@ use web_sys::HtmlSelectElement;
 /// Soon enough to count a visitor who leaves within the first minute.
 const FIRST_BEAT_MS: f64 = 15_000.0;
 const BEAT_MS: f64 = 60_000.0;
+/// A page that leaves before it watched this long has nothing to report.
+const MIN_FINAL_BEAT_MS: f64 = 1000.0;
+/// Long enough for the first line of a GPU error, short enough for the log.
+const MAX_FAIL_REASON_CHARS: usize = 200;
 /// A longer gap between frames is a hidden tab or a sleeping device, which
 /// is not watching.
 const MAX_FRAME_GAP_MS: f64 = 5_000.0;
@@ -70,7 +75,7 @@ pub fn start() {
     let on_hide = Closure::<dyn FnMut()>::new(|| {
         let line = BEAT.with(|beat| {
             let mut beat = beat.borrow_mut();
-            (beat.watched >= 1000.0).then(|| take_line(&mut beat))
+            (beat.watched >= MIN_FINAL_BEAT_MS).then(|| take_line(&mut beat))
         });
         if let Some(line) = line {
             send(&line);
@@ -108,7 +113,7 @@ pub fn fail(reason: &str) {
     let reason: String = reason
         .chars()
         .map(|c| if c.is_whitespace() { ' ' } else { c })
-        .take(200)
+        .take(MAX_FAIL_REASON_CHARS)
         .collect();
     send(&format!("fail\t{reason}"));
 }
