@@ -1624,7 +1624,12 @@ impl DetailsPanel {
             return Some((
                 "repair".to_string(),
                 builders_text(building, scene.turn),
-                build_time_tooltip(building, scene.turn, "builders", "build"),
+                build_time_tooltip(
+                    building,
+                    scene.turn,
+                    "Number of builders:",
+                    "Remaining build time:",
+                ),
             ));
         }
         let kill_before_gather = template.is_some_and(|template| {
@@ -1648,7 +1653,12 @@ impl DetailsPanel {
             return Some((
                 "repair".to_string(),
                 builders_text(building, scene.turn),
-                build_time_tooltip(building, scene.turn, "repairers", "repair"),
+                build_time_tooltip(
+                    building,
+                    scene.turn,
+                    "Number of repairers:",
+                    "Remaining repair time:",
+                ),
             ));
         }
         None
@@ -3609,22 +3619,28 @@ fn builders_text(building: &detail::Building, turn: u32) -> String {
     )
 }
 
-/// `getBuildTimeTooltip` (`noun` "builders", `kind` "build") and
-/// `getRepairTimeTooltip` ("repairers", "repair"), without the line of
-/// what another worker would save, as the hook does not send
-/// `timeRemainingNew`.
-fn build_time_tooltip(building: &detail::Building, turn: u32, noun: &str, kind: &str) -> String {
-    let mut lines = vec![format!(
-        "{} {}",
-        tooltip::header_font(&format!("Number of {noun}:")),
-        building.builders
-    )];
+/// `getBuildTimeTooltip` and `getRepairTimeTooltip` with their own msgids,
+/// without the line of what another worker would save, as the hook does
+/// not send `timeRemainingNew`.
+fn build_time_tooltip(
+    building: &detail::Building,
+    turn: u32,
+    count_label: &str,
+    time_label: &str,
+) -> String {
+    let join = |label: &str, details: &str| {
+        lang::format(
+            &lang::translate("%(label)s %(details)s"),
+            &[("label", label), ("details", details)],
+        )
+    };
+    let count = building.builders.to_string();
+    let label = tooltip::header_font(&lang::translate(count_label));
+    let mut lines = vec![join(&label, &count)];
     if building.builders > 0 {
-        lines.push(format!(
-            "{} {}",
-            tooltip::header_font(&format!("Remaining {kind} time:")),
-            tips::seconds_string(building.seconds_remaining(turn).floor())
-        ));
+        let seconds = tips::seconds_string(building.seconds_remaining(turn).floor());
+        let label = tooltip::header_font(&lang::translate(time_label));
+        lines.push(join(&label, &seconds));
     }
     lines.join("\n")
 }
