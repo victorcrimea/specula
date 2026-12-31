@@ -24,9 +24,9 @@ use web_sys::HtmlInputElement;
 use web_sys::HtmlSelectElement;
 use web_sys::Response;
 
-use crate::diplomacy_window::civ_name;
 use crate::diplomacy_window::time_to_string;
 use crate::lang;
+use crate::lang::civ_name;
 use crate::panel::create;
 use crate::panel::css_color;
 use crate::tips::js_round as round;

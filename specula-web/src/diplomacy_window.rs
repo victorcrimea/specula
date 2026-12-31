@@ -80,8 +80,6 @@ const TRIBUTE_WIDTH: i32 = 640;
 const HOST_WIDTH: i32 = 760;
 /// `SpyRequestButton.prototype.TemplateName`.
 const SPY_TEMPLATE: &str = "special/spy";
-/// The civ names `session-gui` writes.
-const CIVS: &str = include_str!("../civs.txt");
 
 /// What one update reads.
 pub struct View<'a> {
@@ -477,7 +475,7 @@ impl DiplomacyWindow {
                     css_color(view.palette.get(id).copied().unwrap_or(0), 1.0)
                 ),
             );
-            self.cell(&row, 150, 100, &civ_name(&player.civ), "")?;
+            self.cell(&row, 150, 100, &lang::civ_name(&player.civ), "")?;
             let team = if player.team >= 0 {
                 (player.team + 1).to_string()
             } else {
@@ -1068,15 +1066,6 @@ fn stance_text(stance: Stance) -> (&'static str, &'static str, u32) {
         Stance::Neutral => ("N", "Neutral", diplomacy::NEUTRAL),
         Stance::Enemy | Stance::Unknown => ("E", "Enemy", diplomacy::ENEMY),
     }
-}
-
-/// `g_CivData[civ].Name`, translated as the engine's `loadCivData` does.
-pub(crate) fn civ_name(civ: &str) -> String {
-    CIVS.lines()
-        .filter(|line| !line.starts_with('#'))
-        .filter_map(|line| line.split_once('\t'))
-        .find(|(code, _)| *code == civ)
-        .map_or_else(|| civ.to_string(), |(_, name)| lang::translate(name))
 }
 
 /// The ceasefire's time left in ms, `None` without one.

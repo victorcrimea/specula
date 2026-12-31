@@ -34,6 +34,7 @@ use crate::assets;
 use crate::assets::Store;
 use crate::chat;
 use crate::lang;
+use crate::lang::civ_name;
 use crate::lang::translate;
 use crate::lang::translate_context as tc;
 use crate::warmup::Crawl;
@@ -47,8 +48,6 @@ const SETTINGS_KEY: &str = "specula.matchsettings";
 const RETRY_MS: i32 = 1000;
 const RETRY_MAX_MS: i32 = 5000;
 const COPIED_MS: i32 = 2000;
-/// The civ names `session-gui` writes.
-const CIVS: &str = include_str!("../civs.txt");
 /// Population caps from here on read "Unlimited" (`PopulationCap.js`).
 const UNLIMITED_POPULATION: f64 = 10000.0;
 /// The sliders' lowest value for the durations (`Sliders/*Duration.js`).
@@ -327,14 +326,6 @@ fn title_case(name: &str) -> String {
         })
         .collect::<Vec<_>>()
         .join(" ")
-}
-
-pub(crate) fn civ_name(code: &str) -> String {
-    CIVS.lines()
-        .filter(|line| !line.starts_with('#'))
-        .filter_map(|line| line.split_once('\t'))
-        .find(|(known, _)| *known == code)
-        .map_or_else(|| code.to_string(), |(_, name)| translate(name))
 }
 
 fn plural(context: &str, singular: &str, plural: &str, name: &str, count: f64) -> String {

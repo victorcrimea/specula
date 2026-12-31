@@ -55,6 +55,18 @@ pub fn translate(msgid: &str) -> String {
     TABLE.with(|table| resolve(&table.borrow(), msgid, msgid))
 }
 
+/// The civ names `session-gui` writes.
+const CIVS: &str = include_str!("../civs.txt");
+
+/// `g_CivData[civ].Name`, translated as the engine's `loadCivData` does.
+pub(crate) fn civ_name(civ: &str) -> String {
+    CIVS.lines()
+        .filter(|line| !line.starts_with('#'))
+        .filter_map(|line| line.split_once('\t'))
+        .find(|(code, _)| *code == civ)
+        .map_or_else(|| civ.to_string(), |(_, name)| translate(name))
+}
+
 /// The engine's `translateWithContext`.
 pub fn translate_context(context: &str, msgid: &str) -> String {
     with_key(context, msgid, |key| {

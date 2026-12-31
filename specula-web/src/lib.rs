@@ -3073,7 +3073,7 @@ pub fn lobby_main() {
 /// A civ's name in the language, for the lobby's player lists.
 #[wasm_bindgen]
 pub fn lobby_civ_name(code: &str) -> String {
-    setup::civ_name(code)
+    crate::lang::civ_name(code)
 }
 
 /// A setup's description, as the setup page and the Match Settings
